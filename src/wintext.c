@@ -3705,10 +3705,12 @@ win_text(int tx, int ty, wchar *text, int len, cattr attr, cattr *textattr, usho
       if (!cfg.bloom) {
         // need to FillRect rather than TextOut(" ") to fix #1310
         // would cause phantom cursor with Bloom; with restriction to !bloom,
-        // there's still some clearing artefact in bottom of upper lines
-        HBRUSH bgb = CreateSolidBrush(bg);
-        FillRect(dc, &box, bgb);
-        DeleteObject(bgb);
+        // there's still some clearing artefact in bottom of upper lines;
+        // the recolourable stock DC brush yields the identical solid fill
+        // while avoiding CreateSolidBrush/DeleteObject GDI object churn
+        // on every painted run
+        SetDCBrushColor(dc, bg);
+        FillRect(dc, &box, GetStockObject(DC_BRUSH));
       }
       else
         // the cfg.bloom variant
