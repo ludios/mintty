@@ -3197,6 +3197,15 @@ term_paint(void)
     term.cursor_on && !term.show_other_screen
     ? term.curs.y - term.disptop : -1;
 
+ /* Conditions under which printable ASCII is rendered without
+  * Uniscribe shaping. FontRender=textout applies to every font family;
+  * Ligatures=0 applies only to the primary font because alternate fonts
+  * retain Uniscribe fallback in win_text. Run merging below must use the
+  * same effective-font predicate as the renderer.
+  */
+  bool textout_rendering = cfg.font_render == FR_TEXTOUT;
+  bool primary_ascii_unshaped = cfg.ligatures == 0;
+
   int nlines_progress = 0;
   int total_progress = 0;
 
@@ -4154,6 +4163,8 @@ term_paint(void)
     char has_rtl = 0;
     char has_sea = 0;  // South East Asian script
     uchar bc = 0;
+    bool prev_unshaped_ascii = false;
+    xchar prev_xtchar = 0;
     bool dirty_run = (line->lattr != displine->lattr);
     bool dirty_line = dirty_run;
 #if defined(debug_dirty) && debug_dirty > 1
@@ -4456,7 +4467,43 @@ term_paint(void)
         break_run = false;
       }
 
-      uchar tbc = bidi_class(xtchar);
+      bool tascii = tchar >= ' ' && tchar <= '~';
+      bool tunshaped_ascii = tascii
+                             && (textout_rendering
+                                 || (primary_ascii_unshaped
+                                     && !(tattr.attr & FONTFAM_MASK)));
+
+      uchar tbc;
+      if (textlen && tunshaped_ascii && prev_unshaped_ascii) {
+        /* The run-breaking logic below deliberately ignores bidi class
+           changes between two unshaped printable ASCII characters, so avoid
+           the full Unicode range lookup for the overwhelmingly common case. */
+        tbc = bc;
+      }
+      else {
+        tbc = bidi_class(xtchar);
+      }
+      if (prev_unshaped_ascii && is_comcom(tchar)) {
+        /* bc may be frozen at the head of a merged ASCII sequence (above),
+           which is fine for the boundary break, but composed combining
+           characters are exempt from that break, so their bidi-class break
+           decision needs the true class of the immediate predecessor. */
+        bc = bidi_class(prev_xtchar);
+      }
+
+     /* Bidi class changes serve no purpose between two printable ASCII
+      * characters that the effective font renders without shaping, so skip
+      * those breaks and merge paths and numbers into larger output chunks.
+      * Keep such ASCII out of shaped chunks by breaking at the eligibility
+      * boundary. Alternate-font ASCII remains shaped when Ligatures=0 and
+      * therefore retains the original bidi-class run boundaries.
+      * Composed combining characters are exempt from the forced break
+      * as they must stay in one chunk with their predecessor (below).
+      */
+      if (textlen && tunshaped_ascii != prev_unshaped_ascii
+          && !is_comcom(tchar)
+         )
+        trace_run("asc"), break_run = true;
 
       if (textlen && tbc != bc) {
         if (is_rtl_class(tbc) != is_rtl_class(bc))
@@ -4471,6 +4518,8 @@ term_paint(void)
           trace_run("bcp"), break_run = true;
       }
       bc = tbc;
+      prev_unshaped_ascii = tunshaped_ascii;
+      prev_xtchar = xtchar;
 
      /* Flush previous output chunk on break_run */
       if (break_run || cfg.bloom) {
