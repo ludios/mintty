@@ -5369,10 +5369,28 @@ skip_drawing:;
       hline_fill_run(char_height / 2 + line_width, penwidth, cells);
     }
 
-    // set clipping region for the sake of halves in double-height lines and 
-    // overhang effects (like round-capped pens with DEC Technical symbols);
-    // we could optimise that for hardly noticeable speedup
-    setclipr(xi, yclip, len);
+    bool boxpower_char_clip_safe(wchar ch)
+    {
+      if (ch == ' ')
+        return true;
+      if (ch >= 0x2580 && ch <= 0x259F)
+        return true;
+      if (ch >= 0x2500 && ch <= 0x257F)
+        return !(ch >= 0x256D && ch <= 0x2573);
+      return false;
+    }
+    // Double-height bottom halves draw from the preceding row's origin;
+    // clipping is therefore mandatory even for otherwise cell-safe glyphs.
+    // DEC Technical diagonals end on cell borders with round-capped pens
+    // (no PS_ENDCAP_SQUARE), whose caps rasterize outside the cell.
+    bool need_clip = dectcs || lattr >= LATTR_TOP;
+    if (boxpower && !need_clip) {
+      for (int i = 0; i < len && !need_clip; i++) {
+        need_clip = !boxpower_char_clip_safe(origtext[i]);
+      }
+    }
+    if (need_clip)
+      setclipr(xi, yclip, len);
     for (int i = 0; i < len; i++) {
       //setclipr(xi, yclip, 1);
 
@@ -5941,7 +5959,8 @@ skip_drawing:;
 
       xi += char_width;
     }
-    clearclipr();
+    if (need_clip)
+      clearclipr();
 
     // remove Box Drawing resources
     long long perf_selfdraw_teardown_t0 = mintty_perf_ticks();
