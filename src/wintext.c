@@ -4087,21 +4087,10 @@ win_text(int tx, int ty, wchar *text, int len, cattr attr, cattr *textattr, usho
   }
 
   wchar * origtext = 0;
-  wchar * realtext = text;  // for use in character property detection
   if (boxpower || boxcoded || dectcs) {
-    // keep orig text in separate ref
-    PERF_COUNT(win_text_origtext_alloc_calls, 1);
-    PERF_COUNT(win_text_origtext_alloc_chars, len);
-    long long perf_origtext_alloc_t0 = mintty_perf_ticks();
+    /* Self-drawn graphics skip the normal text-output path below. Keep a
+       pointer to the original run without allocating a dummy text buffer. */
     origtext = text;
-    text = newn(wchar, len);
-    PERF_ADD_TICKS(win_text_origtext_alloc_ticks, mintty_perf_ticks() - perf_origtext_alloc_t0);
-    // clear font glyphs under self-drawn geometric symbols
-    // - this method of clearing background is no longer in use since 3.7.8
-    // - keeping it in for now just in case; should be cleaned up later
-    for (int i = 0; i < len; i++)
-      //text[i] = ' ';
-      text[i] = 'X';  // make accidental use of this feature apparent
   }
 
  /* Array with offsets between neighbouring characters */
@@ -4123,7 +4112,7 @@ win_text(int tx, int ty, wchar *text, int len, cattr attr, cattr *textattr, usho
   int ulen = 0;
   for (int i = 0; i < len; i++) {
     ulen++;
-    if (char1ulen(&realtext[i]) == 2)
+    if (char1ulen(&text[i]) == 2)
       i++;  // skip low surrogate;
   }
   PERF_ADD_TICKS(win_text_ulen_ticks, mintty_perf_ticks() - perf_ulen_t0);
@@ -6208,14 +6197,6 @@ skip_drawing:;
 
   if (coord_transformed)
     SetWorldTransform(dc, &old_xform);
-
-  if (origtext) {
-    // we transfered the text pointer to origtext, 
-    // and assigned a blank background buffer to text, so we free that
-    long long perf_origtext_free_t0 = mintty_perf_ticks();
-    free(text);
-    PERF_ADD_TICKS(win_text_origtext_free_ticks, mintty_perf_ticks() - perf_origtext_free_t0);
-  }
   PERF_ADD_TICKS(win_text_ticks, mintty_perf_ticks() - perf_win_text_start);
 }
 

@@ -223,10 +223,6 @@ mintty_perf_emit_frame(void)
   PUT_US(win_text_ticks);
   PUT_US(win_text_font_resolve_ticks);
   PUT_US(win_text_attr_colour_ticks);
-  PUT_U64(win_text_origtext_alloc_calls);
-  PUT_U64(win_text_origtext_alloc_chars);
-  PUT_US(win_text_origtext_alloc_ticks);
-  PUT_US(win_text_origtext_free_ticks);
   PUT_US(win_text_dxs_ticks);
   PUT_US(win_text_ulen_ticks);
   PUT_US(win_text_uniscribe_decision_ticks);

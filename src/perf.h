@@ -117,10 +117,6 @@ struct mintty_perf_frame {
   uint64_t win_text_ticks;
   uint64_t win_text_font_resolve_ticks;
   uint64_t win_text_attr_colour_ticks;
-  uint64_t win_text_origtext_alloc_calls;
-  uint64_t win_text_origtext_alloc_chars;
-  uint64_t win_text_origtext_alloc_ticks;
-  uint64_t win_text_origtext_free_ticks;
   uint64_t win_text_dxs_ticks;
   uint64_t win_text_ulen_ticks;
   uint64_t win_text_uniscribe_decision_ticks;
