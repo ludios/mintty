@@ -154,8 +154,6 @@ struct mintty_perf_frame {
   uint64_t win_text_gdi_select_clip_calls;
   uint64_t set_bk_mode_calls;
   uint64_t set_bk_mode_ticks;
-  uint64_t set_dc_brush_color_calls;
-  uint64_t set_dc_brush_color_ticks;
   uint64_t fill_background_calls;
   uint64_t fill_background_ticks;
   uint64_t select_font_calls;

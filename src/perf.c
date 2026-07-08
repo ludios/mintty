@@ -260,8 +260,6 @@ mintty_perf_emit_frame(void)
   PUT_U64(win_text_gdi_select_clip_calls);
   PUT_U64(set_bk_mode_calls);
   PUT_US(set_bk_mode_ticks);
-  PUT_U64(set_dc_brush_color_calls);
-  PUT_US(set_dc_brush_color_ticks);
   PUT_U64(fill_background_calls);
   PUT_US(fill_background_ticks);
   PUT_U64(select_font_calls);
