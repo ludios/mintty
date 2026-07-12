@@ -632,9 +632,9 @@ check_font(HDC dc, struct fontfam * ff)
  * (act_char_width), so repeated calls dominate frame time on large
  * (e.g. 4K) windows. Results only depend on the character, the font
  * family/style derived from the attributes, and the current font
- * instances/metrics, so they can be cached until fonts are
- * (re)initialised (win_init_fontfamily), which covers font selection,
- * zooming and DPI changes.
+ * instances/metrics and the configured text renderer, so they can be
+ * cached until fonts are (re)initialised (win_init_fontfamily), which
+ * covers font selection, renderer changes, zooming and DPI changes.
  * The cache is a fixed-size open-addressing hash table; it is a cache,
  * not a map: on collision overflow an old entry is simply evicted.
  */
@@ -751,9 +751,10 @@ win_init_fontfamily(HDC dc, int findex)
 
   trace_resize(("--- init_fontfamily\n"));
 
-  for (uint i = 0; i < FONT_BOLDITAL; i++) {
-    if (ff->fonts[i] && ff->cpcache[i])
+  for (uint i = 0; i <= FONT_BOLDITAL; i++) {
+    if (ff->cpcache[i]) {
       delete(ff->cpcache[i]);
+    }
     ff->cpcache[i] = 0;
     ff->cpcachelen[i] = 0;
   }
