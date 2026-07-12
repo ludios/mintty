@@ -394,9 +394,9 @@ cmd_out_capture_start_process(char * cmd)
 
   // Read output
   static char buffer[MAX_PATH + 1];
-  DWORD bytesRead;
+  DWORD bytesRead = 0;
   // we need only one line of output
-  ReadFile(readPipe, buffer, sizeof(buffer) - 1, &bytesRead, NULL);
+  bool read_ok = ReadFile(readPipe, buffer, sizeof(buffer) - 1, &bytesRead, NULL);
 
   CloseHandle(readPipe);
 
@@ -404,7 +404,7 @@ cmd_out_capture_start_process(char * cmd)
   CloseHandle(pi.hProcess);
   CloseHandle(pi.hThread);
 
-  if (bytesRead > 0) {
+  if (read_ok && bytesRead > 0) {
     buffer[bytesRead] = 0;
     return buffer;
   }
@@ -7690,9 +7690,16 @@ main(int argc, char *argv[])
       }
       when '': {
         int tfd = open(optarg, O_WRONLY | O_CREAT | O_APPEND | O_NOCTTY, 0600);
-        close(1);
-        dup(tfd);
-        close(tfd);
+        if (tfd < 0)
+          option_error(__("Could not open trace file '%s'"), optarg, errno);
+        if (tfd != 1) {
+          if (dup2(tfd, 1) < 0) {
+            int err = errno;
+            close(tfd);
+            option_error(__("Could not redirect trace output to '%s'"), optarg, err);
+          }
+          close(tfd);
+        }
       }
       when 'P':
         set_arg_option("ConPTY", optarg);
@@ -7991,36 +7998,12 @@ static int dynfonts = 0;
     // provide wslbridge-backend in a reachable place for invocation
     bool copyfile(char * fn, char * tn, bool overwrite)
     {
-# ifdef copyfile_posix
-      int f = open(fn, O_BINARY | O_RDONLY);
-      if (f < 0)
-        return false;
-      int t = open(tn, O_CREAT | O_WRONLY | O_BINARY |
-                   (overwrite ? O_TRUNC : O_EXCL), 0755);
-      if (t < 0) {
-        close(f);
-        return false;
-      }
-
-      char buf[1024];
-      int len;
-      bool res = true;
-      while ((len = read(t, buf, sizeof buf)) > 0)
-        if (write(t, buf, len) < 0) {
-          res = false;
-          break;
-        }
-      close(f);
-      close(t);
-      return res;
-# else
       wchar * src = path_posix_to_win_w(fn);
       wchar * dst = path_posix_to_win_w(tn);
       bool ok = CopyFileW(src, dst, !overwrite);
       free(dst);
       free(src);
       return ok;
-# endif
     }
 
     if (wsltty_appx && wslbridge && lappdata && *lappdata) {
