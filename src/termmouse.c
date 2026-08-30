@@ -807,6 +807,24 @@ term_mouse_release(mouse_button b, mod_keys mods, pos p)
   }
 }
 
+/*
+ * Stop selecting (see term_selecting()) without acting on it the way
+ * term_mouse_release() does: no copy-on-select, no cursor placement, no link
+ * opening.  The selection itself stays highlighted.  Other pending mouse
+ * actions (MS_COPYING, MS_PASTING, MS_OPENING) are left alone.
+ */
+void
+term_mouse_abandon_selecting(void)
+{
+  if (!term_selecting()) {
+    return;
+  }
+
+  term.mouse_state = 0;
+  // Flush any output held back during selection.
+  term_flush();
+}
+
 static void
 sel_scroll_cb(void)
 {
