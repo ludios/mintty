@@ -5855,11 +5855,11 @@ skip_drawing:;
         when 0x1FB84: rect(0, 0, 8, 5);
         when 0x1FB85: rect(0, 0, 8, 6);
         when 0x1FB86: rect(0, 0, 8, 7);
-        when 0x1FB87: rect(7, 0, 8, 8);
-        when 0x1FB88: rect(6, 0, 8, 8);
-        when 0x1FB89: rect(4, 0, 8, 8);
-        when 0x1FB8A: rect(3, 0, 8, 8);
-        when 0x1FB8B: rect(2, 0, 8, 8);
+        when 0x1FB87: rect(6, 0, 8, 8);
+        when 0x1FB88: rect(5, 0, 8, 8);
+        when 0x1FB89: rect(3, 0, 8, 8);
+        when 0x1FB8A: rect(2, 0, 8, 8);
+        when 0x1FB8B: rect(1, 0, 8, 8);
         // 0x1FB8C ... 0x1FB94:  // half-shaded blocks
         when 0x1FB8C: rectsolcol(0, 0, 4, 8, 3);
         when 0x1FB8D: rectsolcol(4, 0, 8, 8, 3);
@@ -5881,7 +5881,7 @@ skip_drawing:;
             for (int j = 0; j < 4; j++)
               if (i % 2 != j % 2)
                 rectsolid(2 * j, 2 * i, 2 * j + 2, 2 * i + 2, 0xFF);
-        when 0x1FB97: rect(0, 1, 8, 3); rect(0, 5, 8, 7);
+        when 0x1FB97: rect(0, 2, 8, 4); rect(0, 6, 8, 8);
         when 0x1FB98: {
                         int offset = (attr.attr & TATTR_WIDE) ? 12 : 0;
                         boxlines(false, 0, -24, 24, -12 + offset, -1, -1);
