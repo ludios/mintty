@@ -5195,8 +5195,19 @@ skip_drawing:;
       selfdraw_release_brush(tbrush);
       selfdraw_release_pen(tpen);
     }
+    /*
+       Draw an arc of an ellipse, or fill the pie that the arc and the two
+       radials to its ends enclose, in colour fg. The coordinates are in
+       eighths of the character cell.
+       pie: whether to fill the pie (true) or to draw the arc only (false)
+       x1, y1, x2, y2: the top left and bottom right corners of the box
+         that bounds the ellipse
+       x3, y3: a point on the radial where the arc starts
+       x4, y4: a point on the radial where the arc ends; the arc runs
+         anti-clockwise from its start
+     */
     void arcpie(bool pie, char x1, char y1, char x2, char y2, char x3, char y3, char x4, char y4)
-    {  // top-left, bottom-right, start radial, end radial; anti-clockwise
+    {
       int _x1 = char_width * x1 / 8;
       int _y1 = char_height * y1 / 8;
       int _x2 = char_width * x2 / 8;
@@ -5207,36 +5218,54 @@ skip_drawing:;
       int _y4 = char_height * y4 / 8;
 
       SetArcDirection(dc, AD_COUNTERCLOCKWISE);
-      HPEN oldpen = SelectObject(dc, CreatePen(PS_SOLID, 0, fg));
+      selfdraw_pen_ref apen = selfdraw_get_pen(false, PS_SOLID, 0, fg);
+      HPEN oldpen = SelectObject(dc, apen.pen);
+      PERF_COUNT(win_text_gdi_select_object_calls, 1);
       if (pie) {
-        HBRUSH oldbrush = SelectObject(dc, CreateSolidBrush(fg));
+        selfdraw_brush_ref abrush = selfdraw_get_brush(fg);
+        HBRUSH oldbrush = SelectObject(dc, abrush.brush);
         Pie(dc, xi + _x1, y0 + _y1, xi + _x2, y0 + _y2,
                 xi + _x3, y0 + _y3, xi + _x4, y0 + _y4);
-        DeleteObject(SelectObject(dc, oldbrush));
+        SelectObject(dc, oldbrush);
+        PERF_COUNT(win_text_gdi_select_object_calls, 2);
+        selfdraw_release_brush(abrush);
       }
-      else
+      else {
         Arc(dc, xi + _x1, y0 + _y1, xi + _x2, y0 + _y2,
                 xi + _x3, y0 + _y3, xi + _x4, y0 + _y4);
-      DeleteObject(SelectObject(dc, oldpen));
+      }
+      SelectObject(dc, oldpen);
+      PERF_COUNT(win_text_gdi_select_object_calls, 1);
+      selfdraw_release_pen(apen);
     }
-    // fill polygon of up to 5 corners, end marked as -1 if fewer than 5
-    void poly12(signed char pp[])
+    /*
+       Fill a polygon in colour fg.
+       pp: the x and y coordinates of the 3 to 5 corners, in twelfths of
+         the character cell, followed by -1 if there are fewer than 5
+     */
+    void poly12(const signed char pp[])
     {
       POINT p[5];
-      int len = 0;
-      for (int i = 0; i < 10; ) {
-        if (pp[i] < 0)
-          break;
-        p[len].x = xi + char_width * pp[i ++] / 12;
-        p[len].y = y0 + char_height * pp[i ++] / 12;
-        len ++;
+      int n = 0;
+      while (n < 5 && pp[2 * n] >= 0) {
+        p[n].x = xi + char_width * pp[2 * n] / 12;
+        p[n].y = y0 + char_height * pp[2 * n + 1] / 12;
+        n++;
       }
+      assert(n >= 3);
 
-      HPEN oldpen = SelectObject(dc, CreatePen(PS_SOLID, 0, fg));
-      HBRUSH oldbrush = SelectObject(dc, CreateSolidBrush(fg));
-      Polygon(dc, p, len);
-      DeleteObject(SelectObject(dc, oldbrush));
-      DeleteObject(SelectObject(dc, oldpen));
+      selfdraw_pen_ref ppen = selfdraw_get_pen(false, PS_SOLID, 0, fg);
+      selfdraw_brush_ref pbrush = selfdraw_get_brush(fg);
+      HPEN oldpen = SelectObject(dc, ppen.pen);
+      HBRUSH oldbrush = SelectObject(dc, pbrush.brush);
+      PERF_COUNT(win_text_gdi_select_object_calls, 2);
+      Polygon(dc, p, n);
+      PERF_COUNT(win_text_selfdraw_polygon_ops, 1);
+      SelectObject(dc, oldbrush);
+      SelectObject(dc, oldpen);
+      PERF_COUNT(win_text_gdi_select_object_calls, 2);
+      selfdraw_release_brush(pbrush);
+      selfdraw_release_pen(ppen);
     }
     void triangle(char x1, char y1, char x2, char y2, char x3, char y3)
     {
@@ -5303,64 +5332,6 @@ skip_drawing:;
       if (db)
         linedraw(cl, cb, cr, cb, colmix(db));
     }
-    void rectdraw12(char l, char t, char r, char b, char sol, colour c)
-    {
-      // solid 0b1111 top right bottom left
-      int cl = char_width * l;
-      int ct = char_height * t;
-      int cr = char_width * r;
-      int cb = char_height * b;
-      int dl = cl % 12;
-      int dt = ct % 12;
-      int dr = cr % 12;
-      int db = cb % 12;
-      cl /= 12;
-      ct /= 12;
-      cr /= 12;
-      cb /= 12;
-      //printf("25XX <%d%%%d %d%%%d %d%%%d %d%%%d\n", cl, dl, ct, dt, cr, dr, cb, db);
-      int cl_ = cl;
-      int ct_ = ct;
-      int cr_ = cr;
-      int cb_ = cb;
-      if (dl) {
-        if (sol & 0x1)
-          dl = 0;
-        else
-          cl_++;
-      }
-      if (dt) {
-        if (sol & 0x8)
-          dt = 0;
-        else
-          ct_++;
-      }
-      if (dr) {
-        if (sol & 0x4) {
-          dr = 0;
-          cr_++;
-        }
-      }
-      if (db) {
-        if (sol & 0x2) {
-          db = 0;
-          cb_++;
-        }
-      }
-      //printf("25XX >%d%%%d %d%%%d %d%%%d %d%%%d\n", cl, dl, ct, dt, cr, dr, cb, db);
-      //printf("Rect %d %d %d %d\n", xi + cl_, y0 + ct_, xi + cr_, y0 + cb_);
-      HBRUSH br = CreateSolidBrush(c);
-      FillRect(dc, &(RECT){xi + cl_, y0 + ct_, xi + cr_, y0 + cb_}, br);
-      DeleteObject(br);
-      if (dl)
-        linedraw(cl, ct, cl, cb, colmix(8 - dl));
-      if (dt)
-        linedraw(cl, ct, cr, ct, colmix(8 - dt));
-      if (dr)
-        linedraw(cr, ct, cr, cb, colmix(dr));
-      if (db)
-        linedraw(cl, cb, cr, cb, colmix(db));
-    }
     inline void rect(char l, char t, char r, char b)
     {
       rectdraw(l, t, r, b, 0, fg);
@@ -5372,6 +5343,55 @@ skip_drawing:;
     inline void rectsolid(char l, char t, char r, char b, char sol)
     {
       rectdraw(l, t, r, b, sol, fg);
+    }
+    /*
+       Fill, in colour fg, the rectangle from (l, t) to (r, b), given in
+       twelfths of the character cell, including its partly covered pixels.
+     */
+    void rect12(char l, char t, char r, char b)
+    {
+      int cl = char_width * l / 12;
+      int ct = char_height * t / 12;
+      int cr = (char_width * r + 11) / 12;
+      int cb = (char_height * b + 11) / 12;
+      perf_selfdraw_fillrect(&(RECT){xi + cl, y0 + ct, xi + cr, y0 + cb}, fg);
+      PERF_COUNT(win_text_selfdraw_rect_ops, 1);
+    }
+    /*
+       Fill the cells of a block mosaic, a grid of 2 columns and some rows.
+       cells: bit k set fills cell k, counting from 0 left to right, then
+         top to bottom
+       rows: 2, 3, or 4, for quadrants, sextants, or octants
+       separated: whether to shrink each cell, leaving gaps between cells
+     */
+    void mosaic(int cells, int rows, bool separated)
+    {
+      assert(rows >= 2 && rows <= 4);
+      int cellh = 12 / rows;
+      int gapx = separated ? 2 : 0;
+      int gapy = separated ? 1 : 0;
+      for (int k = 0; k < 2 * rows; k++) {
+        if (cells & (1 << k)) {
+          int left = k % 2 * 6;
+          int top = k / 2 * cellh;
+          rect12(left + gapx, top + gapy, left + 6 - gapx, top + cellh - gapy);
+        }
+      }
+    }
+    /*
+       Return the cells (as for mosaic) of the mosaic character at index n
+       of a range that lists the cell patterns in ascending order, starting
+       from 1, except for those in skip.
+       skip: the cell patterns that other characters provide, ascending
+       nskip: the length of skip
+     */
+    int mosaic_cells(int n, const uchar skip[], uint nskip)
+    {
+      int cells = n + 1;
+      for (uint j = 0; j < nskip && skip[j] <= cells; j++) {
+        cells++;
+      }
+      return cells;
     }
 
     // prepare Box Drawing resources
@@ -5741,37 +5761,11 @@ skip_drawing:;
                    rectsolid(0, 4, 4, 8, 0x7);
 
         // Symbols for Legacy Computing (U+1FB00-U+1FBFF)
-#if CYGWIN_VERSION_API_MINOR >= 74
-        when 0x1FB00 ... 0x1FB3B: { // sextants
-          static char sextantslist[] = {
-            0b100000, 0b010000, 0b110000, 0b001000, 0b101000, 0b011000,
-            0b111000, 0b000100, 0b100100, 0b010100, 0b110100, 0b001100,
-            0b101100, 0b011100, 0b111100, 0b000010, 0b100010, 0b010010,
-            0b110010, 0b001010, 0b011010, 0b111010, 0b000110, 0b100110,
-            0b010110, 0b110110, 0b001110, 0b101110, 0b011110, 0b111110,
-            0b000001, 0b100001, 0b010001, 0b110001, 0b001001, 0b101001,
-            0b011001, 0b111001, 0b000101, 0b100101, 0b110101, 0b001101,
-            0b101101, 0b011101, 0b111101, 0b000011, 0b100011, 0b010011,
-            0b110011, 0b001011, 0b101011, 0b011011, 0b111011, 0b000111,
-            0b100111, 0b010111, 0b110111, 0b001111, 0b101111, 0b011111
-          };
-          char sextants = sextantslist[xc - 0x1FB00];
-          // rectdraw12(left, top, right, bottom, 0xF, fg);
-          if (sextants & 0b100000)
-            rectdraw12(0, 0, 6, 4, 0xF, fg);
-          if (sextants & 0b010000)
-            rectdraw12(6, 0, 12, 4, 0xF, fg);
-          if (sextants & 0b001000)
-            rectdraw12(0, 4, 6, 8, 0xF, fg);
-          if (sextants & 0b000100)
-            rectdraw12(6, 4, 12, 8, 0xF, fg);
-          if (sextants & 0b000010)
-            rectdraw12(0, 8, 6, 12, 0xF, fg);
-          if (sextants & 0b000001)
-            rectdraw12(6, 8, 12, 12, 0xF, fg);
-        }
-        when 0x1FB3C ... 0x1FB6F: { // diagonal blocks
-          static signed char diagonalblocks [][10] = {
+        when 0x1FB00 ... 0x1FB3B:  // sextants
+          // skipping patterns 21 and 42, the half blocks U+258C and U+2590
+          mosaic(mosaic_cells(xc - 0x1FB00, (uchar[]){21, 42}, 2), 3, false);
+        when 0x1FB3C ... 0x1FB6F: {  // diagonal blocks
+          static const signed char diagonalblocks [][10] = {
             {0, 8, 0, 12, 6, 12, -1},
             {0, 8, 0, 12, 12, 12, -1},
             {0, 4, 0, 12, 6, 12, -1},
@@ -5830,7 +5824,6 @@ skip_drawing:;
           };
           poly12(diagonalblocks[xc - 0x1FB3C]);
         }
-#endif
         // 0x1FB70 ... 0x1FB8B:  // eighth blocks
         when 0x1FB70: rect(1, 0, 2, 8);
         when 0x1FB71: rect(2, 0, 3, 8);
@@ -5921,13 +5914,14 @@ skip_drawing:;
           trio(0, 8, 8, 8, 8, 0, false, colmix(3));
         when 0x1FB9F:
           trio(0, 0, 0, 8, 8, 8, false, colmix(3));
-#if CYGWIN_VERSION_API_MINOR >= 74
-        when 0x1FBA0 ... 0x1FBAE: { // box drawing diagonals
-          static char diaglist[] = {
-            0b1000, 0b0100, 0b0010, 0b0001, 0b1010, 0b0101, 0b0011, 0b1100,
-            0b1001, 0b0110, 0b0111, 0b1011, 0b1101, 0b1110, 0b1111
+        when 0x1FBA0 ... 0x1FBAE: {  // box drawing diagonals
+          // 8: upper centre to middle left, 4: upper centre to middle right,
+          // 2: middle left to lower centre, 1: middle right to lower centre
+          static const uchar diaglist[] = {
+            0x8, 0x4, 0x2, 0x1, 0xA, 0x5, 0x3, 0xC,
+            0x9, 0x6, 0x7, 0xB, 0xD, 0xE, 0xF
           };
-          char diag = diaglist[xc - 0x1FBA0];
+          uchar diag = diaglist[xc - 0x1FBA0];
           if (diag & 8)
             boxlines(false, 0, 12, 12, 0, -1, -1);
           if (diag & 4)
@@ -5937,7 +5931,6 @@ skip_drawing:;
           if (diag & 1)
             boxlines(false, 24, 12, 12, 24, -1, -1);
         }
-#endif
         // third blocks
         when 0x1FBCE: poly12((signed char []){0, 0, 8, 0, 8, 12, 0, 12, -1});
         when 0x1FBCF: poly12((signed char []){0, 0, 4, 0, 4, 12, 0, 12, -1});
@@ -6002,10 +5995,8 @@ skip_drawing:;
                         arcpie(true, -4, -4, 4, 4, 0, 4, 8, 0);
                       else
                         arcpie(true, -8, -4, 8, 4, 0, 4, 8, 0);
-        // segmented digits
-#if CYGWIN_VERSION_API_MINOR >= 74
-        when 0x1FBF0 ... 0x1FBF9: {
-          static char sepdigitslist[] = {
+        when 0x1FBF0 ... 0x1FBF9: {  // segmented digits
+          static const char sepdigitslist[] = {
             0b1111110, 0b0110000, 0b1101101, 0b1111001, 0b0110011,
             0b1011011, 0b1011111, 0b1110010, 0b1111111, 0b1111011
           };
@@ -6027,110 +6018,23 @@ skip_drawing:;
           if (sepdigits & 0b0000001)
             boxlines(false, 6 + xoff, 12, 18, 12, -1, -1);
         }
-#endif
 
         // Symbols for Legacy Computing Supplement (U+1CC00-U+1CEBF)
-#if CYGWIN_VERSION_API_MINOR >= 74
-        when 0x1CC21 ... 0x1CC2F: { // separated quadrants
-          static char sepquadrantslist[] = {
-            0b1000, 0b0100, 0b1100, 0b0010, 0b1010,
-            0b0110, 0b1110, 0b0001, 0b1001, 0b0101,
-            0b1101, 0b0011, 0b1011, 0b0111, 0b1111
+        when 0x1CC21 ... 0x1CC2F:  // separated quadrants
+          mosaic(xc - 0x1CC21 + 1, 2, true);
+        when 0x1CD00 ... 0x1CDE5: {  // octants
+          // without the patterns of other characters, e.g. 0x50 ▖ U+2596
+          static const uchar provided[] = {
+            0x01, 0x02, 0x03, 0x05, 0x0A, 0x0F, 0x14, 0x28,
+            0x3F, 0x40, 0x50, 0x55, 0x5A, 0x5F, 0x80, 0xA0,
+            0xA5, 0xAA, 0xAF, 0xC0, 0xF0, 0xF5, 0xFA, 0xFC
           };
-          char sepquadrants = sepquadrantslist[xc - 0x1CC21];
-          // rectdraw12(left, top, right, bottom, 0xF, fg);
-          if (sepquadrants & 0b1000)
-            rectdraw12(2, 1, 4, 5, 0xF, fg);
-          if (sepquadrants & 0b0100)
-            rectdraw12(8, 1, 10, 5, 0xF, fg);
-          if (sepquadrants & 0b0010)
-            rectdraw12(2, 7, 4, 11, 0xF, fg);
-          if (sepquadrants & 0b0001)
-            rectdraw12(8, 7, 10, 11, 0xF, fg);
+          mosaic(mosaic_cells(xc - 0x1CD00, provided, lengthof(provided)), 4, false);
         }
-        when 0x1CD00 ... 0x1CDE5: { // octants
-          static char octantslist[] = {
-            0x20, 0x60, 0xE0, 0x10, 0x90, 0xD0, 0x30, 0xB0, 
-            0x70, 0x08, 0x88, 0x48, 0xC8, 0xA8, 0x68, 0xE8, 
-            0x18, 0x98, 0x58, 0xD8, 0x38, 0xB8, 0x78, 0xF8, 
-            0x04, 0x84, 0x44, 0xC4, 0x24, 0xA4, 0x64, 0xE4, 
-            0x94, 0x54, 0xD4, 0x34, 0xB4, 0x74, 0xF4, 0x0C, 
-            0x8C, 0x4C, 0xCC, 0x2C, 0xAC, 0x6C, 0xEC, 0x1C, 
-            0x9C, 0x5C, 0xDC, 0x3C, 0xBC, 0x7C, 0x82, 0x42, 
-            0xC2, 0x22, 0xA2, 0x62, 0xE2, 0x12, 0x92, 0x52, 
-            0xD2, 0x32, 0xB2, 0x72, 0xF2, 0x8A, 0x4A, 0xCA, 
-            0x2A, 0x6A, 0xEA, 0x1A, 0x9A, 0xDA, 0x3A, 0xBA, 
-            0x7A, 0x06, 0x86, 0x46, 0xC6, 0x26, 0xA6, 0x66, 
-            0xE6, 0x16, 0x96, 0x56, 0xD6, 0x36, 0xB6, 0x76, 
-            0xF6, 0x0E, 0x8E, 0x4E, 0xCE, 0x2E, 0xAE, 0x6E, 
-            0xEE, 0x1E, 0x9E, 0x5E, 0xDE, 0x3E, 0xBE, 0x7E, 
-            0xFE, 0x81, 0x41, 0xC1, 0x21, 0xA1, 0x61, 0xE1, 
-            0x11, 0x91, 0x51, 0xD1, 0x31, 0xB1, 0x71, 0xF1, 
-            0x09, 0x89, 0x49, 0xC9, 0x29, 0xA9, 0x69, 0xE9, 
-            0x19, 0x99, 0x59, 0xD9, 0x39, 0xB9, 0x79, 0xF9, 
-            0x85, 0x45, 0xC5, 0x25, 0x65, 0xE5, 0x15, 0x95, 
-            0xD5, 0x35, 0xB5, 0x75, 0x0D, 0x8D, 0x4D, 0xCD, 
-            0x2D, 0xAD, 0x6D, 0xED, 0x1D, 0x9D, 0x5D, 0xDD, 
-            0x3D, 0xBD, 0x7D, 0xFD, 0x83, 0x43, 0xC3, 0x23, 
-            0xA3, 0x63, 0xE3, 0x13, 0x93, 0x53, 0xD3, 0x33, 
-            0xB3, 0x73, 0xF3, 0x0B, 0x8B, 0x4B, 0xCB, 0x2B, 
-            0xAB, 0x6B, 0xEB, 0x1B, 0x9B, 0x5B, 0xDB, 0x3B, 
-            0xBB, 0x7B, 0xFB, 0x07, 0x87, 0x47, 0xC7, 0x27, 
-            0xA7, 0x67, 0xE7, 0x17, 0x97, 0x57, 0xD7, 0x37, 
-            0xB7, 0x77, 0xF7, 0x8F, 0x4F, 0xCF, 0x2F, 0x6F, 
-            0xEF, 0x1F, 0x9F, 0xDF, 0xBF, 0x7F
-          };
-          char octants = octantslist[xc - 0x1CD00];
-          // rectdraw12(left, top, right, bottom, 0xF, fg);
-          if (octants & 0x80)
-            rectdraw12(0, 0, 6, 3, 0xF, fg);
-          if (octants & 0x40)
-            rectdraw12(6, 0, 12, 3, 0xF, fg);
-          if (octants & 0x20)
-            rectdraw12(0, 3, 6, 6, 0xF, fg);
-          if (octants & 0x10)
-            rectdraw12(6, 3, 12, 6, 0xF, fg);
-          if (octants & 0x08)
-            rectdraw12(0, 6, 6, 9, 0xF, fg);
-          if (octants & 0x04)
-            rectdraw12(6, 6, 12, 9, 0xF, fg);
-          if (octants & 0x02)
-            rectdraw12(0, 9, 6, 12, 0xF, fg);
-          if (octants & 0x01)
-            rectdraw12(6, 9, 12, 12, 0xF, fg);
-        }
-        when 0x1CE51 ... 0x1CE8F: { // separated sextants
-          static char sepsextantslist[] = {
-            0b100000, 0b010000, 0b110000, 0b001000, 0b101000, 0b011000,
-            0b111000, 0b000100, 0b100100, 0b010100, 0b110100, 0b001100,
-            0b101100, 0b011100, 0b111100, 
-            0b000010, 0b100010, 0b010010, 0b110010, 0b001010, 0b101010, 
-            0b011010, 0b111010, 0b000110, 0b100110, 0b010110, 0b110110, 
-            0b001110, 0b101110, 0b011110, 0b111110, 
-            0b000001, 0b100001, 0b010001, 0b110001,
-            0b001001, 0b101001, 0b011001, 0b111001, 0b000101, 0b100101,
-            0b010101, 0b110101, 0b001101, 0b101101, 0b011101, 0b111101,
-            0b000011, 0b100011, 0b010011, 0b110011, 0b001011, 0b101011,
-            0b011011, 0b111011, 0b000111, 0b100111, 0b010111, 0b110111,
-            0b001111, 0b101111, 0b011111, 0b111111
-          };
-          char sepsextants = sepsextantslist[xc - 0x1CE51];
-          // rectdraw12(left, top, right, bottom, 0xF, fg);
-          if (sepsextants & 0b100000)
-            rectdraw12(2, 1, 4, 3, 0xF, fg);
-          if (sepsextants & 0b010000)
-            rectdraw12(8, 1, 10, 3, 0xF, fg);
-          if (sepsextants & 0b001000)
-            rectdraw12(2, 5, 4, 7, 0xF, fg);
-          if (sepsextants & 0b000100)
-            rectdraw12(8, 5, 10, 7, 0xF, fg);
-          if (sepsextants & 0b000010)
-            rectdraw12(2, 9, 4, 11, 0xF, fg);
-          if (sepsextants & 0b000001)
-            rectdraw12(8, 9, 10, 11, 0xF, fg);
-        }
-        when 0x1CE90 ... 0x1CEAF: { // sixteenth and quarter blocks
-          static char sixteenthblockslist [][4] = {
+        when 0x1CE51 ... 0x1CE8F:  // separated sextants
+          mosaic(xc - 0x1CE51 + 1, 3, true);
+        when 0x1CE90 ... 0x1CEAF: {  // sixteenth and quarter blocks
+          static const char sixteenthblockslist [][4] = {
             {0, 0, 2, 2},
             {2, 0, 4, 2},
             {4, 0, 6, 2},
@@ -6165,10 +6069,9 @@ skip_drawing:;
             {6, 2, 8, 8},
             {6, 4, 8, 8},
           };
-          char * b = sixteenthblockslist[xc - 0x1CE90];
+          const char * b = sixteenthblockslist[xc - 0x1CE90];
           rectdraw(b[0], b[1], b[2], b[3], 0, fg);
         }
-#endif
       }
 
       //clearclipr();
