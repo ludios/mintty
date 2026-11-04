@@ -3889,8 +3889,10 @@ term_paint(void)
 
      /* Margin indication */
       if (term.dim_margins &&
-          (// in normal display:
-           i + term.disptop < term.marg_top
+          (// in normal display; scrollback lines, which have
+           // i + term.disptop < 0, are not in the top margin:
+           (i + term.disptop >= 0 && i + term.disptop < term.marg_top
+            && i < term.rows)
            || (i + term.disptop > term.marg_bot && i < term.rows)
            // in status display:
            || (i >= term.rows && i < term.marg_top + term.rows)
