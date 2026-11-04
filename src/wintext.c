@@ -5107,7 +5107,7 @@ skip_drawing:;
         res = ((res & 0xFEFEFEFE) >> 1) + ((win_get_colour(BG_COLOUR_I) & 0xFEFEFEFE) >> 1);
       return res;
     }
-    void linedraw(char l, char t, char r, char b, colour c)
+    void linedraw(int l, int t, int r, int b, colour c)
     {
       PERF_COUNT(win_text_selfdraw_linedraw_calls, 1);
       selfdraw_pen_ref lpen = selfdraw_get_pen(false, PS_SOLID, 0, c);
