@@ -262,7 +262,7 @@ typedef struct {
   int padding;
   int ligatures;
   int ligatures_support;
-  int box_drawing;
+  signed char box_drawing;  // a bitmask, but also accepts yes/no (OPT_BOOL)
   int handle_dpichanged;
   int check_version_update;
   string word_chars;
