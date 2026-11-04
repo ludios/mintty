@@ -5605,7 +5605,7 @@ skip_drawing:;
       hline_fill_run(char_height / 2 + line_width, penwidth, cells);
     }
 
-    bool boxpower_char_clip_safe(wchar ch)
+    bool boxpower_char_clip_safe(xchar ch)
     {
       if (ch == ' ')
         return true;
@@ -5613,7 +5613,10 @@ skip_drawing:;
         return true;
       if (ch >= 0x2500 && ch <= 0x257F)
         return !(ch >= 0x256D && ch <= 0x2573);
-      return false;
+      // the Symbols for Legacy Computing that only fill rectangles
+      return (ch >= 0x1FB00 && ch <= 0x1FB3B) || (ch >= 0x1FB70 && ch <= 0x1FB97)
+          || (ch >= 0x1CC21 && ch <= 0x1CC2F) || (ch >= 0x1CD00 && ch <= 0x1CDE5)
+          || (ch >= 0x1CE51 && ch <= 0x1CEAF);
     }
     // Double-height bottom halves draw from the preceding row's origin;
     // clipping is therefore mandatory even for otherwise cell-safe glyphs.
@@ -5622,7 +5625,12 @@ skip_drawing:;
     bool need_clip = dectcs || lattr >= LATTR_TOP;
     if (boxpower && !need_clip) {
       for (int i = 0; i < len && !need_clip; i++) {
-        need_clip = !boxpower_char_clip_safe(origtext[i]);
+        xchar ch = origtext[i];
+        if (is_high_surrogate(ch) && i + 1 < len && is_low_surrogate(origtext[i + 1])) {
+          i++;
+          ch = combine_surrogates(ch, origtext[i]);
+        }
+        need_clip = !boxpower_char_clip_safe(ch);
       }
     }
     if (need_clip)
