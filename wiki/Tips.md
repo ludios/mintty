@@ -1179,9 +1179,10 @@ and Powerline symbols in the private range).
 However, self-drawn graphics may render a bit slower, 
 particularly on slower machines.
 The following combination of settings would disable self-drawing for 
-box characters and also configure a suitable secondary font for them.
+box characters (U+2500..U+257F) only and also configure a suitable 
+secondary font for them.
 ```
-BoxDrawing=no
+BoxDrawing=-2
 FontChoice=|Box Drawing:3
 Font3=DejaVu Sans Mono
 ```

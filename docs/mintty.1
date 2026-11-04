@@ -2010,31 +2010,36 @@ no mechanism to affect ligature transformation in more detail.
 This option enables self-drawn graphics for geometric symbols, 
 in order to achieve unbroken box drawing, as most fonts do not include 
 proper box drawing glyphs.
-The value is bitmask composed of the following values:
+The value is a bitmask composed of the following values:
 .RS
 \fB1\fP : enable self-drawing of all geometric symbol ranges as below
 .br
-\fB2\fP : Box Drawing (U+2500..U257F)
+\fB2\fP : Box Drawing (U+2500..U+257F)
 .br
 \fB4\fP : Block Elements (U+2580-U+259F)
 .br
-\fB8\fP : Powerline symbols (U+E0B0-U+E0BF, in the Private Use Area)
+\fB8\fP : Powerline symbols (U+E0B0-U+E0BF except U+E0B5 and U+E0B7, in the Private Use Area)
 .br
-\fB16\fP : Symbols for Legacy Computing (U+1FB00-U+1FBFF and Supplement U+1CC00-U+1CEBF)
+\fB16\fP : the block mosaics and other geometric symbols among the Symbols for Legacy Computing (U+1FB00-U+1FBAE, U+1FBCE-U+1FBF9) and its Supplement (U+1CC21-U+1CC2F, U+1CD00-U+1CDE5, U+1CE51-U+1CEAF)
 .RE
 
-A negative even value can be used to specifically disable certain ranges:
+A negative even value \-\fIN\fP disables the ranges whose values add up to 
+\fIN\fP, and enables all others:
 .RS
 \fB-8\fP : disable self-drawn Powerline symbols, enable all others
+.br
+\fB-6\fP : disable self-drawn Box Drawing and Block Elements, enable all others
 .RE
 
 The Boolean values \fByes\fP and \fBno\fP of older versions are accepted as 1 and 0.
+Note that \fBno\fP, like 0, now disables all ranges; in older versions, 
+it disabled only Box Drawing, as \fB-2\fP does now.
 
 Self-drawn graphics may render a bit slower, particularly on slower machines.
 If you disable them to render graphic characters from font, it is a 
 good idea to configure a suitable secondary font for them:
 .ex
-  BoxDrawing=0
+  BoxDrawing=-2
   FontChoice=|Box Drawing:2
   Font2=DejaVu Sans Mono
 .ee
@@ -3122,7 +3127,7 @@ If it is empty, as it is by default, the title is set to the command being run.
 
 .TQ
 \fBPad taskbar icon\fP (PadTaskbarIcon=true)
-In Windows 11, taskbar icons with text lables can have different width, 
+In Windows 11, taskbar icons with text labels can have different width, 
 clipped to the text label. When window title, and accordingly taskbar 
 title which is tied to it in Windows, gets changed, this causes flipping 
 of the icon width. This is suppressed with this option.
