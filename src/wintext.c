@@ -5626,7 +5626,7 @@ skip_drawing:;
       }
     }
     if (need_clip)
-      setclipr(xi, yclip, len);
+      setclipr(xi, yclip, ulen);  // cells, not UTF-16 units
     for (int i = 0; i < len; i++) {
       //setclipr(xi, yclip, 1);
 
