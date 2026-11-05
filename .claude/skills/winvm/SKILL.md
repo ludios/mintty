@@ -130,6 +130,12 @@ This prints `read=0 reply=$'\E[?64;2;3;4;6;9;11;15;21;28;29;1;22'`
 complete reply came within 2 seconds. The guest's `/tmp` is the same for
 `$W ssh` and for programs inside mintty.
 
+To check control sequences more broadly, run the test suite:
+`tests/run-in-winvm` (see tests/README.md) builds the tree in the VM and
+runs esctest2 and mintty's own tests in a mintty window there. With
+`--keyboard`, it also runs the key-press tests, but only while no other
+mintty runs in the VM.
+
 For drawing code, `tools/paint-stress-test` exercises the paint paths in a
 `make DEBUG=1` build; its header tells how.
 
@@ -150,7 +156,10 @@ running if other sessions might use it; `$W stop` frees its 8 GB of memory.
   `bash -lc '...'` when the locale matters (a login shell sets
   `en_US.UTF-8`).
 - Cygwin has gcc-core, make, git, openssh, rsync, run, procps-ng (`pgrep`,
-  `pkill`), and psmisc, on top of its Base packages.
+  `pkill`), psmisc, and python3, on top of its Base packages. A VM whose
+  base image was made before winvm's guest/setup.ps1 listed python3 (winvm
+  d8daff8) has no python3, also after `$W reset`; tests/run-in-winvm
+  installs it when it is missing.
 - The account (`at`) is an administrator, but programs run without
   elevation, as for a normal user; `powershell Start-Process -Verb RunAs
   ...` elevates without a prompt.

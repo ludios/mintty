@@ -1,0 +1,173 @@
+# Tests that are expected to fail, one per line: the test's full name
+# (esctest2/Class.method or mintty/Class.method), then the reason.
+# tests/runner.py reports a listed test that passes as XPASS, so that it
+# gets removed from here once mintty passes it.
+
+# esctest2's tests that mintty fails, each with the category that a triage
+# against mintty's code gave it: NOT-IMPLEMENTED (mintty lacks the
+# feature), DIFFERS (mintty deliberately or documentedly does something
+# else than esctest2 expects), TEST-ASSUMPTION (esctest2 checks a detail
+# that mintty needn't follow, such as DECRQCRA checksums without attribute
+# values), ENVIRONMENT (depends on the Windows desktop), or BUG.
+esctest2/APCTests.test_APC_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/BSTests.test_BS_InitialReverseWraparound  NOT-IMPLEMENTED: mintty's mode 45 is reverse wraparound as before xterm 383, without 383's change (no reverse wrap into a line that didn't wrap)
+esctest2/BSTests.test_BS_ReversewrapFromLeftEdgeToRightMargin  BUG: BS in column 1 left of the left margin doesn't reverse-wrap (termout.c:792-798); xterm does; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 19
+esctest2/CUBTests.test_CUB_AfterNoWrappedInlines  BUG: CUB reverse-wraps at most one line (termout.c:3285-3290), unlike n BS; got (1,4) not (5,3); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 19
+esctest2/CUBTests.test_CUB_AfterOneWrappedInline  BUG: CUB reverse-wraps at most one line (termout.c:3285); got (1,7), old xterm (9,3), new (1,6); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 19
+esctest2/ChangeColorTests.test_ChangeColor_CIELab  NOT-IMPLEMENTED: colour spec CIELab: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_CIELuv  NOT-IMPLEMENTED: colour spec CIELuv: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_CIEXYZ  NOT-IMPLEMENTED: colour spec CIEXYZ: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_CIEuvY  NOT-IMPLEMENTED: colour spec CIEuvY: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_CIExyY  NOT-IMPLEMENTED: colour spec CIExyY: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_Hash3  NOT-IMPLEMENTED: colour spec #RGB not supported by parse_colour (config.c:1032); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_Hash9  BUG: "#%4x%4x%4x" (config.c:1038) misparses #RRRGGGBBB: #f00f00f00 becomes f00f/00f0/0 (OSC 4); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 16
+esctest2/ChangeColorTests.test_ChangeColor_RGBI  NOT-IMPLEMENTED: colour spec rgbi: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeColorTests.test_ChangeColor_TekHVC  NOT-IMPLEMENTED: colour spec TekHVC: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_CIELab  NOT-IMPLEMENTED: colour spec CIELab: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_CIELuv  NOT-IMPLEMENTED: colour spec CIELuv: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_CIEXYZ  NOT-IMPLEMENTED: colour spec CIEXYZ: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_CIEuvY  NOT-IMPLEMENTED: colour spec CIEuvY: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_CIExyY  NOT-IMPLEMENTED: colour spec CIExyY: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_Hash3  NOT-IMPLEMENTED: colour spec #RGB not supported by parse_colour (config.c:1032); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_Hash9  BUG: "#%4x%4x%4x" (config.c:1038) misparses #RRRGGGBBB: #f00f00f00 becomes f00f/00f0/0 (OSC 10); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 16
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_RGBI  NOT-IMPLEMENTED: colour spec rgbi: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeDynamicColorTests.test_ChangeDynamicColor_TekHVC  NOT-IMPLEMENTED: colour spec TekHVC: not supported (formats: wiki/CtrlSeqs.md:992); OSC 10 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_CIELab  NOT-IMPLEMENTED: colour spec CIELab: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_CIELuv  NOT-IMPLEMENTED: colour spec CIELuv: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_CIEXYZ  NOT-IMPLEMENTED: colour spec CIEXYZ: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_CIEuvY  NOT-IMPLEMENTED: colour spec CIEuvY: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_CIExyY  NOT-IMPLEMENTED: colour spec CIExyY: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_Hash3  NOT-IMPLEMENTED: colour spec #RGB not supported by parse_colour (config.c:1032); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_Hash9  BUG: "#%4x%4x%4x" (config.c:1038) misparses #RRRGGGBBB: #f00f00f00 becomes f00f/00f0/0 (OSC 4;16); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 16
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_RGBI  NOT-IMPLEMENTED: colour spec rgbi: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/ChangeSpecialColorTests.test_ChangeSpecialColor_TekHVC  NOT-IMPLEMENTED: colour spec TekHVC: not supported (formats: wiki/CtrlSeqs.md:992); OSC 4;16 ignores it
+esctest2/DA2Tests.test_DA2_0  DIFFERS: DA2 reports terminal id 77 ('M', mintty) by design (wiki/CtrlSeqs.md:28); esctest wants 64
+esctest2/DA2Tests.test_DA2_NoParameter  DIFFERS: DA2 reports terminal id 77 ('M', mintty) by design (wiki/CtrlSeqs.md:28); esctest wants 64
+esctest2/DATests.test_DA_0  DIFFERS: DA1 reports VT420 (64) unless the Term setting names a VT500 (e.g. vt520) (termout.c:893, wiki/Changelog.md:1265), not 65
+esctest2/DATests.test_DA_NoParameter  DIFFERS: DA1 reports VT420 (64) unless the Term setting names a VT500 (e.g. vt520) (termout.c:893, wiki/Changelog.md:1265), not 65
+esctest2/DECCRATests.test_DECCRA_defaultValuesInDest  BUG: omitted DECCRA destination defaults to (rows,cols), not VT510's (1,1) (termout.c:3788); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 15
+esctest2/DECDSRTests.test_DECDSR_DECCKSR  NOT-IMPLEMENTED: DECDSR 63 (DECCKSR) has no case in CSI ? n (termout.c:3683); no reply
+esctest2/DECDSRTests.test_DECDSR_DECMSR  NOT-IMPLEMENTED: DECDSR 62 (DECMSR) has no case in CSI ? n (termout.c:3683); no reply
+esctest2/DECDSRTests.test_DECDSR_DECXCPR  BUG: DECXCPR reply lacks the page that VT420 (claimed by DA1) and xterm send (termout.c:3686); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 19
+esctest2/DECDSRTests.test_DECDSR_DSRDataIntegrity  NOT-IMPLEMENTED: DECDSR 75 (data integrity) has no case in CSI ? n (termout.c:3683); no reply
+esctest2/DECDSRTests.test_DECDSR_DSRKeyboard  BUG: DSR 26 reply lacks keyboard type that VT420 (claimed by DA1) and xterm send (termout.c:3692); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 19
+esctest2/DECDSRTests.test_DECDSR_DSRMultipleSessionStatus  NOT-IMPLEMENTED: DECDSR 85 (multiple sessions) has no case in CSI ? n (termout.c:3683); no reply
+esctest2/DECDSRTests.test_DECDSR_DSRUDKLocked  NOT-IMPLEMENTED: DECDSR 25 (UDK status) has no case; mintty has no DECUDK; no reply
+esctest2/DECIDTests.test_DECID_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/DECRCTests.test_SaveRestoreCursor_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECRCTests.test_SaveRestoreCursor_Reset  BUG: DECSTR doesn't reset the DECSC saved position to home (term.c:299); VT510 and xterm do; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 14
+esctest2/DECRQMTests.test_DECRQM_ANSI_EBM  NOT-IMPLEMENTED: mode 19 (EBM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_FEAM  NOT-IMPLEMENTED: mode 13 (FEAM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_FETM  NOT-IMPLEMENTED: mode 14 (FETM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_GATM  NOT-IMPLEMENTED: mode 1 (GATM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_HEM  NOT-IMPLEMENTED: mode 10 (HEM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_KAM  NOT-IMPLEMENTED: mode 2 (KAM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_ANSI_MATM  NOT-IMPLEMENTED: mode 15 (MATM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_PUM  NOT-IMPLEMENTED: mode 11 (PUM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_SATM  NOT-IMPLEMENTED: mode 17 (SATM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_SRTM  NOT-IMPLEMENTED: mode 5 (SRTM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_TSM  NOT-IMPLEMENTED: mode 18 (TSM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_TTM  NOT-IMPLEMENTED: mode 16 (TTM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_ANSI_VEM  NOT-IMPLEMENTED: mode 7 (VEM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_DEC_DECAAM  NOT-IMPLEMENTED: private mode 100 (DECAAM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECARSM  NOT-IMPLEMENTED: private mode 98 (DECARSM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECCANSM  NOT-IMPLEMENTED: private mode 101 (DECCANSM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECCRTSM  NOT-IMPLEMENTED: private mode 97 (DECCRTSM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECESKM  NOT-IMPLEMENTED: private mode 104 (DECESKM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECHCCM  NOT-IMPLEMENTED: private mode 60 (DECHCCM) not implemented; DECRQM answers 0, esctest2 expects 4
+esctest2/DECRQMTests.test_DECRQM_DEC_DECHDPXM  NOT-IMPLEMENTED: private mode 103 (DECHDPXM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECHEBM  NOT-IMPLEMENTED: private mode 35 (DECHEBM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECHEM  NOT-IMPLEMENTED: private mode 36 (DECHEM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECKBUM  NOT-IMPLEMENTED: private mode 68 (DECKBUM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECKPM  NOT-IMPLEMENTED: private mode 81 (DECKPM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECMCM  NOT-IMPLEMENTED: private mode 99 (DECMCM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECNAKB  NOT-IMPLEMENTED: private mode 57 (DECNAKB) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECNCSM  BUG: get_mode has no case 95 although set_modes implements DECNCSM; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 8
+esctest2/DECRQMTests.test_DECRQM_DEC_DECNULM  NOT-IMPLEMENTED: private mode 102 (DECNULM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECOSCNM  NOT-IMPLEMENTED: private mode 106 (DECOSCNM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECPCCM  NOT-IMPLEMENTED: private mode 64 (DECPCCM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECPEX  NOT-IMPLEMENTED: private mode 19 (DECPEX) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECPFF  NOT-IMPLEMENTED: private mode 18 (DECPFF) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECRLCM  NOT-IMPLEMENTED: private mode 96 (DECRLCM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECRLM  NOT-IMPLEMENTED: private mode 34 (DECRLM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECSCLM  NOT-IMPLEMENTED: private mode 4 (DECSCLM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECVCCM  NOT-IMPLEMENTED: private mode 61 (DECVCCM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQMTests.test_DECRQM_DEC_DECXRLM  NOT-IMPLEMENTED: private mode 73 (DECXRLM) not implemented; DECRQM answers 0, esctest2 expects 2
+esctest2/DECRQSSTests.test_DECRQSS_DECELF  NOT-IMPLEMENTED: DECELF not implemented; DECRQSS answers 0$r (termout.c:4497); xterm doesn't implement it either
+esctest2/DECRQSSTests.test_DECRQSS_DECLFKC  NOT-IMPLEMENTED: DECLFKC not implemented; DECRQSS answers 0$r (termout.c:4497); xterm doesn't implement it either
+esctest2/DECRQSSTests.test_DECRQSS_DECSMKR  NOT-IMPLEMENTED: DECSMKR not implemented; DECRQSS answers 0$r (termout.c:4497); xterm doesn't implement it either
+esctest2/DECSCLTests.test_DECSCL_Level2DoesntSupportDECRQM  NOT-IMPLEMENTED: DECSCL levels not implemented (ignored, termout.c:3459); DECRQM works at level 2
+esctest2/DECSCLTests.test_DECSCL_Level4_SupportsDECSLRMDoesntSupportDECNCSM  NOT-IMPLEMENTED: DECSCL levels not implemented; DECNCSM still works at level 4, screen not cleared
+esctest2/DECSCLTests.test_DSCSCL_Level3_SupportsDECRQMDoesntSupportDECSLRM  NOT-IMPLEMENTED: DECSCL levels not implemented (termout.c:3459); DECSLRM works at level 3
+esctest2/DECSEDTests.test_DECSED_0_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_0_WithScrollRegion_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_1_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_1_WithScrollRegion_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_2_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_2_WithScrollRegion_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_3_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_DECSCA_2  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_Default_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSEDTests.test_DECSED_doesNotRespectISOProtect  DIFFERS: from DEC, like xterm (esctest known bug): DECSED keeps SPA/EPA-protected cells
+esctest2/DECSELTests.test_DECSEL_0_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSELTests.test_DECSEL_1_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSELTests.test_DECSEL_2_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSELTests.test_DECSEL_Default_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSELTests.test_DECSEL_IgnoresScrollRegion_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSELTests.test_DECSEL_doesNotRespectISOProtect  DIFFERS: from DEC, like xterm (esctest known bug): DECSEL keeps SPA/EPA-protected cells
+esctest2/DECSERATests.test_DECSERA_basic  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSERATests.test_DECSERA_doesNotRespectISOProtect  BUG: DECSERA keeps SPA-protected cells: fill_rect ignores iso_guarded_area (termout.c:457); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 19
+esctest2/DECSERATests.test_DECSERA_ignoresMargins  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSERATests.test_DECSERA_invalidRectDoesNothing  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSERATests.test_DECSERA_respectsOriginMode  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSETTests.test_DECSET_DECLRMM_ModeResetByDECSTR  DIFFERS: DECSTR deliberately keeps DECLRMM set (term.c:320, wiki/Changelog.md:1217); xterm resets it
+esctest2/DECSETTests.test_DECSET_MoreFix  NOT-IMPLEMENTED: private mode 41 (xterm more(1) fix) not implemented in set_modes
+esctest2/DECSETTiteInhibitTests.test_SaveRestoreCursor_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/DECSETTiteInhibitTests.test_SaveRestoreCursor_Reset  BUG: DECSTR doesn't reset the DECSC saved position to home (term.c:299); VT510 and xterm do; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 14
+esctest2/DECSTRTests.test_DECSTR_DECSC  BUG: DECSTR doesn't reset the DECSC saved position to home (term.c:299); VT510 and xterm do; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 14
+esctest2/ECHTests.test_ECH_respectsISOProtection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/EDTests.test_ED_respectsISOProtection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/ELTests.test_EL_respectsISOProtection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/FFTests.test_FF_MovesDoesNotScrollOutsideLeftRight  BUG: LF/VT/FF do nothing outside L/R margins (termout.c:865); xterm moves down without scrolling; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 13
+esctest2/HTSTests.test_HTS_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/INDTests.test_IND_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/LFTests.test_LF_MovesDoesNotScrollOutsideLeftRight  BUG: LF/VT/FF do nothing outside L/R margins (termout.c:865); xterm moves down without scrolling; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 13
+esctest2/ManipulateSelectionDataTests.test_ManipulateSelectionData_default  DIFFERS: OSC 52 is off by default (AllowSetSelection/AllowPasteSelection, config.c:172)
+esctest2/NELTests.test_NEL_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/NELTests.test_NEL_MovesDoesNotScrollOutsideLeftRight  BUG: NEL does nothing outside L/R margins (termout.c:2076); esctest2 expects a CR and a move down without scrolling; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 13
+esctest2/PMTests.test_PM_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/RISTests.test_RIS_ResetTitleMode  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/RITests.test_RI_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/RITests.test_RI_MovesDoesNotScrollOutsideLeftRight  BUG: RI scrolls at the top margin even outside L/R margins (termout.c:2081); esctest2 expects no scroll or move; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 13
+esctest2/ResetColorTests.test_ResetColor_All  BUG: OSC 104 with no index reads the uninitialized `index`, so it resets one arbitrary colour or none (termout.c:4560); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 17
+esctest2/ResetSpecialColorTests.test_ResetSpecialColor_Multiple  NOT-IMPLEMENTED: no XTGETTCAP, so esctest's OSC 4;16 is a palette colour; OSC 4 >= 256 unsupported
+esctest2/ResetSpecialColorTests.test_ResetSpecialColor_Multiple2  NOT-IMPLEMENTED: OSC 5;1 (underline colour) compiled out (termout.c:4570); query gets no reply
+esctest2/ResetSpecialColorTests.test_ResetSpecialColor_Single  NOT-IMPLEMENTED: no XTGETTCAP, so esctest's OSC 4;16 is a palette colour; OSC 4 >= 256 unsupported
+esctest2/S8C1TTests.test_S8C1T_CSI  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/S8C1TTests.test_S8C1T_DCS  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/S8C1TTests.test_S8C1T_SPA_EPA  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/SCORCTests.test_SaveRestoreCursor_Protection  TEST-ASSUMPTION: protected cells kept; DECRQCRA adds 4 per protected cell, as DEC/xterm do (termout.c:690)
+esctest2/SCORCTests.test_SaveRestoreCursor_Reset  BUG: DECSTR doesn't reset the DECSC saved position to home (term.c:299); VT510 and xterm do; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 14
+esctest2/SMTitleTests.test_SMTitle_SetHexQueryHex  DIFFERS: title report CSI 21 t deliberately unanswered (wiki/Changelog.md:2490); CSI > t modes absent
+esctest2/SMTitleTests.test_SMTitle_SetHexQueryUTF8  DIFFERS: title report CSI 21 t deliberately unanswered (wiki/Changelog.md:2490); CSI > t modes absent
+esctest2/SMTitleTests.test_SMTitle_SetUTF8QueryHex  DIFFERS: title report CSI 21 t deliberately unanswered (wiki/Changelog.md:2490); CSI > t modes absent
+esctest2/SMTitleTests.test_SMTitle_SetUTF8QueryUTF8  DIFFERS: title report CSI 21 t deliberately unanswered (wiki/Changelog.md:2490); CSI > t modes absent
+esctest2/SOSTests.test_SOS_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
+esctest2/VTTests.test_VT_MovesDoesNotScrollOutsideLeftRight  BUG: LF/VT/FF do nothing outside L/R margins (termout.c:865); xterm moves down without scrolling; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 13
+esctest2/XtermWinopsTests.test_XtermWinops_MaximizeWindow_Horizontally  ENVIRONMENT: a maximized window is smaller than the monitor (taskbar, title bar, scrollbar), but CSI 19 t reports the whole monitor
+esctest2/XtermWinopsTests.test_XtermWinops_MaximizeWindow_HorizontallyAndVertically  ENVIRONMENT: a maximized window is smaller than the monitor (taskbar, title bar, scrollbar), but CSI 19 t reports the whole monitor
+esctest2/XtermWinopsTests.test_XtermWinops_MaximizeWindow_Vertically  ENVIRONMENT: a maximized window is smaller than the monitor (taskbar, title bar, scrollbar), but CSI 19 t reports the whole monitor
+esctest2/XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIcon  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIconAndWindow  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopWindow  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushIconThenWindowThenPopBoth  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushIcon_PopIcon  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Icon  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Window  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_PushWindow_PopWindow  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_ReportIconLabel  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_ReportWindowLabel  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedHeight  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18
+esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedWidth  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18
+esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroHeight  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18
+esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroWidth  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18

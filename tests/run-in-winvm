@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Build this tree in the winvm Windows VM, and run mintty's tests there.
+#
+# Usage: tests/run-in-winvm [--keyboard] [--name NAME] [RUNNER OPTIONS...]
+#
+#   --keyboard   Also run the tests that press keys in the test's mintty
+#                window. The VM's desktop and keyboard focus are shared with
+#                other sessions, so these tests don't run while any other
+#                mintty runs in the VM when the tests start.
+#   --name NAME  Use the guest directory mintty-NAME and the files
+#                /tmp/NAME-* (in the guest and here); NAME may have letters,
+#                digits, ".", "_" and "-". The default is the name of this
+#                tree's top directory plus "-tests"; give another NAME to run
+#                two trees with the same directory name at the same time.
+#   RUNNER OPTIONS go to tests/runner.py, e.g. --include DECRQM, or
+#                --suite mintty (see tests/runner.py --help), except
+#                --results, which this script sets.
+#
+# Prints the tests that didn't pass or fail as expected, and copies the
+# results and logs to /tmp/NAME-results* here. Exits with 0 if every test
+# passed or failed as tests/expected-failures.txt expects, 1 if not, and 2
+# if the build, the runner or the run itself failed.
+# .claude/skills/winvm/SKILL.md describes the VM.
+
+set -euo pipefail
+
+W=${WINVM:-$HOME/code/system/winvm/result/bin/winvm}
+SSH_CONFIG=$HOME/vm/winvm/ssh_config
+TIMEOUT_SECONDS=1200
+
+top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+name=$(basename "$top")-tests
+keyboard=
+runner_options=()
+while [ $# -gt 0 ]; do
+	case $1 in
+	--keyboard)
+		keyboard=1
+		;;
+	--name)
+		name=$2
+		shift
+		;;
+	--results | --results=*)
+		echo "run-in-winvm: --results is set by this script" >&2
+		exit 2
+		;;
+	*)
+		runner_options+=("$1")
+		;;
+	esac
+	shift
+done
+if ! [[ $name =~ ^[A-Za-z0-9._-]+$ ]]; then
+	echo "run-in-winvm: --name may only have letters, digits, \".\", \"_\" and \"-\"" >&2
+	exit 2
+fi
+results=/tmp/$name-results.txt
+# The pattern that finds this run's mintty, and only it, with pgrep -f.
+# Brackets around the first character keep it from matching the remote
+# shell that runs pgrep or pkill; the dots are escaped.
+window_pattern="[m]intty-${name//./\\.}/bin/mintty"
+
+# Install Cygwin's python3 in the guest, with the Cygwin installer and the
+# settings that ~/code/system/winvm/guest/setup.ps1 used. The installer
+# needs elevation, which Start-Process -Verb RunAs gets without a prompt.
+# Returns the installer's exit status.
+install_python3() {
+	"$W" ssh 'powershell -NoProfile -NonInteractive -Command -' <<'EOF'
+$arguments = '--quiet-mode', '--no-desktop', '--no-startmenu', '--root', 'C:\cygwin64', '--local-package-dir', 'C:\cygwin64\var\cache\setup', '--site', 'https://cygwin.mirror.constant.com/', '--packages', 'python3'
+$p = Start-Process -FilePath 'C:\winvm\cygwin-setup-x86_64.exe' -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+exit $p.ExitCode
+EOF
+}
+
+# Run pgrep in the guest.
+#   $1, ...: pgrep's arguments.
+# Prints what pgrep prints. Returns pgrep's status (0: found, 1: none), or
+# 255 if ssh failed.
+guest_pgrep() {
+	local quoted
+	quoted=$(printf '%q ' "$@")
+	"$W" ssh "pgrep $quoted"
+}
+
+# Copy the results and logs that the guest has to /tmp here.
+fetch_results() {
+	rsync -a -e "ssh -F $SSH_CONFIG" "winvm:/tmp/$name-results*" /tmp/ || true
+}
+
+"$W" start
+# Close this run's window from an earlier run that didn't end, before its
+# files get replaced.
+"$W" ssh "pkill -f '$window_pattern'" || true
+rsync -a --delete --exclude=/.git -e "ssh -F $SSH_CONFIG" "$top/" "winvm:mintty-$name/"
+if ! "$W" ssh "cd mintty-$name/src && make -j8 > /tmp/$name-build.log 2>&1"; then
+	"$W" ssh "tail -30 /tmp/$name-build.log"
+	echo "run-in-winvm: the build failed; its log is /tmp/$name-build.log in the guest" >&2
+	exit 2
+fi
+if ! "$W" ssh "command -v python3 > /dev/null"; then
+	# A VM whose base image was made before winvm's guest/setup.ps1 listed
+	# python3 (winvm d8daff8) has no python3, also after `winvm reset`.
+	echo "run-in-winvm: the guest has no python3; installing Cygwin's python3 package" >&2
+	install_python3 || true
+	if ! "$W" ssh "command -v python3 > /dev/null"; then
+		echo "run-in-winvm: installing python3 in the guest failed" >&2
+		exit 2
+	fi
+fi
+
+if [ -n "$keyboard" ]; then
+	status=0
+	others=$(guest_pgrep -a -x mintty) || status=$?
+	if [ $status -eq 1 ]; then
+		runner_options+=(--keyboard)
+	elif [ $status -eq 0 ]; then
+		echo "run-in-winvm: not running the keyboard tests, because other mintty windows are open:" >&2
+		echo "$others" >&2
+	else
+		echo "run-in-winvm: not running the keyboard tests: couldn't check for other mintty windows" >&2
+	fi
+fi
+
+# An empty home directory keeps the test's mintty from reading a
+# ~/.minttyrc that some session saved in the guest.
+"$W" ssh "rm -rf /tmp/$name-results* /tmp/$name-home && mkdir /tmp/$name-home"
+"$W" gui env HOME="/tmp/$name-home" "mintty-$name/bin/mintty.exe" -p 0,0 -s 80,25 \
+	-o Locale=C -o Charset=UTF-8 \
+	-e python3 "mintty-$name/tests/runner.py" --results "$results" "${runner_options[@]}"
+
+# Wait for the runner's last line, or for its window to go away without it.
+start=$SECONDS
+until "$W" ssh "grep -q '^done:' $results 2> /dev/null"; do
+	status=0
+	guest_pgrep -f "$window_pattern" > /dev/null || status=$?
+	if [ $status -eq 1 ] && ! "$W" ssh "grep -q '^done:' $results 2> /dev/null"; then
+		fetch_results
+		echo "run-in-winvm: the test window closed before the tests ended; what there is, is in /tmp/$name-results*" >&2
+		cat "$results" >&2 2> /dev/null || true
+		exit 2
+	fi
+	if [ $((SECONDS - start)) -gt $TIMEOUT_SECONDS ]; then
+		"$W" ssh "pkill -f '$window_pattern'" || true
+		fetch_results
+		echo "run-in-winvm: the tests didn't end within $TIMEOUT_SECONDS seconds; what there is, is in /tmp/$name-results*" >&2
+		exit 2
+	fi
+	sleep 3
+done
+
+fetch_results
+grep -v '^\(PASS\|XFAIL\|SKIP\) ' "$results" || true
+echo "run-in-winvm: all results are in $results, and the logs next to it"
+if grep -q '^ERROR ' "$results"; then
+	exit 2
+fi
+if grep -q '^\(FAIL\|XPASS\|STALE\) ' "$results"; then
+	exit 1
+fi
