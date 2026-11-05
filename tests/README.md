@@ -10,7 +10,9 @@ program from the outside, without any test hooks in mintty.
   `esctest2/LICENSE`), at commit 2798f121 (2026-09-13). It reads the screen
   back one cell at a time with DECRQCRA, and uses DECRQSS, DECRQM, CPR and
   other reports.
-- `mintty/` has mintty's own tests, in esctest2's style.
+- `mintty/` has mintty's own tests, in esctest2's style: replies to DECRQM
+  and DECRQSS, XTSAVE/XTRESTORE, DECCARA/DECRARA, and erasing around
+  protected cells.
 - `runner.py` runs both suites, and compares each test's outcome with
   `expected-failures.txt`.
 - `run-in-winvm` builds this tree in the winvm Windows VM and runs

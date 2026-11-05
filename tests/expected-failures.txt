@@ -3,6 +3,23 @@
 # tests/runner.py reports a listed test that passes as XPASS, so that it
 # gets removed from here once mintty passes it.
 
+# mintty's own tests of known bugs.
+mintty/DECRQMTests.test_DECRQM_2_DECANM_WithLineDrawingCharset  DECANM is reported from the character sets; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 2
+mintty/DECRQMTests.test_DECRQM_38_DECTEK  get_mode lacks mode 38; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 8
+mintty/DECRQMTests.test_DECRQM_95_DECNCSM  get_mode lacks mode 95; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 8
+mintty/DECRQMTests.test_DECRQM_2001_ReadlineMouse1  get_mode lacks mode 2001; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 8
+mintty/DECRQMTests.test_DECRQM_2002_ReadlineMouse2  get_mode lacks mode 2002; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 8
+mintty/DECRQMTests.test_DECRQM_2003_ReadlineMouse3  get_mode lacks mode 2003; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 8
+mintty/DECRQSSTests.test_DECRQSS_DECSCUSR_BlinkingBox  reports 7, which now restores the configured cursor; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 1
+mintty/DECRQSSTests.test_DECRQSS_DECSCUSR_Configured  reports 1 (blinking block); ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 1
+mintty/DECRQSSTests.test_DECRQSS_SGR_RoundTripWithManyParameters  a CSI sequence with more than 32 parameters corrupts the 32nd; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 5
+mintty/XTSAVETests.test_XTRESTORE_2_DECANM_WithLineDrawingCharset  XTRESTORE enters VT52 mode; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 2
+mintty/XTSAVETests.test_XTSAVE_TwoModes  XTSAVE/XTRESTORE handle only the first mode; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 7
+mintty/DECCARATests.test_DECCARA_BoldUnderlineReverseBlink  DECCARA 4 cancels itself; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 3
+mintty/DECCARATests.test_DECCARA_PaletteColourWithSemicolons  DECCARA ignores 38;5;n, applies 5 and n; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 3
+mintty/DECCARATests.test_DECCARA_Underline  DECCARA 4 cancels itself; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 3
+mintty/DECCARATests.test_DECRARA_Underline  the parsing shared with DECCARA cancels 4, so DECRARA 4 does nothing; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 3
+
 # esctest2's tests that mintty fails, each with the category that a triage
 # against mintty's code gave it: NOT-IMPLEMENTED (mintty lacks the
 # feature), DIFFERS (mintty deliberately or documentedly does something
