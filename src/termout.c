@@ -2887,6 +2887,8 @@ get_mode(bool privatemode, int arg)
         return 2 - term.vt220_keys;
       when 2004:       /* xterm bracketed paste mode */
         return 2 - term.bracketed_paste;
+      when 2026:       /* synchronized output: display update suspended */
+        return 2 - !!term.suspend_update;
       when 1020: {
 #if CYGWIN_VERSION_API_MINOR >= 66
         bool utf8 = strcmp(nl_langinfo(CODESET), "UTF-8") == 0;

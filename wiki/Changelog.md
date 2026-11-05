@@ -1,3 +1,6 @@
+Terminal features
+  * Support DECRQM 2026 (synchronized output).
+
 Keyboard handling
   * New user-definable functions hankaku-zenkaku and 半角/全角 to toggle Japanese IME native mode (~#1391).
 
