@@ -4452,9 +4452,9 @@ do_dcs(void)
             //             (attr.truefg >> 8) & 0xFF, (attr.truefg >> 16) & 0xFF);
             p += sprintf(p, ";38:2::%u:%u:%u", attr.truefg & 0xFF, 
                          (attr.truefg >> 8) & 0xFF, (attr.truefg >> 16) & 0xFF);
-          else if (fg < 16)
-            p += sprintf(p, ";%u", (fg < 8 ? 30 : 90) + (fg & 7));
-          else
+          else if (fg >= ANSI0 && fg < ANSI0 + 16)  // SGR 30..37, 90..97
+            p += sprintf(p, ";%u", (fg < ANSI0 + 8 ? 30 : 90) + (fg - ANSI0) % 8);
+          else  // palette colour 0..255 (SGR 38;5)
             //p += sprintf(p, ";38;5;%u", fg);
             p += sprintf(p, ";38:5:%u", fg);
         }
@@ -4466,9 +4466,9 @@ do_dcs(void)
             //             (attr.truebg >> 8) & 0xFF, (attr.truebg >> 16) & 0xFF);
             p += sprintf(p, ";48:2::%u:%u:%u", attr.truebg & 0xFF, 
                          (attr.truebg >> 8) & 0xFF, (attr.truebg >> 16) & 0xFF);
-          else if (bg < 16)
-            p += sprintf(p, ";%u", (bg < 8 ? 40 : 100) + (bg & 7));
-          else
+          else if (bg >= BG_ANSI0 && bg < BG_ANSI0 + 16)  // SGR 40..47, 100..107
+            p += sprintf(p, ";%u", (bg < BG_ANSI0 + 8 ? 40 : 100) + (bg - BG_ANSI0) % 8);
+          else  // palette colour 0..255 (SGR 48;5)
             //p += sprintf(p, ";48;5;%u", bg);
             p += sprintf(p, ";48:5:%u", bg);
         }
