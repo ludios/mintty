@@ -2803,6 +2803,10 @@ static int
 get_mode(bool privatemode, int arg)
 {
   if (privatemode) { /* DECRQM for DECSET/DECRST: DEC private mode */
+    // set_modes ignores DECSET/DECRST of suppressed modes,
+    // so report them as not recognized
+    if (*cfg.suppress_dec && contains(cfg.suppress_dec, arg))
+      return 0;
     switch (arg) {
       when 1:  /* DECCKM: application cursor keys */
         return 2 - term.app_cursor_keys;

@@ -1,5 +1,6 @@
 Terminal features
   * Support DECRQM 2026 (synchronized output).
+  * DECRQM reports the modes listed in setting SuppressDEC as not recognized.
   * Fix DECRQSS SGR reporting of ANSI colours (SGR 30..37, 40..47, 90..97, 100..107); report palette colours 0..15 as 38:5:n (48:5:n).
 
 Keyboard handling
