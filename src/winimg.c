@@ -783,7 +783,8 @@ static bool previously_selected = false;
         for (int y = max(0, top); y < min(top + img->height, term.rows); ++y) {
           int wide_factor =
             (term.displines[y]->lattr & LATTR_MODE) == LATTR_NORM ? 1 : 2;
-          for (int x = left; x < min(left + img->width, term.cols); ++x) {
+          // the image may start left of the screen (see copy_rect)
+          for (int x = max(0, left); x < min(left + img->width, term.cols); ++x) {
             termchar *dchar = &term.displines[y]->chars[x];
 
             // if sixel image is overwritten by characters,
