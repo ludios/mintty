@@ -2276,7 +2276,7 @@ term_do_scroll(int topline, int botline, int lines, bool sb)
     for (imglist * img = term.imgs.first; img; img = img->next) {
       long long int imgtop = img->top - term.virtuallines + lines;
       if (imgtop >= 0 &&
-          (imgtop + img->height < topline || imgtop >= botline))
+          (imgtop + img->height <= topline || imgtop >= botline))
         img->top += lines;
     }
 
