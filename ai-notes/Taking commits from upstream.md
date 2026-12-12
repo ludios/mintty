@@ -1,0 +1,32 @@
+# Taking commits from upstream
+
+`prime` is this fork's branch. Upstream is https://github.com/mintty/mintty, the remote `origin` in the user's checkout (check `git remote -v`). On 2026-12-25, prime was rebased onto upstream e04e534b910d (3.8.4 plus one commit), so all upstream commits up to there are in prime, and `git log origin/master..prime` lists the fork's own commits.
+
+The branch `prime-before-rebase-2026-12-25` is prime before that rebase. Keep it (and push it, if prime gets force-pushed): `ai-code-reviews/`, `~/.ai-code-reviews/` and some commit messages cite commit IDs that only it has. To find the commit that such an ID became, search for its subject line in `git log prime`.
+
+## Procedure
+
+- If upstream has a few new commits: `git fetch origin`, then pick them with `git cherry-pick -x`, oldest first, on a new branch in a separate worktree, so that other sessions' work in the main checkout is undisturbed. Afterwards, in the main checkout on prime: `git merge --ff-only BRANCH`.
+- If the user asks for a rebase: do it in a worktree too, on a copy of prime. Merge the new upstream commits into the old prime in a second worktree, and compare the two trees at the end: each difference must be intended. Move prime only while all other sessions are idle.
+- `git rerere` is on in the user's checkout, and applies old conflict resolutions silently. Look at each one again, because it could be from a time when prime's side was right.
+- A commit can merge without a conflict and still be wrong. In the December 2026 rebase, upstream had moved `free(text)` in `win_text` (prime doesn't allocate that text, so it would have freed the caller's buffer), and had added a use of `cfg.bloom`, which prime has removed.
+- Before moving prime: build it in the winvm VM (see `.claude/skills/winvm/SKILL.md`), and run `tests/run-in-winvm`.
+- Read each upstream commit as critically as our own code, and get the batch reviewed (`review-commits`). Prime has fixes on top of these upstream commits: 7f6959e66d9b (a program's output could make the image painter write out of bounds), 11dd283dd77f, fef40b19e2ee (it replaced the emoji data of Unicode 18.0 with older data), d794720b4b34 (it let any program's output start a print job on the default printer), 114e746136ad (with a closed pty, it took unrelated processes for the terminal's own).
+
+## Where conflicts come from
+
+- `src/wintext.c`, self-drawn symbols: prime draws with cached pens and brushes (`selfdraw_get_pen`, `selfdraw_get_brush`), has `mosaic`/`rect12` instead of upstream's per-range tables, puts tables in `{ }` blocks instead of under `#if CYGWIN_VERSION_API_MINOR >= 74`, and doesn't allocate a dummy `text` buffer for self-drawn runs. Write new upstream helpers in prime's style.
+- `boxline` in `src/wintext.c`: upstream 3.8.4 also fills rectangles now (c367dc6f1503), but leaves out the corners of ┏ ┘ ╬ and the like; prime extends the strokes to fill them. To check it, compare screenshots of U+2500..U+257F with those of upstream 6696ab14fdb9, which still drew these lines with a pen: at font heights 9, 14 and 24, all pixels were equal.
+- `wiki/Changelog.md`: prime's entries are in the section on top, above upstream's newest release.
+- Error handling in `child.c`, `config.c`, `printers.c`, `textprint.c`, `winimg.c`, `winmain.c`: upstream fixed most of what prime had fixed, in its own way (114e746136ad); prefer upstream's side, and keep only what it lacks.
+- Bloom: prime removed it; skip upstream changes to it.
+
+## Taken as upstream wrote it, with known weak spots
+
+The reviews of 776c009d47f7..9fdd52679619 (in `~/.ai-code-reviews/*/776c009d47f7*..9fdd52679619*`) found these in upstream's code; none is fixed in prime, because they are upstream's design to change:
+
+- `IMEFocusFix` (68d122debd05): a token bit stays armed until its notification comes, so a later manual IME switch can be undone; "Microsoft-IME" is matched by a localized display name; `1 << wp` and `1 << mode` shift by unchecked values; with the default empty setting, focus-in doesn't restore the conversion mode any more.
+- `KeyAlphaMode` (b9a919006144): the IME isn't reset at prompts of shells that turn on application cursor keys or keypad mode (zsh with `smkx`).
+- OSC 12 and OSC 112 with `IMECursorColour` set (11dd283dd77f): they go to the colour of the IME state at that moment, so a set and its reset can hit different colours.
+- DECSET 7720 (6e2c1bd70c96): characters that the font draws (`BoxDrawing` off) get two cells but a one-cell glyph; DEC Special Graphics line characters stay narrow; non-BMP symbols are widened only if self-drawn.
+- `copy_rect` (7f6959e66d9b): DECCRA moves an image instead of copying it, and an image that only partly overlaps the rectangle moves as a whole.
