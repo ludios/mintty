@@ -524,6 +524,10 @@ copy_rect(short y0, short x0, short y1, short x1, short y2, short x2)
   if (x2 + x1 - x0 >= term.cols)
     x1 = term.cols + x0 - x2 - 1;
   //printf("%d,%d..%d,%d -> %d,%d\n", y0, x0, y1, x1, y2, x2);
+  if (y1 < y0 || x1 < x0) {
+    // an empty rectangle: copy no cells, and move no images
+    return;
+  }
 
   bool down = y2 > y0;
   bool left = x2 > x0;
