@@ -683,8 +683,9 @@ with a value of 255, the alpha transparency values of the image will be used.
 
 OSC 12 semantics is extended to change the cursor colour associated with the 
 current IME open mode, i.e. when it is used while IME open mode is active, 
-the IME cursor colour is changed (which can be preconfigured with 
-option IMECursorColour).
+the IME cursor colour is changed (which is preconfigured with 
+option IMECursorColour; without that option, the cursor has the same 
+colour in both modes, and OSC 12 changes that colour).
 
 
 ## Locale ##

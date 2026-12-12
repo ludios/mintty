@@ -4606,8 +4606,11 @@ do_osc_control:
       return;
   }
 
-  // target cursor colour to IME cursor colour if IME mode active/open
-  if (i == CURSOR_COLOUR_I && win_get_ime())
+  // target cursor colour to IME cursor colour if IME mode active/open;
+  // without setting IMECursorColour, the cursor has the cursor colour
+  // in IME mode too, so that is the one to set, query or reset
+  if (i == CURSOR_COLOUR_I && cfg.ime_cursor_colour != DEFAULT_COLOUR
+      && win_get_ime())
     i = IME_CURSOR_COLOUR_I;
 
   char * cont = strchr(s, ';');
