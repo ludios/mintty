@@ -3502,7 +3502,8 @@ do_csi(uchar c)
       }
       else if (arg0 == 4 && term.printing) {
         // Drop escape sequence from print buffer and finish printing.
-        while (term.printbuf[--term.printbuf_pos] != '\e');
+        // (without its start if that came with the previous output)
+        while (term.printbuf_pos && term.printbuf[--term.printbuf_pos] != '\e');
         term_print_finish();
       }
       else if (arg0 == 10 && !term.esc_mod) {
@@ -5479,7 +5480,8 @@ term_do_write(const char *buf, uint len, bool fix_status)
         else if (c == '4' && term.print_state == 2)
           term.print_state = 3;
         else if (c == 'i' && term.print_state == 3) {
-          term.printbuf_pos -= 4;
+          // drop the sequence, as far as it didn't start in previous output
+          term.printbuf_pos -= min(term.printbuf_pos, 4u);
           term_print_finish();
         }
         else
