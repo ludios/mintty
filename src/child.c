@@ -751,6 +751,9 @@ sleep_precisely(void)
   }
 }
 
+// Once this many bytes of output are read in one go, more are likely to follow.
+#define PTY_BURST 4096
+
 // How long to process output before looking for window messages, in
 // microseconds, and how many bytes to process before looking at the clock.
 #define PTY_PROCESS_TIME 10000
@@ -1019,6 +1022,10 @@ child_proc(void)
       }
 
       if (done < len) {
+        if (len >= PTY_BURST) {
+          // to notice what follows soon, and because CSI ? 2026 l sleeps
+          sleep_precisely();
+        }
         long long start = microseconds();
         int from = done;
         do {
@@ -1027,9 +1034,6 @@ child_proc(void)
           trace_line("twrt", slice, buf + done, slice);
           done += slice;
         } while (done < len && microseconds() - start < PTY_PROCESS_TIME);
-        if (done < len) {
-          sleep_precisely();  // for synchronized updates, which sleep
-        }
 
         // accelerate keyboard echo if (unechoed) keyboard input is pending
         if (kb_input) {
@@ -1289,13 +1293,9 @@ child_printf(const char *fmt, ...)
     int len = vasprintf(&s, fmt, va);
     va_end(va);
     if (len >= 0) {
-#ifdef debug_pty
-      int n =
-#endif
-      write(pty_fd, s, len);
-      trace_line("tprt", n, s, len);
+      child_write(s, len);
+      free(s);
     }
-    free(s);
   }
 }
 
