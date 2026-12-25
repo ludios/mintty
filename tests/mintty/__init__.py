@@ -7,7 +7,7 @@ the terminal with RIS before each test. Classes with needs_keyboard = True
 press keys in this window, and run only with the runner's --keyboard.
 """
 
-from mintty import deccara, keyboard, protection, reports, sixel
+from mintty import deccara, exiting, keyboard, protection, reports, sixel
 
 TEST_CLASSES = [
     reports.DECRQMTests,
@@ -17,5 +17,6 @@ TEST_CLASSES = [
     deccara.DECCARATests,
     protection.ProtectionTests,
     sixel.SixelTests,
+    exiting.ExitTests,
     keyboard.KeyboardTests,
 ]

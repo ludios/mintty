@@ -773,10 +773,25 @@ microseconds(void)
 }
 
 /*
- * Read the output that is available from the pty; the pty must be readable.
+ * How many bytes of output are in the pipe behind the pty; 0 if unknown.
+ */
+static int
+pty_available(void)
+{
+  DWORD available = 0;
+#if CYGWIN_VERSION_DLL_MAJOR >= 2000
+  if (pty_fd >= 0) {
+    PeekNamedPipe((HANDLE)get_osfhandle(pty_fd), 0, 0, 0, &available, 0);
+  }
+#endif
+  return available;
+}
+
+/*
+ * Read output from the pty, as much as fits; the pty must be readable.
  *
  * read() delivers at most 256 bytes of pty output at a time, and takes about
- * as long for them as reading everything from the pipe behind the pty takes.
+ * as long for them as filling the whole buffer from the pipe behind the pty.
  * So call it only once, and read the rest directly from that pipe.
  *
  *   buf: the buffer to read into
@@ -816,11 +831,11 @@ pty_read(char * buf, int size)
     return len;
   }
 
-  DWORD available = 0;
-  if (PeekNamedPipe(pipe, 0, 0, 0, &available, 0) && available && len < size) {
+  int more = min(pty_available(), size - len);
+  if (more > 0) {
     // this does not block: there is output, and nobody else reads it
     DWORD got = 0;
-    ReadFile(pipe, buf + len, min(available, (DWORD)(size - len)), &got, 0);
+    ReadFile(pipe, buf + len, more, &got, 0);
     len += got;
   }
 #endif
@@ -835,6 +850,13 @@ child_proc(void)
   static char buf[64 * 1024];
   static int len = 0;
   static int done = 0;
+
+  // Whether the child has exited, its status, and how much of the output that
+  // is still in the pty to show before we handle that. (There is a limit
+  // because other processes can keep writing.)
+  static bool exited = false;
+  static int status;
+  static int rest = 1024 * 1024;
 
   if (term.no_scroll)
     return;
@@ -857,10 +879,11 @@ child_proc(void)
 #ifndef patch_319
     else
 #endif
-    // (if the child has exited, show the rest of its output first)
     if (pid && done == len) {
-      int status;
-      if (waitpid(pid, &status, WNOHANG) == pid) {
+      if (!exited) {
+        exited = waitpid(pid, &status, WNOHANG) == pid;
+      }
+      if (exited && (killed || rest <= 0 || !pty_available())) {
         pid = 0;
 
         // Decide whether we want to exit now or later
@@ -985,6 +1008,9 @@ child_proc(void)
             pty_closed = true;
         }
         //printf("read %d\n", len);
+        if (exited) {
+          rest -= len;
+        }
 
         if (!len && pty_closed) {
           pty_fd = -1;
