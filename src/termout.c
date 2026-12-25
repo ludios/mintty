@@ -4180,6 +4180,32 @@ fill_image_space(imglist * img, bool keep_positions)
   term.curs.attr.attr = attr0;
 }
 
+/*
+ * Decode sixel image data (the string of a DECSIXEL control).
+ *
+ *   buf: terminal output, from the next byte of image data on
+ *   len: length of that output, at least 1
+ *   returns the length of the image data, which goes up to the next control
+ *     character that can end the string; at least 1
+ */
+static uint
+do_sixel_data(const char * buf, uint len)
+{
+  for (const char * ending = "\e\x18\x1A"; *ending; ending++) {
+    const char * end = memchr(buf + 1, *ending, len - 1);
+    if (end)
+      len = end - buf;
+  }
+
+  sixel_state_t * st = term.imgs.parser_state;
+  if (!st || !sixel_parser_parse(st, (const uchar *)buf, len)) {
+    // out of memory
+    sixel_parser_deinit(st);
+    term.state = DCS_IGNORE;
+  }
+  return len;
+}
+
 static void
 do_dcs(void)
 {
@@ -4257,63 +4283,33 @@ do_dcs(void)
 
   when 'q': {
    sixel_state_t * st = (sixel_state_t *)term.imgs.parser_state;
-   int status = -1;
 
    switch (term.state) {
-    when DCS_PASSTHROUGH:
-      if (!st)
-        return;
-      status = sixel_parser_parse(st, (unsigned char *)s, term.cmd_len);
-      if (status < 0) {
-        sixel_parser_deinit(st);
-        //printf("free state 1 %p\n", term.imgs.parser_state);
-        free(term.imgs.parser_state);
-        term.imgs.parser_state = NULL;
-        term.state = DCS_IGNORE;
-        return;
-      }
-
     when DCS_ESCAPE:
+      // the image data has been decoded already, see do_sixel_data
       if (!st)
         return;
-      status = sixel_parser_parse(st, (unsigned char *)s, term.cmd_len);
-      if (status < 0) {
-        sixel_parser_deinit(st);
-        //printf("free state 2 %p\n", term.imgs.parser_state);
-        free(term.imgs.parser_state);
-        term.imgs.parser_state = NULL;
-        return;
-      }
-
       unsigned char * pixels = sixel_parser_finalize(st);
       //printf("sixel_parser_finalize %p\n", pixels);
       sixel_parser_deinit(st);
-      if (!pixels) {
-        //printf("free state 3 %p\n", term.imgs.parser_state);
-        free(term.imgs.parser_state);
-        term.imgs.parser_state = NULL;
+      if (!pixels)
         return;
-      }
 
       short left = term.curs.x;
       short top = term.sixel_display ? 0: term.curs.y;
-      int width = (st->image.width -1 ) / st->grid_width + 1;
-      int height = (st->image.height -1 ) / st->grid_height + 1;
-      int pixelwidth = st->image.width;
-      int pixelheight = st->image.height;
+      int pixelwidth = st->area_width;
+      int pixelheight = st->area_height;
+      int width = pixelwidth / st->grid_width;
+      int height = pixelheight / st->grid_height;
       //printf("w %d/%d %d h %d/%d %d\n", pixelwidth, st->grid_width, width, pixelheight, st->grid_height, height);
 
       imglist * img;
       if (!winimg_new(&img, 0, pixels, 0, left, top, width, height, pixelwidth, pixelheight, false, 0, 0, 0, 0, term.curs.attr.attr & (ATTR_BLINK | ATTR_BLINK2))) {
         free(pixels);
-        sixel_parser_deinit(st);
-        //printf("free state 4 %p\n", term.imgs.parser_state);
-        free(term.imgs.parser_state);
-        term.imgs.parser_state = NULL;
         return;
       }
-      img->cwidth = st->max_x;
-      img->cheight = st->max_y;
+      img->cwidth = st->painted_width;
+      img->cheight = st->painted_height;
 
       fill_image_space(img, false);
 
@@ -4387,11 +4383,11 @@ do_dcs(void)
       if (!st) {
         st = term.imgs.parser_state = calloc(1, sizeof(sixel_state_t));
         //printf("alloc state %d -> %p\n", (int)sizeof(sixel_state_t), st);
+        if (!st)
+          return;
         sixel_parser_set_default_color(st);
       }
-      status = sixel_parser_init(st, fg, bg, term.private_color_registers);
-      if (status < 0)
-        return;
+      sixel_parser_init(st, fg, bg, term.private_color_registers);
     }
    }
   }
@@ -6264,7 +6260,12 @@ term_do_write(const char *buf, uint len, bool fix_status)
             term.state = DCS_ESCAPE;
             term.esc_mod = 0;
           otherwise:
-            if (!term_push_cmd(c)) {
+            if (term.dcs_cmd == 'q') {
+              // when printing, all output needs to pass the loop
+              uint n = term.printing ? 1 : len - (pos - 1);
+              pos += do_sixel_data(buf + pos - 1, n) - 1;
+            }
+            else if (!term_push_cmd(c)) {
               do_dcs();
               term.cmd_buf[0] = c;
               term.cmd_len = 1;
@@ -6292,8 +6293,9 @@ term_do_write(const char *buf, uint len, bool fix_status)
           do_dcs();
           term.state = NORMAL;
         } else {
+          // the string was not terminated by ST, so drop its image, if any
+          sixel_parser_deinit(term.imgs.parser_state);
           term.state = ESCAPE;
-          term.imgs.parser_state = NULL;
           do_esc(c);
         }
     }

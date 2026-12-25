@@ -3,8 +3,6 @@
 // Licensed under the terms of the GNU General Public License v3 or later.
 
 #include <stdlib.h>
-#include <stdio.h>
-#include <ctype.h>   /* isdigit */
 #include <string.h>  /* memcpy */
 
 #include "sixel.h"
@@ -34,7 +32,7 @@ static colour const sixel_default_color_table[] = {
     SIXEL_XRGB(80, 80, 80),  /* 15 Gray 75% */
 };
 
-static int
+static void
 set_default_color(sixel_image_t * image)
 {
   int i;
@@ -65,129 +63,81 @@ set_default_color(sixel_image_t * image)
   for (; n < DECSIXEL_PALETTE_MAX; n++) {
     image->palette[n] = make_colour(255, 255, 255);
   }
-
-  return 0;
 }
 
 
-static int
-sixel_image_init(sixel_image_t * image, int width, int height,
-                 colour fgcolor, colour bgcolor, int use_private_register)
+/*
+ * Make sure that an image buffer has room for a number of columns and bands.
+ * Any new room is in the background colour.
+ *
+ *   image: the image buffer
+ *   width: number of pixel columns needed, at most DECSIXEL_WIDTH_MAX
+ *   bands: number of bands needed, at most DECSIXEL_BANDS_MAX
+ *   returns false if there is not enough memory; the buffer is unchanged then
+ */
+static bool
+image_reserve(sixel_image_t * image, int width, int bands)
 {
-  int status = -1;
-  size_t size;
-
-  size = (size_t)(width * height) * sizeof(sixel_color_no_t);
-  image->width = width;
-  image->height = height;
-  image->data = (sixel_color_no_t *)malloc(size);
-  image->ncolors = 2;
-  image->use_private_register = use_private_register;
-
-  if (image->data == NULL) {
-    status = -1;
-    goto end;
+  assert(width <= DECSIXEL_WIDTH_MAX && bands <= DECSIXEL_BANDS_MAX);
+  if (width <= image->width && bands <= image->bands) {
+    return true;
   }
-  memset(image->data, 0, size);
 
-  image->palette[0] = bgcolor;
+  // grow a dimension at least twofold, so that all growing together copies
+  // only a few times as much as the final image has
+  if (width > image->width) {
+    width = min(max(width, image->width * 2), DECSIXEL_WIDTH_MAX);
+  }
+  else {
+    width = image->width;
+  }
+  if (bands > image->bands) {
+    bands = min(max(bands, image->bands * 2), DECSIXEL_BANDS_MAX);
+  }
+  else {
+    bands = image->bands;
+  }
 
-  if (image->use_private_register)
-    image->palette[1] = fgcolor;
-
-  image->palette_modified = 0;
-
-  status = 0;
-
-end:
-  return status;
-}
-
-
-static int
-image_buffer_resize(sixel_image_t * image, int width, int height)
-{
-  int status = -1;
-  size_t size;
-  sixel_color_no_t * alt_buffer;
-  int n;
-  int min_height;
-
-  size = (size_t)(width * height) * sizeof(sixel_color_no_t);
-  alt_buffer = (sixel_color_no_t *)malloc(size);
-  if (alt_buffer == NULL) {
-    /* free source image */
+  sixel_column_t * data = calloc((size_t)width * bands, sizeof(sixel_column_t));
+  if (!data) {
+    return false;
+  }
+  if (image->data) {
+    for (int band = 0; band < image->bands; band++) {
+      memcpy(data + (size_t)width * band,
+             image->data + (size_t)image->width * band,
+             image->width * sizeof(sixel_column_t));
+    }
     free(image->data);
-    image->data = NULL;
-    status = -1;
-    goto end;
   }
-
-  min_height = height > image->height ? image->height: height;
-  if (width > image->width) {  /* if width is extended */
-    for (n = 0; n < min_height; ++n) {
-      /* copy from source image */
-      memcpy(alt_buffer + width * n,
-             image->data + image->width * n,
-             (size_t)image->width * sizeof(sixel_color_no_t));
-      /* fill extended area with background color */
-      memset(alt_buffer + width * n + image->width,
-             0,
-             (size_t)(width - image->width) * sizeof(sixel_color_no_t));
-    }
-  } else {
-    for (n = 0; n < min_height; ++n) {
-      /* copy from source image */
-      memcpy(alt_buffer + width * n,
-             image->data + image->width * n,
-             (size_t)width * sizeof(sixel_color_no_t));
-    }
-  }
-
-  if (height > image->height) {  /* if height is extended */
-    /* fill extended area with background color */
-    memset(alt_buffer + width * image->height,
-           0,
-           (size_t)(width * (height - image->height)) * sizeof(sixel_color_no_t));
-  }
-
-  /* free source image */
-  free(image->data);
-
-  image->data = alt_buffer;
+  image->data  = data;
   image->width = width;
-  image->height = height;
-
-  status = 0;
-
-end:
-  return status;
+  image->bands = bands;
+  return true;
 }
 
 
-static void
-sixel_image_deinit(sixel_image_t * image)
-{
-  //printf("sixel_image_deinit %p data %p\n", image, image->data);
-  free(image->data);
-  image->data = NULL;
-}
-
-
-int
+/*
+ * Prepare for decoding an image.
+ *
+ *   st: the decoder; its colour registers are kept from the previous image
+ *   fgcolor, bgcolor: the terminal's colours
+ *   use_private_register: whether the image has its own colour registers,
+ *     as opposed to sharing them with other images
+ */
+void
 sixel_parser_init(sixel_state_t * st,
                   colour fgcolor, colour bgcolor,
-                  int use_private_register)
+                  bool use_private_register)
 {
-  int status = -1;
+  sixel_parser_deinit(st);  // in case the previous image was not completed
 
   st->state = PS_DECSIXEL;
   st->pos_x = 0;
-  st->pos_y = 0;
-  st->max_x = 0;
-  st->max_y = 0;
-  st->attributed_pan = 2;
-  st->attributed_pad = 1;
+  st->band = 0;
+  st->band_bits = 0;
+  st->painted_width = 0;
+  st->painted_height = 0;
   st->attributed_ph = 0;
   st->attributed_pv = 0;
   st->repeat_count = 1;
@@ -197,489 +147,286 @@ sixel_parser_init(sixel_state_t * st,
   st->nparams = 0;
   st->param = 0;
 
-  /* buffer initialization */
-  status = sixel_image_init(&st->image, 1, 1, fgcolor, bgcolor, use_private_register);
-
-  return status;
+  sixel_image_t * image = &st->image;
+  image->ncolors = 2;
+  image->use_private_register = use_private_register;
+  image->palette_modified = false;
+  image->palette[0] = bgcolor;
+  if (use_private_register) {
+    image->palette[1] = fgcolor;
+  }
 }
 
 
-int
+void
 sixel_parser_set_default_color(sixel_state_t * st)
 {
-  return set_default_color(&st->image);
+  set_default_color(&st->image);
 }
 
 
+/*
+ * Note how far down the current band is painted; to be called when it is done.
+ */
+static void
+finish_band(sixel_state_t * st)
+{
+  if (st->band_bits) {
+    int lines = 32 - __builtin_clz(st->band_bits);
+    st->painted_height = st->band * 6 + lines;
+    st->band_bits = 0;
+  }
+}
+
+
+/*
+ * Complete the image.
+ *
+ *   st: the decoder; afterwards, it has the size of the image:
+ *     area_width, area_height: size in pixels, rounded up to character cells
+ *     painted_width, painted_height: size without that rounding
+ *   returns the pixels of the area, line by line, 4 bytes each (blue, green,
+ *     red, unused), to be freed by the caller; null if out of memory
+ */
 unsigned char *
 sixel_parser_finalize(sixel_state_t * st)
 {
-  int status = -1;
-  int sx;
-  int sy;
   sixel_image_t * image = &st->image;
-  int x, y;
-  sixel_color_no_t * src;
-  unsigned char * dst;
-  colour color;
 
-  if (++st->max_x < st->attributed_ph) {
-    st->max_x = st->attributed_ph;
-  }
+  finish_band(st);
+  st->painted_width  = max(1, max(st->painted_width,  st->attributed_ph));
+  st->painted_height = max(1, max(st->painted_height, st->attributed_pv));
 
-  if (++st->max_y < st->attributed_pv) {
-    st->max_y = st->attributed_pv;
-  }
-
-  sx = (st->max_x + st->grid_width - 1) / st->grid_width * st->grid_width;
-  sy = (st->max_y + st->grid_height - 1) / st->grid_height * st->grid_height;
-
-  if (image->width > sx || image->height > sy) {
-    status = image_buffer_resize(image, sx, sy);
-    //printf("final resize %d>%d || %d>%d sz %d\n", image->width, sx, image->height, sy, status);
-    if (status < 0) {
-      return 0;
-    }
-  }
-
-  int size_pixels = st->image.width * st->image.height * 4;
-  unsigned char * pixels = (unsigned char *)malloc(size_pixels);
-  //printf("alloc pixels 1 w %d h %d (%d) -> %p\n", st->image.width, st->image.height, size_pixels, pixels);
-  if (!pixels)
-    return 0;
+  int cols = (st->painted_width  - 1) / st->grid_width  + 1;
+  int rows = (st->painted_height - 1) / st->grid_height + 1;
+  st->area_width  = cols * st->grid_width;
+  st->area_height = rows * st->grid_height;
 
   if (image->use_private_register && image->ncolors > 2 && !image->palette_modified) {
-    status = set_default_color(image);
-    if (status < 0) {
-      goto end;
-    }
+    set_default_color(image);
+  }
+  uint pixel_values[DECSIXEL_PALETTE_MAX];
+  for (int i = 0; i < DECSIXEL_PALETTE_MAX; i++) {
+    colour c = image->palette[i];
+    pixel_values[i] = blue(c) | green(c) << 8 | red(c) << 16;
   }
 
-  src = st->image.data;
-  dst = pixels;
-  for (y = 0; y < st->image.height; ++y) {
-    for (x = 0; x < st->image.width; ++x) {
-      if (dst + 4 > pixels + size_pixels) {
-        status = -1;
-        goto end;
-      }
-      color = st->image.palette[*src++];
-      *dst++ = color >> 16 & 0xff;   /* b */
-      *dst++ = color >> 8 & 0xff;    /* g */
-      *dst++ = color >> 0 & 0xff;    /* r */
-      dst++;                         /* a */
-    }
-    /* fill right padding with bgcolor */
-    for (; x < st->image.width; ++x) {
-      if (dst + 4 > pixels + size_pixels) {
-        status = -1;
-        goto end;
-      }
-      color = st->image.palette[0];  /* bgcolor */
-      *dst++ = color >> 16 & 0xff;   /* b */
-      *dst++ = color >> 8 & 0xff;    /* g */
-      *dst++ = color >> 0 & 0xff;    /* r */
-      dst++;                         /* a */
-    }
-  }
-  /* fill bottom padding with bgcolor */
-  for (; y < st->image.height; ++y) {
-    for (x = 0; x < st->image.width; ++x) {
-      if (dst + 4 > pixels + size_pixels) {
-        status = -1;
-        goto end;
-      }
-      color = st->image.palette[0];  /* bgcolor */
-      *dst++ = color >> 16 & 0xff;   /* b */
-      *dst++ = color >> 8 & 0xff;    /* g */
-      *dst++ = color >> 0 & 0xff;    /* r */
-      dst++;                         /* a */
-    }
-  }
-
-  status = 0;
-
-end:
-  if (status >= 0)
-    return pixels;
-  else {
-    //printf("free pixels\n");
-    free(pixels);
+  uint * pixels = malloc((size_t)st->area_width * st->area_height * sizeof(uint));
+  if (!pixels) {
     return 0;
   }
+
+  uint * dst = pixels;
+  for (int y = 0; y < st->area_height; y++) {
+    int band = y / 6;
+    int line = y % 6;
+    int x = 0;
+    if (band < image->bands) {
+      sixel_column_t * src = image->data + (size_t)image->width * band;
+      for (; x < min(image->width, st->area_width); x++) {
+        *dst++ = pixel_values[src[x][line]];
+      }
+    }
+    for (; x < st->area_width; x++) {
+      *dst++ = pixel_values[0];  // background colour
+    }
+  }
+
+  return (unsigned char *)pixels;
 }
 
-/* convert sixel data into indexed pixel bytes and palette data */
-int
-sixel_parser_parse(sixel_state_t * st, unsigned char * p, int len)
+
+/*
+ * Paint a run of sixel characters ('?' to '~').
+ *
+ *   st: the decoder; its repeat count applies to the first character
+ *   p: the first sixel character
+ *   end: end of the data
+ *   returns the position after the run; null if out of memory
+ */
+static const uchar *
+paint_sixels(sixel_state_t * st, const uchar * p, const uchar * end)
 {
-  int status = -1;
-  int n;
-  int i;
-  int x;
-  int y;
-  int bits;
-  int sixel_vertical_mask;
-  int sx;
-  int sy;
-  int c;
-  int pos;
-  unsigned char * p0 = p;
   sixel_image_t * image = &st->image;
+  int x = st->pos_x;
+  int repeat = st->repeat_count;
 
-  if (!image->data)
-    goto end;
+  sixel_column_t color = (sixel_column_t){0} + (sixel_color_no_t)st->color_index;
+  if (image->ncolors < st->color_index) {
+    image->ncolors = st->color_index;
+  }
 
-  while (p < p0 + len) {
-    switch (st->state) {
-    case PS_ESC:
-      goto end;
+  uint bits;
+  for (; p < end && (bits = *p - (uint)'?') < 64; p++) {
+    repeat = min(repeat, DECSIXEL_WIDTH_MAX - x);
+    if (bits && repeat && st->band < DECSIXEL_BANDS_MAX) {
+      if (x + repeat > image->width || st->band >= image->bands) {
+        if (!image_reserve(image, x + repeat, st->band + 1)) {
+          return 0;
+        }
+      }
+      // the lowest bit is the top pixel
+      sixel_column_t bit = {1, 2, 4, 8, 16, 32};
+      sixel_column_t mask = (sixel_column_t)((((sixel_column_t){0} + (sixel_color_no_t)bits) & bit) != 0);
+      sixel_column_t * column = image->data + (size_t)image->width * st->band + x;
+      for (int i = 0; i < repeat; i++) {
+        column[i] = (column[i] & ~mask) | (color & mask);
+      }
+      st->band_bits |= bits;
+      st->painted_width = max(st->painted_width, x + repeat);
+    }
+    x += repeat;
+    repeat = 1;
+  }
 
-    case PS_DECSIXEL:
-      switch (*p) {
-      case '\x1b':
-        st->state = PS_ESC;
-        p++;
-        break;
+  st->pos_x = x;
+  st->repeat_count = 1;
+  return p;
+}
+
+
+/*
+ * Apply a control sequence with numeric parameters, once it is complete.
+ *
+ *   st: the decoder; its state tells which control sequence it is
+ *   returns false if out of memory
+ */
+static bool
+apply_params(sixel_state_t * st)
+{
+  sixel_image_t * image = &st->image;
+  int * params = st->params;
+
+  switch (st->state) {
+  case PS_DECSIXEL:
+    break;
+
+  case PS_DECGRA:
+    /* DECGRA Set Raster Attributes " Pan; Pad; Ph; Pv */
+    /* the pixel aspect ratio Pan/Pad is not supported */
+    if (st->nparams > 2 && params[2] > 0) {
+      st->attributed_ph = min(params[2], DECSIXEL_WIDTH_MAX);
+    }
+    if (st->nparams > 3 && params[3] > 0) {
+      st->attributed_pv = min(params[3], DECSIXEL_HEIGHT_MAX);
+    }
+    return image_reserve(image, st->attributed_ph,
+                         min((st->attributed_pv + 5) / 6, DECSIXEL_BANDS_MAX));
+
+  case PS_DECGRI:
+    /* DECGRI Graphics Repeat Introducer ! Pn Ch */
+    st->repeat_count = max(params[0], 1);
+    break;
+
+  case PS_DECGCI:
+    /* DECGCI Graphics Color Introducer # Pc; Pu; Px; Py; Pz */
+    /* offset 1 (background color) added */
+    st->color_index = min(1 + params[0], DECSIXEL_PALETTE_MAX - 1);
+    if (st->nparams > 4) {
+      image->palette_modified = true;
+      if (params[1] == 1) {
+        /* HLS */
+        image->palette[st->color_index]
+          = hls_to_rgb(min(params[2], 360), min(params[3], 100), min(params[4], 100));
+      }
+      else if (params[1] == 2) {
+        /* RGB */
+        image->palette[st->color_index]
+          = SIXEL_XRGB(min(params[2], 100), min(params[3], 100), min(params[4], 100));
+      }
+    }
+    break;
+  }
+  return true;
+}
+
+
+/*
+ * Decode sixel data.
+ *
+ *   st: the decoder
+ *   p: the next part of the data; it can end anywhere
+ *   len: its length
+ *   returns false if out of memory; the image cannot be completed then
+ */
+bool
+sixel_parser_parse(sixel_state_t * st, const uchar * p, uint len)
+{
+  const uchar * end = p + len;
+
+  while (p < end) {
+    uchar c = *p;
+
+    if (st->state == PS_DECSIXEL) {
+      if (c >= '?' && c <= '~') {
+        p = paint_sixels(st, p, end);
+        if (!p) {
+          return false;
+        }
+        continue;
+      }
+
+      switch (c) {
       case '"':
-        st->param = 0;
-        st->nparams = 0;
         st->state = PS_DECGRA;
-        p++;
         break;
       case '!':
-        st->param = 0;
-        st->nparams = 0;
         st->state = PS_DECGRI;
-        p++;
         break;
       case '#':
-        st->param = 0;
-        st->nparams = 0;
         st->state = PS_DECGCI;
-        p++;
         break;
       case '$':
         /* DECGCR Graphics Carriage Return */
         st->pos_x = 0;
-        p++;
         break;
       case '-':
         /* DECGNL Graphics Next Line */
         st->pos_x = 0;
-        if (st->pos_y < DECSIXEL_HEIGHT_MAX - 5 - 6)
-          st->pos_y += 6;
-        else
-          st->pos_y = DECSIXEL_HEIGHT_MAX + 1;
-        p++;
-        break;
-      default:
-        if (*p >= '?' && *p <= '~') {  /* sixel characters */
-          if ((image->width < (st->pos_x + st->repeat_count) || image->height < (st->pos_y + 6))
-              && image->width < DECSIXEL_WIDTH_MAX && image->height < DECSIXEL_HEIGHT_MAX) {
-            sx = image->width * 2;
-            sy = image->height * 2;
-            while (sx < (st->pos_x + st->repeat_count) || sy < (st->pos_y + 6)) {
-              sx *= 2;
-              sy *= 2;
-            }
-
-            if (sx > DECSIXEL_WIDTH_MAX)
-              sx = DECSIXEL_WIDTH_MAX;
-            if (sy > DECSIXEL_HEIGHT_MAX)
-              sy = DECSIXEL_HEIGHT_MAX;
-
-            status = image_buffer_resize(image, sx, sy);
-            if (status < 0) {
-              goto end;
-            }
-          }
-
-          if (st->color_index > image->ncolors) {
-            image->ncolors = st->color_index;
-          }
-
-          if (st->pos_x + st->repeat_count > image->width) {
-            st->repeat_count = image->width - st->pos_x;
-          }
-
-          if (st->repeat_count > 0 && st->pos_y + 5 < image->height) {
-            bits = *p - '?';
-            if (bits != 0) {
-//#include <malloc.h>  // malloc_usable_size
-              int length = (size_t)(image->width * image->height);
-
-              sixel_vertical_mask = 0x01;
-              if (st->repeat_count <= 1) {
-                for (i = 0; i < 6; i++) {
-                  if ((bits & sixel_vertical_mask) != 0) {
-                    pos = image->width * (st->pos_y + i) + st->pos_x;
-                    //printf("pos %d length %ld/%d\n", pos, malloc_usable_size(image->data), length);
-                    if (pos >= length)
-                      return -1;
-                    image->data[pos] = st->color_index;
-                    if (st->max_x < st->pos_x) {
-                      st->max_x = st->pos_x;
-                    }
-                    if (st->max_y < (st->pos_y + i)) {
-                      st->max_y = st->pos_y + i;
-                    }
-                  }
-                  sixel_vertical_mask <<= 1;
-                }
-              } else {
-                /* st->repeat_count > 1 */
-                for (i = 0; i < 6; i++) {
-                  if ((bits & sixel_vertical_mask) != 0) {
-                    c = sixel_vertical_mask << 1;
-                    for (n = 1; (i + n) < 6; n++) {
-                      if ((bits & c) == 0) {
-                        break;
-                      }
-                      c <<= 1;
-                    }
-                    for (y = st->pos_y + i; y < st->pos_y + i + n; ++y) {
-                      for (x = st->pos_x; x < st->pos_x + st->repeat_count; ++x) {
-                        //printf("idx %d length %ld/%d\n", image->width * y + x, malloc_usable_size(image->data), length);
-                        if (image->width * y + x >= length)
-                          return -1;
-                        image->data[image->width * y + x] = st->color_index;
-                      }
-                    }
-                    if (st->max_x < (st->pos_x + st->repeat_count - 1)) {
-                      st->max_x = st->pos_x + st->repeat_count - 1;
-                    }
-                    if (st->max_y < (st->pos_y + i + n - 1)) {
-                      st->max_y = st->pos_y + i + n - 1;
-                    }
-                    i += (n - 1);
-                    sixel_vertical_mask <<= (n - 1);
-                  }
-                  sixel_vertical_mask <<= 1;
-                }
-              }
-            }
-          }
-          if (st->repeat_count > 0)
-            st->pos_x += st->repeat_count;
-          st->repeat_count = 1;
-        }
-        p++;
+        finish_band(st);
+        st->band = min(st->band + 1, DECSIXEL_BANDS_MAX);
         break;
       }
-      break;
-
-    case PS_DECGRA:
-      /* DECGRA Set Raster Attributes " Pan; Pad; Ph; Pv */
-      switch (*p) {
-      case '\x1b':
-        st->state = PS_ESC;
+      st->nparams = 0;
+      st->param = 0;
+      p++;
+    }
+    else if (c >= '0' && c <= '9') {
+      st->param = min(st->param * 10 + c - '0', DECSIXEL_PARAMVALUE_MAX);
+      p++;
+    }
+    else {
+      if (st->nparams < DECSIXEL_PARAMS_MAX) {
+        st->params[st->nparams++] = st->param;
+      }
+      st->param = 0;
+      if (c == ';' && st->state != PS_DECGRI) {
         p++;
-        break;
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-        st->param = st->param * 10 + *p - '0';
-        if (st->param > DECSIXEL_PARAMVALUE_MAX)
-          st->param = DECSIXEL_PARAMVALUE_MAX;
-        p++;
-        break;
-      case ';':
-        if (st->nparams < DECSIXEL_PARAMS_MAX) {
-          st->params[st->nparams++] = st->param;
-        }
-        st->param = 0;
-        p++;
-        break;
-      default:
-        if (st->nparams < DECSIXEL_PARAMS_MAX) {
-          st->params[st->nparams++] = st->param;
-        }
-        if (st->nparams > 0) {
-          st->attributed_pad = st->params[0];
-        }
-        if (st->nparams > 1) {
-          st->attributed_pan = st->params[1];
-        }
-        if (st->nparams > 2 && st->params[2] > 0) {
-          st->attributed_ph = st->params[2];
-        }
-        if (st->nparams > 3 && st->params[3] > 0) {
-          st->attributed_pv = st->params[3];
-        }
-
-        if (st->attributed_pan <= 0) {
-          st->attributed_pan = 1;
-        }
-        if (st->attributed_pad <= 0) {
-          st->attributed_pad = 1;
-        }
-
-        if (image->width < st->attributed_ph ||
-            image->height < st->attributed_pv) {
-          sx = st->attributed_ph;
-          if (image->width > st->attributed_ph) {
-            sx = image->width;
-          }
-
-          sy = st->attributed_pv;
-          if (image->height > st->attributed_pv) {
-            sy = image->height;
-          }
-
-          sx = (sx + st->grid_width - 1) / st->grid_width * st->grid_width;
-          sy = (sy + st->grid_height - 1) / st->grid_height * st->grid_height;
-
-          if (sx > DECSIXEL_WIDTH_MAX)
-            sx = DECSIXEL_WIDTH_MAX;
-          if (sy > DECSIXEL_HEIGHT_MAX)
-            sy = DECSIXEL_HEIGHT_MAX;
-
-          status = image_buffer_resize(image, sx, sy);
-          if (status < 0) {
-            goto end;
-          }
+      }
+      else {
+        // c ends the control sequence but is not part of it
+        if (!apply_params(st)) {
+          return false;
         }
         st->state = PS_DECSIXEL;
-        st->param = 0;
-        st->nparams = 0;
       }
-      break;
-
-    case PS_DECGRI:
-      /* DECGRI Graphics Repeat Introducer ! Pn Ch */
-      switch (*p) {
-      case '\x1b':
-        st->state = PS_ESC;
-        p++;
-        break;
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-        st->param = st->param * 10 + *p - '0';
-        if (st->param > DECSIXEL_PARAMVALUE_MAX)
-          st->param = DECSIXEL_PARAMVALUE_MAX;
-        p++;
-        break;
-      default:
-        st->repeat_count = st->param;
-        if (st->repeat_count == 0) {
-          st->repeat_count = 1;
-        }
-        st->state = PS_DECSIXEL;
-        st->param = 0;
-        st->nparams = 0;
-        break;
-      }
-      break;
-
-    case PS_DECGCI:
-      /* DECGCI Graphics Color Introducer # Pc; Pu; Px; Py; Pz */
-      switch (*p) {
-      case '\x1b':
-        st->state = PS_ESC;
-        p++;
-        break;
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-        st->param = st->param * 10 + *p - '0';
-        if (st->param > DECSIXEL_PARAMVALUE_MAX)
-          st->param = DECSIXEL_PARAMVALUE_MAX;
-        p++;
-        break;
-      case ';':
-        if (st->nparams < DECSIXEL_PARAMS_MAX) {
-          st->params[st->nparams++] = st->param;
-        }
-        st->param = 0;
-        p++;
-        break;
-      default:
-        st->state = PS_DECSIXEL;
-        if (st->nparams < DECSIXEL_PARAMS_MAX) {
-          st->params[st->nparams++] = st->param;
-        }
-        st->param = 0;
-
-        if (st->nparams > 0) {
-          st->color_index = 1 + st->params[0];  /* offset 1(background color) added */
-          if (st->color_index < 0) {
-            st->color_index = 0;
-          } else if (st->color_index >= DECSIXEL_PALETTE_MAX) {
-            st->color_index = DECSIXEL_PALETTE_MAX - 1;
-          }
-        }
-
-        if (st->nparams > 4) {
-          st->image.palette_modified = 1;
-          if (st->params[1] == 1) {
-            /* HLS */
-            if (st->params[2] > 360) {
-              st->params[2] = 360;
-            }
-            if (st->params[3] > 100) {
-              st->params[3] = 100;
-            }
-            if (st->params[4] > 100) {
-              st->params[4] = 100;
-            }
-            image->palette[st->color_index]
-              = hls_to_rgb(st->params[2], st->params[3], st->params[4]);
-          } else if (st->params[1] == 2) {
-            /* RGB */
-            if (st->params[2] > 100) {
-              st->params[2] = 100;
-            }
-            if (st->params[3] > 100) {
-              st->params[3] = 100;
-            }
-            if (st->params[4] > 100) {
-              st->params[4] = 100;
-            }
-            image->palette[st->color_index]
-              = SIXEL_XRGB(st->params[2], st->params[3], st->params[4]);
-          }
-        }
-        break;
-      }
-      break;
-    default:
-      break;
     }
   }
 
-  status = 0;
-
-end:
-  return status;
+  return true;
 }
 
+
+/*
+ * Free the image that is being decoded; keep the colour registers.
+ */
 void
 sixel_parser_deinit(sixel_state_t * st)
 {
-  if (st)
-    sixel_image_deinit(&st->image);
+  if (st) {
+    free(st->image.data);
+    st->image.data = 0;
+    st->image.width = 0;
+    st->image.bands = 0;
+  }
 }
-

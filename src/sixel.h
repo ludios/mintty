@@ -8,21 +8,28 @@
 #define DECSIXEL_PARAMVALUE_MAX 65535
 #define DECSIXEL_WIDTH_MAX 4096
 #define DECSIXEL_HEIGHT_MAX 4096
+#define DECSIXEL_BANDS_MAX (DECSIXEL_HEIGHT_MAX / 6)
 
 typedef unsigned short sixel_color_no_t;
 
+// The pixels that one sixel character covers, from top to bottom, as indexes
+// into the palette; the last 2 of the 8 elements are unused. Being a vector,
+// a column is painted at once.
+typedef sixel_color_no_t sixel_column_t __attribute__((vector_size(16), aligned(8)));
+
+// An image is a stack of bands. A band is 6 pixels high, and is an array of
+// columns.
 typedef struct sixel_image_buffer {
-  sixel_color_no_t * data;
-  int width;
-  int height;
+  sixel_column_t * data;  // the bands, one after the other
+  int width;              // columns per band that there is room for
+  int bands;              // number of bands that there is room for
   colour palette[DECSIXEL_PALETTE_MAX];
-  sixel_color_no_t ncolors;
-  int palette_modified;
-  int use_private_register;
+  int ncolors;
+  bool palette_modified;
+  bool use_private_register;
 } sixel_image_t;
 
 typedef enum parse_state {
-  PS_ESC        = 1,  /* ESC */
   PS_DECSIXEL   = 2,  /* DECSIXEL body part ", $, -, ? ... ~ */
   PS_DECGRA     = 3,  /* DECGRA Set Raster Attributes " Pan; Pad; Ph; Pv */
   PS_DECGRI     = 4,  /* DECGRI Graphics Repeat Introducer ! Pn Ch */
@@ -31,18 +38,18 @@ typedef enum parse_state {
 
 typedef struct parser_context {
   parse_state_t state;
-  int pos_x;
-  int pos_y;
-  int max_x;
-  int max_y;
-  int attributed_pan;
-  int attributed_pad;
-  int attributed_ph;
+  int pos_x;           // current column
+  int band;            // current band
+  uint band_bits;      // pixel lines painted in the current band, as in a sixel
+  int painted_width;   // extent of the painted pixels,
+  int painted_height;  //   without the current band's height
+  int area_width;      // image size when completed, see sixel_parser_finalize
+  int area_height;
+  int attributed_ph;   // image size from the raster attributes, or 0
   int attributed_pv;
   int repeat_count;
   int color_index;
-  int bgindex;
-  int grid_width;
+  int grid_width;      // character cell size
   int grid_height;
   int param;
   int nparams;
@@ -50,9 +57,9 @@ typedef struct parser_context {
   sixel_image_t image;
 } sixel_state_t;
 
-int sixel_parser_init(sixel_state_t * st, colour fgcolor, colour bgcolor, int use_private_register);
-int sixel_parser_parse(sixel_state_t * st, unsigned char * p, int len);
-int sixel_parser_set_default_color(sixel_state_t * st);
+void sixel_parser_init(sixel_state_t * st, colour fgcolor, colour bgcolor, bool use_private_register);
+bool sixel_parser_parse(sixel_state_t * st, const uchar * p, uint len);
+void sixel_parser_set_default_color(sixel_state_t * st);
 unsigned char * sixel_parser_finalize(sixel_state_t * st);
 void sixel_parser_deinit(sixel_state_t * st);
 
