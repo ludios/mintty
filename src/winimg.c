@@ -459,6 +459,25 @@ winimg_destroy(imglist *img)
   free(img);
 }
 
+// remove an image from the list of the current screen, and destroy it
+static void
+winimg_remove(imglist *img)
+{
+  if (img->next) {
+    img->next->prev = img->prev;
+  }
+  else {
+    term.imgs.last = img->prev;
+  }
+  if (img->prev) {
+    img->prev->next = img->next;
+  }
+  else {
+    term.imgs.first = img->next;
+  }
+  winimg_destroy(img);
+}
+
 void
 winimgs_clear(void)
 {
@@ -612,7 +631,7 @@ static void flush(void)
 void
 winimgs_paint(void)
 {
-  imglist * img;
+  imglist * img, * next;
 
   /* mitigate a glitch in the suppression of repetitive image painting:
      when selection highlighting is cancelled, images need to be repainted;
@@ -625,17 +644,14 @@ static bool previously_selected = false;
     previously_selected = term.selected;
   }
 
-  /* free disk space if number of tempfile exceeds TEMPFILE_MAX_NUM */
-  while (tempfile_num > TEMPFILE_MAX_NUM && term.imgs.first) {
-    img = term.imgs.first;
-    term.imgs.first = term.imgs.first->next;
-    if (term.imgs.first) {
-      term.imgs.first->prev = NULL;
+  /* free disk space if number of tempfile exceeds TEMPFILE_MAX_NUM;
+     images that are not in a file don't matter (the other screen may have
+     filled the files) */
+  for (img = term.imgs.first; img && tempfile_num > TEMPFILE_MAX_NUM; img = next) {
+    next = img->next;
+    if (img->strage) {
+      winimg_remove(img);
     }
-    else {
-      term.imgs.last = NULL;
-    }
-    winimg_destroy(img);
   }
 
   HDC dc = GetDC(wnd);
@@ -654,7 +670,6 @@ static bool previously_selected = false;
   // tame the flickering by backward traversal together with global clipping
   bool backward_img_traversal = true;
   img = backward_img_traversal ? term.imgs.last : term.imgs.first;
-  imglist * next;
 #ifdef debug_img_over
   printf("--------------- imglist loop vlines %lld disptop %d\n", term.virtuallines, term.disptop);
 #endif
@@ -1039,16 +1054,7 @@ static bool previously_selected = false;
 
     // proceed to next image in list; destroy current if requested
     if (destrimg) {
-      if (img->next)
-        img->next->prev = img->prev;
-      else
-        term.imgs.last = img->prev;
-      if (img->prev)
-        img->prev->next = img->next;
-      else
-        term.imgs.first = img->next;
-
-      winimg_destroy(destrimg);
+      winimg_remove(destrimg);
     }
   }
 
