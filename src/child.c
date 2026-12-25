@@ -866,7 +866,7 @@ child_proc(void)
   static int status;
   static int rest = 1024 * 1024;
 
-  if (term.no_scroll) {
+  if (term.no_scroll && !killed) {
     // the output has to wait, so only wait for window messages
     fd_set fds;
     FD_ZERO(&fds);
