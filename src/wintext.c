@@ -2897,6 +2897,8 @@ win_flush_background(bool clearbg)
 #endif
   w = 0; h = 0;
   tiled = false;
+  // the back buffer has the old background, also where text doesn't repaint it
+  paint_buf_stale = true;
   if (clearbg) {
     alpha = -1;
     // TODO: save redundant image reloading (and brush creation)
@@ -3133,6 +3135,10 @@ fill_background(HDC dc, RECT * boxp)
   load_background_brush(dc);
   if (wallp) {
     offset_bg(dc);
+  }
+  else {
+    // the back buffer's DC could still have the wallpaper's offset
+    SetBrushOrgEx(dc, 0, 0, 0);
   }
 
   // support tabbar
