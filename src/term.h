@@ -391,9 +391,6 @@ typedef struct imglist {
   struct imglist * prev;
   // image ref for multiple use (currently unused)
   char * id;
-  // sixel: rendering data
-  void * hdc;
-  void * hbmp;
   // sixel: disk cache
   temp_strage_t * strage;
 

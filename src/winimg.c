@@ -21,10 +21,6 @@ static size_t tempfile_num = 0;
 static size_t const TEMPFILE_MAX_SIZE = 1024 * 1024 * 16;  /* 16MB */
 static size_t const TEMPFILE_MAX_NUM = 16;
 
-// protection limit against exhaustion of resources (Windows handles)
-// if we'd create ~10000 "CompatibleDCs", handle handling will fail...
-static int cdc = 999;
-
 // override suppression of repetitive image painting
 bool force_imgs = true;
 
@@ -268,8 +264,6 @@ winimg_new(imglist **ppimg, char * id, unsigned char * pixels, uint len,
 #endif
 
   img->pixels = pixels;
-  img->hdc = NULL;
-  img->hbmp = NULL;
   img->left = left;
   img->top = term.virtuallines + scrtop;
   img->width = width;
@@ -405,81 +399,24 @@ winimg_new(imglist **ppimg, char * id, unsigned char * pixels, uint len,
   return true;
 }
 
-// create DC handle if it is not initialized, or resume from hibernate
-void
-winimg_lazyinit(imglist *img)
+// make sure that the pixels of a sixel image are in memory,
+// i.e. resume it from hibernation; return false if that fails
+static bool
+winimg_resume(imglist *img)
 {
-  // non-sixel images are not pre-initialised
-  if (img->len)
-    return;
+  if (img->pixels)
+    return true;
 
-  if (img->hdc)
-    return;
-
-  if (!cdc)
-    return;
-#ifdef debug_dc
-  printf("creating device context, capacity %d->\n", cdc);
-#endif
-  cdc--;
-
-  HDC dc = GetDC(wnd);
-  if (!dc)
-    return;
-
-  img->hdc = CreateCompatibleDC(dc);
-
-  if (img->hdc) {
-    BITMAPINFO bmpinfo;
-    unsigned char *pixels;
-
-    bmpinfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmpinfo.bmiHeader.biWidth = img->pixelwidth;
-    bmpinfo.bmiHeader.biHeight = - img->pixelheight;
-    bmpinfo.bmiHeader.biPlanes = 1;
-    bmpinfo.bmiHeader.biBitCount = 32;
-    bmpinfo.bmiHeader.biCompression = BI_RGB;
-    bmpinfo.bmiHeader.biSizeImage = 0;
-    img->hbmp = CreateDIBSection(dc, &bmpinfo, DIB_RGB_COLORS, (void*)&pixels, NULL, 0);
-    if (img->hbmp) {
-      /*HGDIOBJ res =*/
-      SelectObject(img->hdc, img->hbmp);
-      uint size = winimg_len(img);
-      if (img->pixels) {
-        CopyMemory(pixels, img->pixels, size);
-        //printf("winimg_lazyinit free pixels [%d]->%p\n", img->imgi, img->pixels);
-        free(img->pixels);
-      } else {
-        // resume from hibernation
-        assert(img->strage);
-        strage_read(img->strage, pixels, size);
-      }
-      //printf("winimg_lazyinit img->pixels = pixels [%d]->%p\n", img->imgi, pixels);
-      img->pixels = pixels;
-    }
+  uint size = winimg_len(img);
+  unsigned char * pixels = malloc(size);
+  if (!pixels)
+    return false;
+  if (!strage_read(img->strage, pixels, size)) {
+    free(pixels);
+    return false;
   }
-
-  ReleaseDC(wnd, dc);
-}
-
-// free the image data in memory, along with its DC handle if it has one
-static void
-winimg_free_pixels(imglist *img)
-{
-  if (img->hdc) {
-    cdc++;
-#ifdef debug_dc
-    printf("release dc, capacity ->%d\n", cdc);
-#endif
-    DeleteDC(img->hdc);
-  }
-  if (img->hbmp)
-    DeleteObject(img->hbmp);  // this also deallocates img->pixels
-  else
-    free(img->pixels);
-  img->hdc = NULL;
-  img->hbmp = NULL;
-  img->pixels = NULL;
+  img->pixels = pixels;
+  return true;
 }
 
 // serialize an image into a temp file to save the memory
@@ -507,13 +444,14 @@ winimg_hibernate(imglist *img)
     img->strage = strage;
   }
 
-  winimg_free_pixels(img);
+  free(img->pixels);
+  img->pixels = NULL;
 }
 
 void
 winimg_destroy(imglist *img)
 {
-  winimg_free_pixels(img);
+  free(img->pixels);
   if (img->strage)
     strage_destroy(img->strage);
   if (img->id)
@@ -766,7 +704,7 @@ static bool previously_selected = false;
       if (top + img->height < 0 || top > term.rows) {
         // if the image is scrolled out, serialize it into a temp file
 #ifdef debug_img_list
-        if (img->hdc)
+        if (img->pixels)
           printf("paint: hibernate img [%d] v@%lld s@%d\n", img->imgi, img->top, top);
 #endif
         winimg_hibernate(img);
@@ -835,10 +773,6 @@ static bool previously_selected = false;
           }
         }
 #endif
-
-        // create img DC handle if not initialized, or resume from hibernate
-        if (disp_flag)
-          winimg_lazyinit(img);
 
         // fill image area background (in case it's smaller or transparent)
         // calculate area for padding
@@ -1059,11 +993,21 @@ static bool previously_selected = false;
             // adjust horizontal scrolling
             left -= horclip() / cell_width;
 
-            StretchBlt(dc,
+            if (winimg_resume(img)) {
+              BITMAPINFO info = {.bmiHeader = {
+                .biSize = sizeof(BITMAPINFOHEADER),
+                .biWidth = img->pixelwidth,
+                .biHeight = - img->pixelheight,  // negative: top line first
+                .biPlanes = 1,
+                .biBitCount = 32,
+                .biCompression = BI_RGB
+              }};
+              StretchDIBits(dc,
                        left * cell_width + PADDING, top * cell_height + OFFSET + PADDING,
                        img->width * cell_width, img->height * cell_height,
-                       img->hdc,
-                       0, 0, img->pixelwidth, img->pixelheight, SRCCOPY);
+                       0, 0, img->pixelwidth, img->pixelheight,
+                       img->pixels, &info, DIB_RGB_COLORS, SRCCOPY);
+            }
             ExcludeClipRect(dc,
                        left * cell_width + PADDING, top * cell_height + OFFSET + PADDING,
                        left * cell_width + PADDING + img->width * cell_width,
