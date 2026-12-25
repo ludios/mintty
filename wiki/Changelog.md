@@ -5,6 +5,9 @@ Terminal features
   * Printing is disabled by default again (setting Printer).
   * Emoji data of Unicode 18.0 again (release 3.8.4 has an older version).
 
+Performance
+  * Read output from the pty in large chunks, which speeds up images and other large output.
+
 Keyboard handling
   * New user-definable functions hankaku-zenkaku and 半角/全角 to toggle Japanese IME native mode (~#1391).
 

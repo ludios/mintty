@@ -20,6 +20,7 @@
 #include <sys/wait.h>
 #ifdef __CYGWIN__
 #include <sys/cygwin.h>  // cygwin_internal
+#include <io.h>          // get_osfhandle
 #endif
 
 #if CYGWIN_VERSION_API_MINOR >= 93
@@ -29,6 +30,7 @@ int forkpty(int *, char *, struct termios *, struct winsize *);
 #endif
 
 #include <winbase.h>
+#include <mmsystem.h>  // timeBeginPeriod
 
 #if CYGWIN_VERSION_DLL_MAJOR < 1007
 #include <winnls.h>
@@ -718,6 +720,102 @@ trace_line(char * tag, int n, const char * s, int len)
 #define trace_line(tag, n, s, len)	
 #endif
 
+// Once this many bytes of output are read in one go, more are likely to follow.
+#define PTY_BURST 4096
+
+// How long to wait for more output during a burst, and how long to collect
+// a burst before showing what it did, in microseconds.
+#define PTY_BURST_WAIT 500
+#define PTY_BURST_TIME 10000
+
+// Whether the system timer runs at 1 ms, for the time of a burst.
+static bool pty_burst_timer = false;
+
+static void
+pty_burst_over(void)
+{
+  timeEndPeriod(1);
+  pty_burst_timer = false;
+}
+
+/*
+ * Make short sleeps short during a burst of output. Both ends of a Cygwin
+ * pty poll: select() sleeps while there is no output, and a program sleeps
+ * while the pty is full. Each such sleep lasts up to a tick of the system
+ * timer, i.e. 15 ms by default.
+ */
+static void
+pty_burst_begin(void)
+{
+  if (!pty_burst_timer)
+    pty_burst_timer = timeBeginPeriod(1) == TIMERR_NOERROR;
+  if (pty_burst_timer)
+    win_set_timer(pty_burst_over, 500);
+}
+
+/*
+ * Read the output that is available from the pty after a read() from it.
+ *
+ * read() delivers at most 256 bytes of pty output at a time, and takes about
+ * as long for them as reading the whole pipe behind the pty (128 KB) takes.
+ * So read directly from that pipe. During a burst of output, also wait a
+ * moment for more: a program that finds the pipe full goes to sleep.
+ *
+ *   buf: the buffer, with the output that read() delivered
+ *   len: length of that output
+ *   size: size of the buffer
+ *   returns the length of all output in the buffer
+ */
+static uint
+pty_read_rest(char * buf, uint len, uint size)
+{
+#ifdef __CYGWIN__
+  // While output is being discarded (^O typed, see FLUSHO in termios.h),
+  // leave it to Cygwin to do so. Before Cygwin 3.6.5, even a second read()
+  // without a select() in between lost output then (#1332).
+  struct termios attr;
+  if (tcgetattr(pty_fd, &attr) < 0 || (attr.c_lflag & FLUSHO))
+    return len;
+
+  HANDLE pipe = (HANDLE)get_osfhandle(pty_fd);
+  LARGE_INTEGER frequency, start, now;
+  QueryPerformanceFrequency(&frequency);
+  QueryPerformanceCounter(&start);
+  LARGE_INTEGER last = start;  // when we last got output
+  long long wait_ticks = frequency.QuadPart * PTY_BURST_WAIT / 1000000;
+  long long time_ticks = frequency.QuadPart * PTY_BURST_TIME / 1000000;
+
+  while (len < size) {
+    DWORD available = 0;
+    if (!PeekNamedPipe(pipe, 0, 0, 0, &available, 0))
+      break;  // the next read() will find out about it
+    if (!available && len < PTY_BURST)
+      break;
+
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart - start.QuadPart > time_ticks)
+      break;
+    if (available) {
+      DWORD got = 0;
+      // this does not block: there is output, and nobody else reads it
+      ReadFile(pipe, buf + len, min(available, size - len), &got, 0);
+      if (!got)
+        break;
+      len += got;
+      last = now;
+    }
+    else if (now.QuadPart - last.QuadPart > wait_ticks)
+      break;
+    else
+      SwitchToThread();
+  }
+#else
+  (void)buf; (void)size;
+#endif
+
+  return len;
+}
+
 void
 child_proc(void)
 {
@@ -809,11 +907,10 @@ child_proc(void)
 
     if (select(win_fd + 1, &fds, 0, 0, timeout_p) > 0) {
       if (pty_fd >= 0 && FD_ISSET(pty_fd, &fds)) {
-        // Pty devices on old Cygwin versions (pre 1005) deliver only 4 bytes
-        // at a time, and newer ones or MSYS2 deliver up to 256 at a time.
-        // so call read() repeatedly until we have a worthwhile haul.
-        // this avoids most partial updates, results in less flickering/tearing.
-        static char buf[4096];
+        // Collect the output that is available, for speed, and because this
+        // avoids most partial updates, i.e. reduces flickering/tearing.
+        // The buffer size limits how long the window does not respond.
+        static char buf[1024 * 1024];
         uint len = 0;
         bool pty_closed = false;
 #if CYGWIN_VERSION_API_MINOR >= 74
@@ -858,38 +955,19 @@ child_proc(void)
         }
         else
 #endif
-        // always a loop, even if single-pass, so that `break` below skips
-        // only the read block and pty closure is still detected after it
-        do
         {
-          int ret = read(pty_fd, buf + len, sizeof buf - len);
-          //printf("%d+%d ", len, ret);
-          trace_line("read", ret, buf + len, ret);
+          int ret = read(pty_fd, buf, sizeof buf);
+          trace_line("read", ret, buf, ret);
           //if (kb_trace) printf("[%lu] read %d\n", mtime(), ret);
 
-          if (ret > 0)
-            len += ret;
-          else {
-            if (!ret || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
-              pty_closed = true;
-            break;
+          if (ret > 0) {
+            len = pty_read_rest(buf, ret, sizeof buf);
+            if (len >= PTY_BURST)
+              pty_burst_begin();
           }
-
-          // The read loop buffer filling was once introduced to speed up
-          // but its implied usage of pty interferes with the WSL gateway
-          // wsl.exe and its conpty layer in some inexplicable way (#1332).
-          // (This did not happen before cygwin 3.3.5.)
-          // It is particularly completely obscure how the corrupted 
-          // display described there is triggered by entering ^O.
-          // So we disable the loop. It is apparently not needed anymore.
-          // (It could be disabled only while wsl.exe is running which
-          // could be detected by catching the DECSET 9001 sequence.)
+          else if (!ret || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
+            pty_closed = true;
         }
-#if defined(collect_pty_buffer) || CYGWIN_VERSION_DLL_MAJOR < 1005
-          while (len < sizeof buf);
-#else
-          while (0);
-#endif
         //printf("read %d\n", len);
 
         if (len > 0) {
