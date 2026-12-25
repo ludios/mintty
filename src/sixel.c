@@ -419,6 +419,8 @@ sixel_parser_parse(sixel_state_t * st, const uchar * p, uint len)
 
 /*
  * Free the image that is being decoded; keep the colour registers.
+ *
+ *   st: the decoder, or null
  */
 void
 sixel_parser_deinit(sixel_state_t * st)

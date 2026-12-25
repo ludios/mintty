@@ -5429,6 +5429,7 @@ term_do_write(const char *buf, uint len, bool fix_status)
 
     if (!tek_mode && (c == 0x1A || c == 0x18)) { // SUB or CAN
       term.state = NORMAL;
+      sixel_parser_deinit(term.imgs.parser_state);  // drop an aborted image
       if (c == 0x1A || strstr(cfg.term, "vt1")) {
         // display one of ␦ / ⸮ / ▒
         wchar sub = 0x2592;  // ▒
@@ -6281,20 +6282,23 @@ term_do_write(const char *buf, uint len, bool fix_status)
 
       when DCS_ESCAPE:
         if (c == '\e' && accept_multi_ESC_ST) {
+          break;
         }
-        else if (c < 0x20) {
+        if (c == '\\') {
+          /* Process DCS sequence if we see ST. */
+          do_dcs();
+          term.state = NORMAL;
+          break;
+        }
+        // the string was not terminated by ST, so drop its image, if any
+        sixel_parser_deinit(term.imgs.parser_state);
+        if (c < 0x20) {
           do_ctrl(c);
           term.state = NORMAL;
         } else if (c < 0x30) {
           term.esc_mod = term.esc_mod ? 0xFF : c;
           term.state = ESCAPE;
-        } else if (c == '\\') {
-          /* Process DCS sequence if we see ST. */
-          do_dcs();
-          term.state = NORMAL;
         } else {
-          // the string was not terminated by ST, so drop its image, if any
-          sixel_parser_deinit(term.imgs.parser_state);
           term.state = ESCAPE;
           do_esc(c);
         }
