@@ -819,7 +819,9 @@ pty_read(char * buf, int size)
     return len;
   }
 
-  int available = pty_available();  // min() would call it twice
+  // Don't put the call into min(), which is a macro: that would call it again,
+  // and the second result can be larger than the space in the buffer.
+  int available = pty_available();
   int more = min(available, size - len);
   if (more > 0) {
     // this does not block: there is output, and nobody else reads it
