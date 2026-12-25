@@ -6,7 +6,7 @@
 #include <winnls.h>  // GetOEMCP
 
 
-static wstring printer = 0;
+static wchar * printer = 0;  // own copy of the name; set while a job is active
 static char * pf;
 static int pd;
 static const wchar BOM = 0xFEFF;
@@ -68,10 +68,11 @@ printer_start_job(wstring printer_name)
   if (pd >= 0) {
     win_prefix_title(_W("[Printing...] "));
 
-    printer = printer_name;
+    printer = wcsdup(printer_name);
     if (!write_all(pd, &BOM, sizeof BOM)) {
       close(pd);
       pd = -1;
+      free(printer);
       printer = 0;
       free(pf);
       pf = 0;
@@ -160,6 +161,7 @@ printer_finish_job(void)
     free(pn);
     free(pf);
     pf = 0;
+    free(printer);
     printer = 0;
 
     win_unprefix_title(_W("[Printing...] "));
