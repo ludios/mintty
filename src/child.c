@@ -754,63 +754,100 @@ pty_burst_begin(void)
 }
 
 /*
- * Read the output that is available from the pty after a read() from it.
+ * The time since some fixed moment, in microseconds.
+ */
+static long long
+microseconds(void)
+{
+  static LARGE_INTEGER frequency;
+  if (!frequency.QuadPart) {
+    QueryPerformanceFrequency(&frequency);
+  }
+  LARGE_INTEGER now;
+  QueryPerformanceCounter(&now);
+  return now.QuadPart / frequency.QuadPart * 1000000
+         + now.QuadPart % frequency.QuadPart * 1000000 / frequency.QuadPart;
+}
+
+/*
+ * Read the output that is available from the pty; the pty must be readable.
  *
  * read() delivers at most 256 bytes of pty output at a time, and takes about
  * as long for them as reading the whole pipe behind the pty (128 KB) takes.
- * So read directly from that pipe. During a burst of output, also wait a
- * moment for more: a program that finds the pipe full goes to sleep.
+ * So call it only once, and read the rest directly from that pipe. During a
+ * burst of output, also wait a moment for more: a program that finds the pipe
+ * full goes to sleep.
  *
- *   buf: the buffer, with the output that read() delivered
- *   len: length of that output
+ *   buf: the buffer to read into
  *   size: size of the buffer
- *   returns the length of all output in the buffer
+ *   returns the length of the output, or the result of read() if it is not
+ *     positive, with errno set by it
  */
-static uint
-pty_read_rest(char * buf, uint len, uint size)
+static int
+pty_read(char * buf, int size)
 {
-#ifdef __CYGWIN__
+// Cygwin 1.7 converted line ends in read(), i.e. they aren't in the pipe yet.
+#if CYGWIN_VERSION_DLL_MAJOR >= 2000
+  HANDLE pipe = (HANDLE)get_osfhandle(pty_fd);
+  char next[256];
+  DWORD next_len = 0;
+  PeekNamedPipe(pipe, next, sizeof next, &next_len, 0, 0);
+#endif
+
+  int len = read(pty_fd, buf, size);
+  trace_line("read", len, buf, len);
+  //if (kb_trace) printf("[%lu] read %d\n", mtime(), len);
+
+#if CYGWIN_VERSION_DLL_MAJOR >= 2000
+  // Echoed input comes from another pipe, which read() prefers. If it did not
+  // deliver what was next in the output pipe, there may be more of the echo.
+  // (PeekNamedPipe can deliver less than what is available.)
+  int common = min(len, (int)next_len);
+  if (common <= 0 || memcmp(buf, next, common)) {
+    return len;
+  }
+
   // While output is being discarded (^O typed, see FLUSHO in termios.h),
   // leave it to Cygwin to do so. Before Cygwin 3.6.5, even a second read()
   // without a select() in between lost output then (#1332).
   struct termios attr;
-  if (tcgetattr(pty_fd, &attr) < 0 || (attr.c_lflag & FLUSHO))
+  if (tcgetattr(pty_fd, &attr) < 0 || (attr.c_lflag & FLUSHO)) {
     return len;
+  }
 
-  HANDLE pipe = (HANDLE)get_osfhandle(pty_fd);
-  LARGE_INTEGER frequency, start, now;
-  QueryPerformanceFrequency(&frequency);
-  QueryPerformanceCounter(&start);
-  LARGE_INTEGER last = start;  // when we last got output
-  long long wait_ticks = frequency.QuadPart * PTY_BURST_WAIT / 1000000;
-  long long time_ticks = frequency.QuadPart * PTY_BURST_TIME / 1000000;
+  long long start = microseconds();
+  long long last = start;  // when we last got output
 
   while (len < size) {
     DWORD available = 0;
-    if (!PeekNamedPipe(pipe, 0, 0, 0, &available, 0))
+    if (!PeekNamedPipe(pipe, 0, 0, 0, &available, 0)) {
       break;  // the next read() will find out about it
-    if (!available && len < PTY_BURST)
+    }
+    if (!available && len < PTY_BURST) {
       break;
+    }
 
-    QueryPerformanceCounter(&now);
-    if (now.QuadPart - start.QuadPart > time_ticks)
+    long long now = microseconds();
+    if (now - start > PTY_BURST_TIME) {
       break;
+    }
     if (available) {
       DWORD got = 0;
       // this does not block: there is output, and nobody else reads it
-      ReadFile(pipe, buf + len, min(available, size - len), &got, 0);
-      if (!got)
+      ReadFile(pipe, buf + len, min(available, (DWORD)(size - len)), &got, 0);
+      if (!got) {
         break;
+      }
       len += got;
       last = now;
     }
-    else if (now.QuadPart - last.QuadPart > wait_ticks)
+    else if (now - last > PTY_BURST_WAIT) {
       break;
-    else
+    }
+    else {
       SwitchToThread();
+    }
   }
-#else
-  (void)buf; (void)size;
 #endif
 
   return len;
@@ -956,14 +993,12 @@ child_proc(void)
         else
 #endif
         {
-          int ret = read(pty_fd, buf, sizeof buf);
-          trace_line("read", ret, buf, ret);
-          //if (kb_trace) printf("[%lu] read %d\n", mtime(), ret);
-
+          int ret = pty_read(buf, sizeof buf);
           if (ret > 0) {
-            len = pty_read_rest(buf, ret, sizeof buf);
-            if (len >= PTY_BURST)
+            len = ret;
+            if (len >= PTY_BURST) {
               pty_burst_begin();
+            }
           }
           else if (!ret || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
             pty_closed = true;
