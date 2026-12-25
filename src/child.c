@@ -846,7 +846,8 @@ pty_read(char * buf, int size)
     return len;
   }
 
-  int more = min(pty_available(), size - len);
+  int available = pty_available();  // min() would call it twice
+  int more = min(available, size - len);
   if (more > 0) {
     // this does not block: there is output, and nobody else reads it
     DWORD got = 0;
