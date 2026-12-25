@@ -1877,6 +1877,8 @@ term_switch_screen(bool to_alt, bool reset)
   term.imgs.altfirst = first;
   term.imgs.altlast = last;
   term.altvirtuallines = offset;
+  // the other screen has replaced them on the display since they were painted
+  force_imgs = true;
 
   if (to_alt && reset)
     term_erase(false, false, true, true);
