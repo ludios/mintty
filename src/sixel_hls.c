@@ -30,7 +30,10 @@
 // sale, use or other dealings in this Software without prior written
 // authorization.
 
-#define SIXEL_RGB(r, g, b) (((r) << 16) + ((g) << 8) +  (b))
+#include <math.h>
+
+// a colour value as in config.h
+#define SIXEL_RGB(r, g, b) ((r) + ((g) << 8) + ((b) << 16))
 
 int
 hls_to_rgb(int hue, int lum, int sat)
@@ -54,7 +57,7 @@ hls_to_rgb(int hue, int lum, int sat)
   }
   c = (1.0 - c2) * sv;
   hpi = (int) (hv * 6.0);
-  x = (hpi & 1) ? c : 0.0;
+  x = c * (1.0 - fabs(fmod(hv * 6.0, 2.0) - 1.0));
   m = lv - 0.5 * c;
 
   switch (hpi) {
