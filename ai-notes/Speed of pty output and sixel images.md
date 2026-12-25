@@ -49,7 +49,7 @@ Million cycles per second in the winvm VM (`QueryProcessCycleTime`), with wake-u
 - With focus, the remaining wake-ups are from the invisible system caret for screen readers. Windows lets it blink, but stops 5 s after the last input (`SPI_GETCARETTIMEOUT`).
 - A lost wake-up shows as a window that hangs until something else happens. To look for one, let a program in a window without focus send `CSI c` at random moments, and wait for each reply: none of about 8,800 got lost.
 - `child_proc` also runs inside the modal loop of a scrollbar (`WM_VSCROLL`), which consumes the message about new output. So after waking up, it must read the output before it returns.
-- An idle bash in the window uses 8 to 12 million cycles per second itself, because `select()` on a slave polls, too. With the DLL from `~/code/windows/newlib-cygwin` (branch `prime`), it uses 0.
+- An idle bash in the window uses 8 to 12 million cycles per second itself, because `select()` on a slave polls, too. With the DLL from `~/code/windows/newlib-cygwin` (branch `prime`), it uses 0.2, and wakes up once per second.
 
 ## How to measure
 
