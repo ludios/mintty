@@ -462,6 +462,26 @@ winimg_lazyinit(imglist *img)
   ReleaseDC(wnd, dc);
 }
 
+// free the image data in memory, along with its DC handle if it has one
+static void
+winimg_free_pixels(imglist *img)
+{
+  if (img->hdc) {
+    cdc++;
+#ifdef debug_dc
+    printf("release dc, capacity ->%d\n", cdc);
+#endif
+    DeleteDC(img->hdc);
+  }
+  if (img->hbmp)
+    DeleteObject(img->hbmp);  // this also deallocates img->pixels
+  else
+    free(img->pixels);
+  img->hdc = NULL;
+  img->hbmp = NULL;
+  img->pixels = NULL;
+}
+
 // serialize an image into a temp file to save the memory
 static void
 winimg_hibernate(imglist *img)
@@ -470,48 +490,32 @@ winimg_hibernate(imglist *img)
   if (img->len)
     return;
 
-  if (!img->hdc)
+  if (!img->pixels)
     return;
 
-  temp_strage_t *strage = strage_create();
-  //printf("winimg_hibernate [%d]->%p to %p\n", img->imgi, img->pixels, strage);
-  if (!strage)
-    return;
+  // an image that was resumed from hibernation is still in its temp file
+  if (!img->strage) {
+    temp_strage_t *strage = strage_create();
+    //printf("winimg_hibernate [%d]->%p to %p\n", img->imgi, img->pixels, strage);
+    if (!strage)
+      return;
 
-  if (!strage_write(strage, img->pixels, winimg_len(img))) {
-    strage_destroy(strage);
-    return;
+    if (!strage_write(strage, img->pixels, winimg_len(img))) {
+      strage_destroy(strage);
+      return;
+    }
+    img->strage = strage;
   }
-  img->strage = strage;
 
-  // delete allocated DIB section.
-  cdc++;
-#ifdef debug_dc
-  printf("release dc, capacity ->%d\n", cdc);
-#endif
-  DeleteDC(img->hdc);
-  DeleteObject(img->hbmp);  // this also deallocates img->pixels
-  img->hdc = NULL;
-  img->hbmp = NULL;
-  img->pixels = NULL;
+  winimg_free_pixels(img);
 }
 
 void
 winimg_destroy(imglist *img)
 {
-  if (img->hdc) {
-    cdc++;
-#ifdef debug_dc
-  printf("release dc, capacity ->%d\n", cdc);
-#endif
-    DeleteDC(img->hdc);
-    DeleteObject(img->hbmp);
-  } else if (img->pixels) {
-    //printf("winimg_destroy free pixels %p\n", img->pixels);
-    free(img->pixels);
-  } else {
+  winimg_free_pixels(img);
+  if (img->strage)
     strage_destroy(img->strage);
-  }
   if (img->id)
     free(img->id);
   free(img);
@@ -773,9 +777,6 @@ static bool previously_selected = false;
 #ifdef debug_img_list
         printf("paint: check img [%d] v@%lld s@%d\n", img->imgi, img->top, top);
 #endif
-        // create img DC handle if not initialized, or resume from hibernate
-        winimg_lazyinit(img);
-
         // check all cells of image area;
         // overwritten cells are excluded from display,
         // if all cells are overwritten, flag for deletion
@@ -834,6 +835,10 @@ static bool previously_selected = false;
           }
         }
 #endif
+
+        // create img DC handle if not initialized, or resume from hibernate
+        if (disp_flag)
+          winimg_lazyinit(img);
 
         // fill image area background (in case it's smaller or transparent)
         // calculate area for padding
