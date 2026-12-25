@@ -759,10 +759,6 @@ static bool previously_selected = false;
       // do not adjust horizontal scrolling here
 
       int top = img->top - term.virtuallines - term.disptop;
-      // todo:
-      // should we make some adjustment here to tame the effect of 
-      // line-wrapping on images?
-      // see disabled setting of term.virtuallines in term_reflow()
 
       // suppress repetitive image painting
       if (left == img->x && top == img->y && !force_imgs)

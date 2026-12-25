@@ -1275,9 +1275,17 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
   ulong t1 = mtime();
 #endif
 
+  // For each old line, by how many lines its position grows because lines
+  // above it get split; negative if more lines get joined than split.
+  // The loop below adjusts term.virtuallines by the same number.
+  int * line_shift = newn(int, sblines);
+  long long int old_virtuallines = term.virtuallines;
+
   // Reflow scrollback buffer
   int i = 0;
   while (i < sblines) {
+    line_shift[i] = term.virtuallines - old_virtuallines;
+
 #ifdef wrapbuf
 #warning missing wrap buffer size management
     termline *linebuf[99];  // wrap buffer
@@ -1459,6 +1467,11 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
 
         // char copy follows line allocation => last wrapped line is not empty
       }
+      if (incol == 0) {
+        // the start of old line i + j goes to the current outbuf line;
+        // term.virtuallines doesn't yet consider the j lines joined so far
+        line_shift[i + j] = term.virtuallines - old_virtuallines - j;
+      }
       copy_termchar(outbuf, outcol, &inbuf->chars[incol]);
       outcol ++;
       incol ++;
@@ -1496,50 +1509,17 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
   ulong t2 = mtime();
 #endif
 
-  // Rebase graphics positions.
-  // Make sure the anchor position (top-left cell of image) is registered 
-  // as the new image position:
-  // scan lines right to left, scan scrollback buffer bottom to top, so the 
-  // top-left cell of each image will be checked last and get registered; 
-  // this could be changed to a forward approach (reducing image searches) 
-  // if images already handled were remembered in a cache, or marked in 
-  // the image list somehow...
-  for (int i = term.sblines - 1; i >= 0; i--) {
-    uchar *cline = term.scrollback[(i + term.sbpos) % term.sblines];
-    termline *line = decompressline(cline, null);
-    for (int j = line->cols - 1; j >= 0; j--) {
-      termchar * tc = &line->chars[j];
-      if (tc->chr == SIXELCH) {
-        imglist * cur = 0;
-        for (cur = term.imgs.first; cur; cur = cur->next) {
-          if (cur->imgi == tc->attr.imgi)
-            break;
-          //if (cur->top - term.virtuallines >= topline)
-          //  cur->top += lines;
-        }
-        if (cur) {
-          //printf("%lld:%d -> @%d:%d (virt %lld dtop %d) imgi %d %d\n", cur->top, cur->left, i, j, term.virtuallines, term.disptop, tc->attr.imgi, cur->imgi);
-          cur->left = cur->left;
-          cur->top = cur->top;
-        }
-      }
+  // Rebase graphics positions: move each image along with the line it starts in
+  // (term.virtuallines is the position of the top line of the screen,
+  // and the screen lines were the last newrows of the old lines)
+  long long int oldest_line = old_virtuallines + newrows - sblines;
+  for (imglist * img = term.imgs.first; img; img = img->next) {
+    long long int line = img->top - oldest_line;
+    if (line >= 0 && line < sblines) {
+      img->top += line_shift[line];
     }
-#ifdef change_sixel_cells
-    if (changed_line) {
-      uchar * nline = compressline(line);
-      if (nline) {
-        term.scrollback[(i + term.sbpos) % term.sblines] = nline;
-        free(cline);
-      }
-    }
-#endif
-    freeline(line);
   }
-
-  // What was the idea of this assignment?
-  // It spoils graphics references and makes graphics vanish 
-  // on resize with reflow.
-  //term.virtuallines = term.sblines - newrows;
+  free(line_shift);
 
 #ifdef debug_reflow
   ulong t3 = mtime();
