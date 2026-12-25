@@ -379,11 +379,7 @@ term_reset(bool full)
 
   term.virtuallines = 0;
   term.altvirtuallines = 0;
-  term.imgs.parser_state = NULL;
-  term.imgs.first = NULL;
-  term.imgs.last = NULL;
-  term.imgs.altfirst = NULL;
-  term.imgs.altlast = NULL;
+  winimgs_clear();
   term.image_display = 0;
   term.sixel_display = 0;
   term.sixel_scrolls_right = 0;

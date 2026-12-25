@@ -2106,7 +2106,6 @@ do_esc(uchar c)
     when 'Z':  /* DECID: terminal type query */
       write_primary_da();
     when 'c':  /* RIS: restore power-on settings */
-      winimgs_clear();
       term_reset(true);
       if (term.reset_132) {
         win_set_chars(term.rows, 80);
