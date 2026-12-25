@@ -12,7 +12,7 @@ program from the outside, without any test hooks in mintty.
   other reports.
 - `mintty/` has mintty's own tests, in esctest2's style: replies to DECRQM
   and DECRQSS, XTSAVE/XTRESTORE, DECCARA/DECRARA, erasing around
-  protected cells, and key presses.
+  protected cells, the size of sixel images, and key presses.
 - `runner.py` runs both suites, and compares each test's outcome with
   `expected-failures.txt`.
 - `run-in-winvm` builds this tree in the winvm Windows VM and runs
