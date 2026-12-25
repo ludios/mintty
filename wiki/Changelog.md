@@ -3,12 +3,13 @@ Terminal features
   * DECRQM reports the modes listed in setting SuppressDEC as not recognized.
   * Fix DECRQSS SGR reporting of ANSI colours (SGR 30..37, 40..47, 90..97, 100..107); report palette colours 0..15 as 38:5:n (48:5:n).
   * Printing is disabled by default again (setting Printer).
+  * Show and log all output of a program before handling its exit.
   * Emoji data of Unicode 18.0 again (release 3.8.4 has an older version).
 
 Performance
   * Read output from the pty in large chunks, which speeds up images and other large output.
   * Give the pty a buffer of 512 KB instead of 128 KB, so that programs rarely have to wait while they write images and other large output.
-  * Show the response to keyboard input about 10 ms sooner on average, by sleeping precisely while waiting for it.
+  * Notice sooner what a program writes in response to input, by sleeping more precisely.
   * Decode sixel images about three times faster, and while they arrive.
 
 Sixel images
