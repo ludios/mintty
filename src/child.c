@@ -31,7 +31,6 @@ int forkpty(int *, char *, struct termios *, struct winsize *);
 #endif
 
 #include <winbase.h>
-#include <mmsystem.h>  // timeBeginPeriod
 
 #if CYGWIN_VERSION_DLL_MAJOR < 1007
 #include <winnls.h>
@@ -740,37 +739,6 @@ trace_line(char * tag, int n, const char * s, int len)
 #define trace_line(tag, n, s, len)	
 #endif
 
-// Whether we requested system timer ticks of 1 ms, see sleep_precisely
-static bool precise_ticks = false;
-
-static void
-end_precise_ticks(void)
-{
-  timeEndPeriod(1);
-  precise_ticks = false;
-}
-
-/*
- * Make this process sleep precisely for the next half second.
- *
- * Sleeps usually last until the next tick of the system timer, which is every
- * 15.6 ms. With ticks of 1 ms, Windows uses more CPU time, so don't request
- * them all the time.
- */
-static void
-sleep_precisely(void)
-{
-  if (!precise_ticks) {
-    precise_ticks = timeBeginPeriod(1) == TIMERR_NOERROR;
-  }
-  if (precise_ticks) {
-    win_set_timer(end_precise_ticks, 500);
-  }
-}
-
-// Once this many bytes of output are read in one go, more are likely to follow.
-#define PTY_BURST 4096
-
 // How long to process output before looking for window messages, in
 // microseconds, and how many bytes to process before looking at the clock.
 #define PTY_PROCESS_TIME 10000
@@ -1090,10 +1058,6 @@ child_proc(void)
       }
 
       if (done < len) {
-        if (len >= PTY_BURST) {
-          // because CSI ? 2026 l sleeps
-          sleep_precisely();
-        }
         long long start = microseconds();
         int from = done;
         do {

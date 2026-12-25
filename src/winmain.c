@@ -885,6 +885,32 @@ void
 win_set_timer(void (*cb)(void), uint ticks)
 { SetTimer(wnd, (UINT_PTR)cb, ticks, null); }
 
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2
+#endif
+
+/*
+ * Sleep for a number of milliseconds, precisely. Other sleeps usually last
+ * until the next tick of the system timer, up to 15.6 ms. So does this one
+ * before Windows 10 version 1803.
+ */
+void
+win_sleep(uint ms)
+{
+  static HANDLE timer = 0;
+  if (!timer) {
+    timer = CreateWaitableTimerExW(0, 0, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                   SYNCHRONIZE | TIMER_MODIFY_STATE);
+  }
+  LARGE_INTEGER due = {.QuadPart = -10000LL * ms};
+  if (timer && SetWaitableTimer(timer, &due, 0, 0, 0, false)) {
+    WaitForSingleObject(timer, INFINITE);
+  }
+  else {
+    usleep(ms * 1000);
+  }
+}
+
 void
 win_keep_screen_on(bool on)
 {

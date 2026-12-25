@@ -2755,7 +2755,7 @@ set_modes(bool state)
           term.suspend_update = state ? 150 : 0;
           if (!state) {
             do_update();
-            usleep(1000);  // flush update
+            win_sleep(1);  // flush update
           }
         when 7723: /* Reflow mode; 2027 is dropped */
           term.curs.rewrap_on_resize = state;
