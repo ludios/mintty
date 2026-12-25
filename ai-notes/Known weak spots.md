@@ -11,9 +11,11 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 ## Images
 
-- After the window menu's "Flip Screen", a full repaint while the other screen is shown frees the images of the active screen: `winimgs_paint` compares them with what is displayed (`term.displines`), and finds none of their cells there. They stay blank after flipping back.
+- `term_paint` draws the cells of an image as spaces whenever they change, but `winimgs_paint` skips an image that hasn't moved. So the visual bell (`BellFlash=yes`) and (found by reading the code) DECCARA on cells of an image leave it blank until something sets `force_imgs`. If `term_paint` told `winimgs_paint` which images it has drawn over, most of the places that set `force_imgs` wouldn't be needed; measure the cost with many images on the screen.
+- With "Flip Screen", the text of the other screen is shown without its images, because `winimgs_paint` only knows the list of the active screen (`term.imgs.first`, not `altfirst`).
 - An image that text has overwritten is only freed when the next image arrives or when all images are repainted. Until then, `paint_buffer_usable` keeps the back buffer off.
-- If the window gets narrower than an image, `term_reflow` splits the rows of the image like text, so the image looks torn until the window is wide enough again.
+- Found by reading the code: `term_do_scroll` adds to `term.virtuallines` also when no line goes into the scrollback (e.g. CSI M, or a scroll region that starts below the top), but only corrects the positions of images on the screen. Images in the scrollback then seem to be too far up.
+- Found by reading the code: `term_resize` switches to the normal screen, but uses the cursor of the alternate screen to decide which lines to drop. If the window gets shorter during a full-screen program, that can lose the lines at the bottom of the normal screen.
 - Found by reading the code: a crop larger than the image (OSC 1337, e.g. `cropBottom=100000px` for 10 pixels) wraps around in `winimg_new`, because `pw` and `ph` are unsigned. That makes an image of millions of rows, and mintty is busy with it for a long time.
 - Found by reading the code: in sixel display mode (`CSI ? 80 h`), `fill_image_space` starts at column 0, but `do_dcs` sets `left` to the column of the cursor; and it doesn't clear `term.curs.wrapnext` between the rows, so an image as wide as the window gets one line too low from the second row on.
 
