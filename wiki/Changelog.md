@@ -14,6 +14,7 @@ Performance
   * Decode sixel images about three times faster, and while they arrive.
 
 Sixel images
+  * Free images once they are overwritten, so that showing many at the same place doesn't fill the memory.
   * Fix images vanishing after being scrolled out of and into view many times.
   * Fix images vanishing from the scrollback after a soft reset (DECSTR).
   * Fix colours specified as HLS (red and blue were swapped, and hues were rounded to multiples of 60°).

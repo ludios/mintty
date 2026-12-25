@@ -239,6 +239,83 @@ winimg_len(imglist *img)
   return img->len ?: img->pixelwidth * img->pixelheight * 4;
 }
 
+void
+winimg_destroy(imglist *img)
+{
+  free(img->pixels);
+  if (img->strage) {
+    strage_destroy(img->strage);
+  }
+  if (img->id)
+    free(img->id);
+  free(img);
+}
+
+// remove an image from the list of the current screen, and destroy it
+static void
+winimg_remove(imglist *img)
+{
+  if (img->next) {
+    img->next->prev = img->prev;
+  }
+  else {
+    term.imgs.last = img->prev;
+  }
+  if (img->prev) {
+    img->prev->next = img->next;
+  }
+  else {
+    term.imgs.first = img->next;
+  }
+  winimg_destroy(img);
+}
+
+/*
+ * Whether any cell of the screen still belongs to an image. Text or another
+ * image can overwrite its cells, and then that part never gets shown again.
+ *
+ *   img: an image of the current screen
+ *   returns true, too, if a part of the image is in the scrollback, because
+ *     only the cells on the screen are checked
+ */
+static bool
+winimg_has_cells(imglist *img)
+{
+  long long int top = img->top - term.virtuallines;
+  if (top < 0) {
+    return true;
+  }
+  int bottom = min(top + img->height, term.rows);
+  int right  = min(img->left + img->width, term.cols);
+  for (int y = top; y < bottom; y++) {
+    // the image may start left of the screen (see copy_rect)
+    for (int x = max(0, img->left); x < right; x++) {
+      termchar * cell = &term.lines[y]->chars[x];
+      if (cell->chr == SIXELCH && cell->attr.imgi == img->imgi) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/*
+ * Free the images of the current screen that can't be seen anymore. Otherwise,
+ * a program that shows one image after another at the same place would fill the
+ * memory, because winimgs_paint only looks at images that it has to paint.
+ */
+static void
+winimgs_prune(void)
+{
+  imglist * next;
+  for (imglist * img = term.imgs.first; img; img = next) {
+    next = img->next;
+    if (!winimg_has_cells(img)) {
+      winimg_remove(img);
+    }
+  }
+}
+
 #define maxval(type)	((unsigned type)-1 >> 1)
 
 bool
@@ -248,6 +325,9 @@ winimg_new(imglist **ppimg, char * id, unsigned char * pixels, uint len,
            int crop_x, int crop_y, int crop_width, int crop_height,
            int attr)
 {
+  // the number of images only grows here, so this is often enough
+  winimgs_prune();
+
   imglist *img = (imglist *)malloc(sizeof(imglist));
   //printf("winimg alloc %d -> [%d]\n", (int)sizeof(imglist), img->imgi);
   if (!img)
@@ -451,37 +531,6 @@ winimg_hibernate(imglist *img)
 
   free(img->pixels);
   img->pixels = NULL;
-}
-
-void
-winimg_destroy(imglist *img)
-{
-  free(img->pixels);
-  if (img->strage) {
-    strage_destroy(img->strage);
-  }
-  if (img->id)
-    free(img->id);
-  free(img);
-}
-
-// remove an image from the list of the current screen, and destroy it
-static void
-winimg_remove(imglist *img)
-{
-  if (img->next) {
-    img->next->prev = img->prev;
-  }
-  else {
-    term.imgs.last = img->prev;
-  }
-  if (img->prev) {
-    img->prev->next = img->next;
-  }
-  else {
-    term.imgs.first = img->next;
-  }
-  winimg_destroy(img);
 }
 
 void
