@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Make Cygwin programs that wait for keys with select() or poll() react at once.
+
+Usage: patch-cygwin-dll cygwin1.dll cygwin1-patched.dll
+
+Most interactive programs wait like that, e.g. bash and vim. In select(),
+Cygwin looks for input from the terminal over and over, and sleeps in between,
+for up to 10 ms at a time, and usually until the next tick of the system timer
+(every 15.6 ms). So a program notices a key 10 ms late on average. Programs
+that wait in read() don't have this problem: there, Cygwin waits for an event
+that is signalled when there is input.
+
+With the patch, the sleep in select() ends when that event is signalled, too.
+In thread_pty_slave (winsup/cygwin/select.cc in the source of Cygwin),
+
+    cygwait (pi->bye, sleep_time >> 3);
+
+becomes
+
+    HANDLE objects[2] = {pi->bye, input_available_event};
+    WaitForMultipleObjects (2, objects, FALSE, sleep_time >> 3);
+
+If a program waits for input from several terminals at the same time, this is
+the event of only one of them; the others work as before. To make room, the
+patch removes a debugging message ("stopping") that strace could show.
+
+This works with Cygwin 3.6.10 to 3.6.12, and with the test versions of 3.7.0
+from September to December 2026, but not with MSYS2. If the code in the DLL is
+not exactly as expected, the script reports that, and doesn't write a file.
+
+The script doesn't install the patched DLL. To do that, stop all Cygwin
+programs and services, then rename the files in the Windows Explorer, and keep
+the original DLL. Cygwin's setup installs an unpatched DLL again whenever it
+updates the package "cygwin".
+"""
+
+import re
+import struct
+import sys
+
+# The loop in thread_pty_slave, from `s = s->next` to the end of the function.
+LOOP = """
+    48 8b 5b 50 48 85 db 74 38 48 39 73 30 75 f1 ba
+    01 00 00 00 48 89 d9 e8 ?? ?? ?? ?? 85 c0 0f 94
+    c0 21 c7 80 7d 08 00 74 d7 f6 05 ?? ?? ?? ?? 01
+    75 69 31 c0 48 83 c4 38 5b 5e 5f 5d 41 5c 41 5d
+    c3 40 84 ff 74 ec 48 8b 4d 10 44 89 e0 c1 e8 03
+    48 8d 04 80 48 8d 04 80 48 8d 04 80 48 8d 04 80
+    48 c1 e0 04 48 f7 d8 48 89 44 24 28 41 b8 05 00
+    00 00 4c 89 ea e8 ?? ?? ?? ?? 41 83 fc 50 41 83
+    d4 00 80 7d 08 00 0f 84 ?? ?? ?? ?? 31 c0 48 83
+    c4 38 5b 5e 5f 5d 41 5c 41 5d c3 4c 8d 0d ?? ??
+    ?? ?? 4c 8d 05 ?? ?? ?? ?? ba 00 02 00 00 48 8d
+    0d ?? ?? ?? ?? e8 ?? ?? ?? ?? 31 c0 48 83 c4 38
+    5b 5e 5f 5d 41 5c 41 5d c3
+"""
+
+# What comes before the loop: it keeps pi in %rbp, sleep_time in %r12d, and the
+# address of pty_slave_startup in %rsi. Then there is padding.
+START = """
+    41 55 41 54 55 57 56 53 48 83 ec 38 48 89 cd 45
+    31 e4 48 8d 35 ?? ?? ?? ?? 4c 8d 6c 24 28 48 8b
+    45 18 48 8b 58 50 bf 01 00 00 00 48 85 db 75 ??
+    eb ??
+"""
+MAX_PADDING = 15
+
+# The end of the instruction in the loop that calls peek_pty_slave.
+AFTER_PEEK_CALL = 0x1C
+
+# The beginning of peek_pty_slave, up to `ptys->input_available_event`.
+PEEK = """
+    41 54 55 57 56 53 48 83 ec 40 48 89 cb 48 8b 79
+    10 80 79 28 00 0f 84 ?? ?? ?? ?? 80 79 25 00 0f
+    85 ?? ?? ?? ?? 48 8b 07 41 b8 01 00 00 00 ba 15
+    00 00 00 48 89 f9 ff 90 ?? ?? ?? ?? 85 c0 0f 8e
+    ?? ?? ?? ?? 48 8b 8f
+"""
+
+# The following pieces of code replace pieces of the loop. Each comes with the
+# offsets of its beginning and end from the beginning of the loop.
+
+# Replaces the check whether to print the message for strace.
+NO_MESSAGE_AT = (0x29, 0x32)
+NO_MESSAGE = "66 0f 1f 84 00 00 00 00 00 | nopw 0(%rax,%rax,1)"
+
+# Replaces the call of cygwait.
+FIND_EVENT_AT = (0x46, 0x7A)
+FIND_EVENT = """
+    b9 01 00 00 00        |       mov  $1, %ecx            wait for one object
+    48 8b 5d 18           |       mov  0x18(%rbp), %rbx    s = pi->start
+    48 8b 5b 50           | next: mov  0x50(%rbx), %rbx    s = s->next
+    48 85 db              |       test %rbx, %rbx
+    74 43                 |       je   wait                there is none
+    48 39 73 30           |       cmp  %rsi, 0x30(%rbx)    s->startup
+    75 f1                 |       jne  next                not a pty
+    80 7b 28 00           |       cmpb $0, 0x28(%rbx)      s->read_selected
+    74 eb                 |       je   next                input does not matter
+    48 8b 43 10           |       mov  0x10(%rbx), %rax    s->fh
+    48 8b 80 {event}      |       mov  event(%rax), %rax   its input_available_event
+    48 89 44 24 28        |       mov  %rax, 0x28(%rsp)    objects[1]
+    ff c1                 |       inc  %ecx                wait for two objects
+    eb 23                 |       jmp  wait
+    cc cc                 |
+                          | after:
+"""
+
+# Replaces the message for strace.
+WAIT_AT = (0x9B, 0xC9)
+WAIT = """
+    48 8b 45 10           | wait: mov  0x10(%rbp), %rax    pi->bye
+    48 89 44 24 20        |       mov  %rax, 0x20(%rsp)    objects[0]
+    48 8d 54 24 20        |       lea  0x20(%rsp), %rdx    objects
+    45 31 c0              |       xor  %r8d, %r8d          FALSE: any of them
+    45 89 e1              |       mov  %r12d, %r9d         sleep_time
+    41 c1 e9 03           |       shr  $3, %r9d
+    ff 15 {wait}          |       call *WaitForMultipleObjects(%rip)
+    ff c0                 |       inc  %eax                WAIT_FAILED is -1
+    75 bd                 |       jne  after
+    48 85 db              |       test %rbx, %rbx          failed with the event?
+    74 b8                 |       je   after
+    31 db                 |       xor  %ebx, %ebx          then wait without it
+    8d 4b 01              |       lea  1(%rbx), %ecx
+    eb d2                 |       jmp  wait
+"""
+AFTER_WAIT_CALL = 0xB9  # end of that call instruction
+
+
+def pattern(code):
+    """Compile hexadecimal bytes, where ?? is any byte, to a regular expression."""
+    parts = ["." if byte == "??" else "\\x" + byte for byte in code.split()]
+    return re.compile("".join(parts).encode(), re.DOTALL)
+
+
+def machine_code(listing, **values):
+    """Return the bytes of a listing with one instruction per line.
+
+    values: 32-bit numbers to put in place of the {names} in the listing
+    """
+    hexes = {name: struct.pack("<i", value).hex() for name, value in values.items()}
+    lines = listing.strip().splitlines()
+    return b"".join(bytes.fromhex(line.split("|")[0].format(**hexes)) for line in lines)
+
+
+class Image:
+    """The file of a 64-bit DLL.
+
+    A position is an offset in the file. An address is an offset from where the
+    DLL is loaded in memory.
+    """
+
+    def __init__(self, data):
+        """data: content of the file, as a bytearray"""
+        self.data = data
+        header = self.number("<I", 0x3C) if data[:2] == b"MZ" else 0
+        if data[header : header + 4] != b"PE\0\0" or self.number("<H", header + 4) != 0x8664:
+            raise ValueError("this is not a 64-bit DLL")
+        count, size = self.number("<H", header + 6), self.number("<H", header + 20)
+        optional = header + 24
+        self.checksum_at = optional + 64
+        self.imports = self.number("<I", optional + 120)
+        self.signature = self.number("<I", optional + 144)
+        # of each section: its address, position, and size in the file
+        self.sections = []
+        for at in range(optional + size, optional + size + 40 * count, 40):
+            address, length, position = struct.unpack_from("<III", data, at + 12)
+            self.sections.append((address, position, length))
+
+    def number(self, form, at):
+        """Return the number at a position; form: its format, see struct"""
+        return struct.unpack_from(form, self.data, at)[0]
+
+    def position(self, address):
+        """Return the position of an address."""
+        for start, position, length in self.sections:
+            if start <= address < start + length:
+                return address - start + position
+        raise ValueError(f"address {address:#x} is not in the file")
+
+    def address(self, position):
+        """Return the address of a position."""
+        for address, start, length in self.sections:
+            if start <= position < start + length:
+                return position - start + address
+        raise ValueError(f"position {position:#x} is not loaded")
+
+    def target(self, at):
+        """Return the address that an instruction refers to.
+
+        at: position of its last 4 bytes, which are relative to its end
+        """
+        return self.address(at) + 4 + self.number("<i", at)
+
+    def string(self, address):
+        """Return the zero-terminated string at an address, as bytes."""
+        at = self.position(address)
+        return bytes(self.data[at : self.data.index(0, at)])
+
+    def imported(self, name):
+        """Return the address of the pointer to an imported function."""
+        at = self.position(self.imports)
+        while self.number("<I", at + 12):
+            names, functions = self.number("<I", at), self.number("<I", at + 16)
+            index = 0
+            while entry := self.number("<Q", self.position(names + 8 * index)):
+                if not entry >> 63 and self.string(entry + 2) == name:
+                    return functions + 8 * index
+                index += 1
+            at += 20
+        raise ValueError(f"{name.decode()} is not imported")
+
+
+def find_thread_function(image, name):
+    """Return the position of the function that a thread runs.
+
+    name: name of the thread, as bytes
+    """
+    # new cygthread (function, argument, name), inlined
+    found = set()
+    for match in pattern("48 8d 05 ?? ?? ?? ?? 48 89 46 28 48 8d 05").finditer(image.data):
+        try:
+            if image.string(image.target(match.start() + 3)) == name:
+                found.add(image.position(image.target(match.end())))
+        except ValueError:
+            continue  # these bytes are something else
+    if len(found) != 1:
+        raise ValueError(f"cannot find the function of the thread {name.decode()}")
+    return found.pop()
+
+
+def patch(data):
+    """Patch a DLL.
+
+    data: content of the file, as a bytearray, which is changed
+    Raises ValueError if this is not possible.
+    """
+    image = Image(data)
+    if image.signature:
+        raise ValueError("the DLL is signed, and a patch would make that invalid")
+
+    start = pattern(START).match(data, find_thread_function(image, b"ptyssel"))
+    if not start:
+        raise ValueError("the function thread_pty_slave looks different")
+    end = start.end() + MAX_PADDING + len(LOOP.split())
+    loop = pattern(LOOP).search(data, start.end(), end)
+    if not loop:
+        if data.find(machine_code(NO_MESSAGE), start.end(), end) >= 0:
+            raise ValueError("the DLL is patched already")
+        raise ValueError("the loop in thread_pty_slave looks different")
+    at = loop.start()
+
+    peek = pattern(PEEK).match(data, image.position(image.target(at + AFTER_PEEK_CALL - 4)))
+    if not peek:
+        raise ValueError("the function peek_pty_slave looks different")
+    event = image.number("<i", peek.end())
+    wait = image.imported(b"WaitForMultipleObjects") - image.address(at + AFTER_WAIT_CALL)
+
+    for (first, last), code in [
+        (NO_MESSAGE_AT, machine_code(NO_MESSAGE)),
+        (FIND_EVENT_AT, machine_code(FIND_EVENT, event=event)),
+        (WAIT_AT, machine_code(WAIT, wait=wait)),
+    ]:
+        assert len(code) == last - first
+        data[at + first : at + last] = code
+    struct.pack_into("<I", data, image.checksum_at, 0)  # 0: there is none
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    source, destination = sys.argv[1:]
+    with open(source, "rb") as file:
+        data = bytearray(file.read())
+    try:
+        patch(data)
+    except ValueError as error:
+        sys.exit(f"{source}: {error}; nothing written")
+    try:
+        with open(destination, "xb") as file:
+            file.write(data)
+    except FileExistsError:
+        sys.exit(f"{destination} exists already; nothing written")
+
+
+if __name__ == "__main__":
+    main()
