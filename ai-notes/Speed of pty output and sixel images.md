@@ -26,12 +26,28 @@ Medians, before and after 24e3665885636c: photo with reply 51 → 28 ms, streame
 
 - **Programs that write:** mintty's own process creates the pipe (`CreateNamedPipeA` in `fhandler_pty_master::setup`), so `src/ptypipe.c` replaces that function in the import table of the Cygwin DLL, and asks for 512 KB instead of 128 KB. It must happen right before `forkpty`: a child of `fork()` loads the DLL afresh. Look the DLL up by its name; the address of a function such as `cygwin_internal` leads to the import stub in `mintty.exe`.
 - The size is a trade-off, because what is in the pipe is still shown after Ctrl+C. Streamed photo / text left after a flood: 1 MB 10.8 / 175 ms, 512 KB 13.4 / 82 ms, 256 KB 21–27 / 50 ms, 128 KB 40 / 34 ms. With the large pipe, a larger read buffer in mintty or waiting for more output doesn't help; both were removed.
-- **mintty waiting for output:** `sleep_precisely` in `src/child.c` requests timer ticks of 1 ms (`timeBeginPeriod`) for 500 ms after everything that mintty sends to the program, and after every read of 4 KB or more. (Without the latter, 30 synchronized frames of 20 KB per second were processed 32 ms late instead of 8: the end of each, `CSI ? 2026 l`, sleeps as well.) Since Windows 10 version 2004, this affects only mintty's own sleeps. Tried and rejected: high-resolution timers for all of Cygwin's sleeps (by replacing `NtCreateTimer`), because an idle window then used three times the CPU time.
+- **mintty waiting for output** doesn't sleep for fixed times anymore since 09a35247c0ca; see the next section. `sleep_precisely` in `src/child.c` still requests timer ticks of 1 ms (`timeBeginPeriod`) for 500 ms after every read of 4 KB or more, because the end of a synchronized update (`CSI ? 2026 l`) sleeps: without it, a frame of 20 KB takes 25 ms instead of 13. Since Windows 10 version 2004, this affects only mintty's own sleeps.
 - **Programs that wait for keys** with `select()` or `poll()` (bash, vim) sleep in their own process, where mintty can't change anything. `tools/patch-cygwin-dll` patches the DLL on disk: key to echo by bash 9.6 → 0.3 ms (measured in a pty, without a window). Programs that wait in `read()` always took 0.3 ms.
 - A DLL needs the execute permission: Windows doesn't load a DLL that Cygwin created with mode 0644, and the programs end with status 127, without a message.
 - Test a patched DLL only in a directory of its own (`some/dir/bin`, with copies of the programs and of all their DLLs). Start it through `cmd.exe`, and set `PATH=/bin` in it: programs of one Cygwin that start programs of another one fail with status 127, without a message.
 - The proper fix would be in Cygwin itself, in `thread_pty_slave` in `select.cc`, and for the writer in `process_opost_output` in `fhandler/pty.cc`. The development version still sleeps there (December 2026). Both are fixed in `~/code/windows/newlib-cygwin`, branch `prime` (2026-12-25; its README.md tells how to build and install that DLL): 20 MB through a pty at 55 to 75 MB/s instead of 4 to 5, and a key is noticed after 0.1 ms. With that DLL, `tools/patch-cygwin-dll` is not needed. The part for `select.cc` is also in `~/code/system/cygwin-select-patch`, as an email; nothing has been sent to Cygwin yet.
 - To build `cygwin1.dll` (40 seconds), use a Fedora container with the packages that `.github/workflows/cygwin.yml` in Cygwin's repository installs, and `configure --target=x86_64-pc-cygwin --disable-doc --disable-dumper`. `make check_programs` in `winsup/testsuite` builds the tests, which run in a directory of their own as described above.
+
+## CPU time of an idle window
+
+Million cycles per second in the winvm VM (`QueryProcessCycleTime`), with wake-ups per second, on 2026-12-25:
+
+| | before 09a35247c0ca | now |
+|---|---|---|
+| without focus | 23–26 (64) | 0 (0) |
+| with focus, `CursorBlinks=no` | 28–31 (70) | 3 (2) for 5 s, then 0 (0) |
+| with focus, blinking cursor | 43 (80) | 13 (6) |
+
+- `select()` on a pty master polls, in a thread that Cygwin starts for each call. `src/ptypipe.c` adds `FILE_FLAG_OVERLAPPED` when Cygwin creates the pipe, so that a read of 0 bytes can stay pending (`await_pty_output`). It ends when somebody writes, and leaves the output in the pipe. Without that flag, a pending read would block every other operation on the pipe. `FSCTL_PIPE_ASSIGN_EVENT` would be simpler, but Windows 11 answers `STATUS_NOT_SUPPORTED`.
+- The polling also did other things, so `child_proc` still polls in some cases: after the child has exited (nothing signals that the last program has closed the pty), and while a part of a line is typed in canonical mode. (Cygwin holds that back, and passes it on in `flush_to_slave` when the program has left canonical mode, but only when somebody looks at the master.) To test the latter: `bash -c 'sleep 10; read -rsn1 -t 5 x; echo "$x" > FILE'`, and press a key at the beginning. With a shorter sleep, the caret (see below) hides a mistake.
+- With focus, the remaining wake-ups are from the invisible system caret for screen readers. Windows lets it blink, but stops 5 s after the last input (`SPI_GETCARETTIMEOUT`).
+- A lost wake-up shows as a window that hangs until something else happens. To look for one, let a program in a window without focus send `CSI c` at random moments, and wait for each reply: none of about 8,800 got lost.
+- An idle bash in the window uses 12 million cycles per second itself, because Cygwin's `select()` on a slave polls, too.
 
 ## How to measure
 
