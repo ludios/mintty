@@ -1989,10 +1989,11 @@ win_paint_buffer_end(void)
 /*
  * Fill rectangle *r on the global dc with solid colour c.
  * When painting is routed into the DIB back buffer and the DC state is
- * trivial - identity world transform and no clip region, verified by
- * querying the DC so that correctness never depends on tracking every
- * transform/clip site - the fill is performed by writing the pixel
- * store directly. This bypasses the per-call GDI overhead of FillRect,
+ * trivial - identity world transform and no clip region - the fill is
+ * performed by writing the pixel store directly. Whether it is trivial
+ * is known only from paint_dc_busy, so each transform or clip in the
+ * paint path needs its paint_dc_busy_push/pop pair; debug builds check
+ * that against the DC. This bypasses the per-call overhead of FillRect,
  * measured at ~12us per call regardless of size, which dominated paint
  * time at millions of small background and box-glyph fills per session.
  * In all other cases (unbuffered painting, plain-bitmap fallback,
