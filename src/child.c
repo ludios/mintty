@@ -519,6 +519,11 @@ child_create(char *argv[], struct winsize *winp)
   signal(SIGTERM, sigexit);
   signal(SIGQUIT, sigexit);
   signal(SIGCHLD, sigchld);
+  // whoever started us might have blocked it
+  sigset_t child_signal;
+  sigemptyset(&child_signal);
+  sigaddset(&child_signal, SIGCHLD);
+  sigprocmask(SIG_UNBLOCK, &child_signal, 0);
 
   // support OSC 7 directory cloning if cloning WSL window while in rootfs
   if (support_wsl && wslname) {
@@ -865,14 +870,17 @@ static bool sent_partial_line = false;
 /*
  * Whether the pty might hold back input. In canonical mode, a program gets a
  * line once it is finished. But if the program leaves that mode, it gets the
- * part that was typed before, once we look for output with select().
+ * part that was typed before, once we look for output with select(). So do
+ * that after each call.
  */
 static bool
 pty_holds_input(void)
 {
   struct termios attr;
-  return sent_partial_line
-         && tcgetattr(pty_fd, &attr) == 0 && (attr.c_lflag & ICANON);
+  if (sent_partial_line && tcgetattr(pty_fd, &attr) == 0) {
+    sent_partial_line = attr.c_lflag & ICANON;
+  }
+  return sent_partial_line;
 }
 
 void
@@ -993,17 +1001,22 @@ child_proc(void)
     // Windows tell us. It can't tell when all programs have closed the pty,
     // which matters after the child has exited.
     int num_ready = 0;
-    if (pty_fd >= 0 && FD_ISSET(pty_fd, &fds) && pid && !exited
-        && !pty_holds_input())
-    {
+    if (pty_fd >= 0 && FD_ISSET(pty_fd, &fds) && pid && !exited) {
       fd_set both = fds;
-      struct timeval no_time = {0, 0};
-      num_ready = select(win_fd + 1, &fds, 0, 0, &no_time);
+      for (;;) {
+        bool holds_input = pty_holds_input();
+        num_ready = select(win_fd + 1, &fds, 0, 0, &(struct timeval){0, 0});
+        if (num_ready != 0 || !await_pty_output(pty_fd, wnd)) {
+          break;
+        }
+        FD_ZERO(&fds);
+        FD_SET(win_fd, &fds);
+        select(win_fd + 1, &fds, 0, 0,
+               holds_input ? &(struct timeval){0, 100000} : 0);
+        fds = both;
+      }
       if (num_ready == 0) {
         fds = both;
-        if (await_pty_output((HANDLE)get_osfhandle(pty_fd), wnd)) {
-          FD_CLR(pty_fd, &fds);
-        }
       }
     }
     if (num_ready == 0) {

@@ -28,6 +28,7 @@
 
 #include <winbase.h>
 #include <winuser.h>
+#include <io.h>  // get_osfhandle
 
 // Size of the pipe for output, in bytes. What is in it is still shown after a
 // program was interrupted; for 512 KB of text, that takes about 0.1 s.
@@ -47,8 +48,8 @@ static bool overlapped = false;
  */
 static HANDLE WINAPI
 create_better_pipe(LPCSTR name, DWORD open_mode, DWORD pipe_mode,
-                  DWORD max_instances, DWORD out_size, DWORD in_size,
-                  DWORD timeout, LPSECURITY_ATTRIBUTES security)
+                   DWORD max_instances, DWORD out_size, DWORD in_size,
+                   DWORD timeout, LPSECURITY_ATTRIBUTES security)
 {
   static const char suffix[] = "-to-master";
   int prefix_len = strlen(name) - strlen(suffix);
@@ -151,12 +152,12 @@ wake_up(void * wnd, BOOLEAN timed_out)
  * once if there is some already. Each call asks for one message; until that has
  * come, more calls don't do anything.
  *
- *   pipe: our end of the pipe for the output of programs in our only pty
+ *   pty_fd: the master of our only pty
  *   wnd: the window, always the same one
  *   returns whether the message will come; if not, look for output regularly
  */
 bool
-await_pty_output(HANDLE pipe, HWND wnd)
+await_pty_output(int pty_fd, HWND wnd)
 {
   // A read of 0 bytes ends once there is output, and leaves it in the pipe.
   static OVERLAPPED zero_read;
@@ -180,8 +181,14 @@ await_pty_output(HANDLE pipe, HWND wnd)
   if (!HasOverlappedIoCompleted(&zero_read)) {
     return true;
   }
-  return ReadFile(pipe, &none, 0, 0, &zero_read)
-         || GetLastError() == ERROR_IO_PENDING;
+  DWORD got;  // Windows 7 requires it
+  if (!ReadFile((HANDLE)get_osfhandle(pty_fd), &none, 0, &got, &zero_read)
+      && GetLastError() != ERROR_IO_PENDING
+     )
+  {
+    overlapped = false;  // because zero_read looks like it is still pending
+  }
+  return overlapped;
 }
 
 #else
@@ -192,9 +199,9 @@ improve_pty_pipes(void)
 }
 
 bool
-await_pty_output(HANDLE pipe, HWND wnd)
+await_pty_output(int pty_fd, HWND wnd)
 {
-  (void)pipe;
+  (void)pty_fd;
   (void)wnd;
   return false;
 }
