@@ -34,6 +34,10 @@ write_all(int fd, const void * data, size_t len)
 void
 printer_start_job(wstring printer_name)
 {
+  // there is only one set of job variables, so end an active job first
+  // (e.g. if the user prints the screen while an application prints)
+  printer_finish_job();
+
   if (!printer_name || !*printer_name)
     return;
 
