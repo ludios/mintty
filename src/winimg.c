@@ -285,9 +285,10 @@ winimg_has_cells(imglist *img)
   if (top < 0 && !term.on_alt_screen) {
     return true;
   }
-  // Look beyond the width and height of the image, and beyond the right margin:
-  // after resizing the window, lines may be split, or longer than the screen
-  // is wide, and resizing it again can bring the image back.
+  // Also look below the image, because scrolling a part of the screen can move
+  // some of its cells down, and beyond the right margin: after narrowing the
+  // window, lines are longer than the screen is wide, and widening it again
+  // brings these cells back.
   for (int y = max(0, top); y < term.rows; y++) {
     termline * line = term.lines[y];
     for (int x = 0; x < line->cols; x++) {
@@ -1087,9 +1088,11 @@ static bool previously_selected = false;
             dc = GetDC(wnd);
           }
         }
-        else if (top < 0 || top + img->height > term.rows) {
-          // we did not check the scrolled-out image part, 
-          // so keep the image for later display (when scrolled-in again)
+        else if (top < 0 || top + img->height > term.rows
+                 || left + img->width > term.cols) {
+          // we did not check the image part that is scrolled out, or beyond
+          // the right margin after narrowing the window,
+          // so keep the image for later display
         }
         else {
           //destroy and remove
