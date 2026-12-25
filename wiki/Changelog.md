@@ -9,7 +9,7 @@ Terminal features
 Performance
   * Read output from the pty in large chunks, which speeds up images and other large output.
   * Give the pty a buffer of 512 KB instead of 128 KB, so that programs rarely have to wait while they write images and other large output.
-  * Notice sooner what a program writes in response to input, by sleeping more precisely.
+  * Sleep until there is output or input, instead of looking for output 64 times per second. An idle window doesn't use any CPU time (unless its cursor blinks), and shows output sooner.
   * Don't use a whole CPU core while output is held (key functions no-scroll and toggle-no-scroll).
   * Decode sixel images about three times faster, and while they arrive.
 

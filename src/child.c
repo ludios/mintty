@@ -124,6 +124,16 @@ sigexit(int sig)
   kill(getpid(), sig);
 }
 
+/*
+ * Have child_proc look whether the child has exited.
+ */
+static void
+sigchld(int sig)
+{
+  (void)sig;
+  PostMessage(wnd, WM_NULL, 0, 0);
+}
+
 static void
 open_logfile(bool toggling)
 {
@@ -508,6 +518,7 @@ child_create(char *argv[], struct winsize *winp)
   signal(SIGINT, sigexit);
   signal(SIGTERM, sigexit);
   signal(SIGQUIT, sigexit);
+  signal(SIGCHLD, sigchld);
 
   // support OSC 7 directory cloning if cloning WSL window while in rootfs
   if (support_wsl && wslname) {
@@ -524,7 +535,7 @@ child_create(char *argv[], struct winsize *winp)
 
   // Create the child process and pseudo terminal.
   if (!cfg.baud) {  // else what is left in the pipe would take minutes to show
-    enlarge_pty_pipes();
+    improve_pty_pipes();
   }
   pid = forkpty(&pty_fd, 0, 0, winp);
   if (pid < 0) {
@@ -737,10 +748,9 @@ end_precise_ticks(void)
 /*
  * Make this process sleep precisely for the next half second.
  *
- * While there is no output from the pty, select() sleeps for 1 to 10 ms at a
- * time. Usually, that takes until the next tick of the system timer, which is
- * every 15.6 ms, so output would often be noticed too late. With ticks of
- * 1 ms, select() uses more CPU time, so don't request them all the time.
+ * Sleeps usually last until the next tick of the system timer, which is every
+ * 15.6 ms. With ticks of 1 ms, Windows uses more CPU time, so don't request
+ * them all the time.
  */
 static void
 sleep_precisely(void)
@@ -846,6 +856,22 @@ pty_read(char * buf, int size)
 #endif
 
   return len;
+}
+
+// Whether the last thing that we sent to the pty was only a part of a line
+static bool sent_partial_line = false;
+
+/*
+ * Whether the pty might hold back input. In canonical mode, a program gets a
+ * line once it is finished. But if the program leaves that mode, it gets the
+ * part that was typed before, once we look for output with select().
+ */
+static bool
+pty_holds_input(void)
+{
+  struct termios attr;
+  return sent_partial_line
+         && tcgetattr(pty_fd, &attr) == 0 && (attr.c_lflag & ICANON);
 }
 
 void
@@ -962,7 +988,27 @@ child_proc(void)
       exit_mintty();
 #endif
 
-    bool ready = select(win_fd + 1, &fds, 0, 0, timeout_p) > 0;
+    // select() would look for output about 64 times per second, so rather have
+    // Windows tell us. It can't tell when all programs have closed the pty,
+    // which matters after the child has exited.
+    int num_ready = 0;
+    if (pty_fd >= 0 && FD_ISSET(pty_fd, &fds) && pid && !exited
+        && !pty_holds_input())
+    {
+      fd_set both = fds;
+      struct timeval no_time = {0, 0};
+      num_ready = select(win_fd + 1, &fds, 0, 0, &no_time);
+      if (num_ready == 0) {
+        fds = both;
+        if (await_pty_output((HANDLE)get_osfhandle(pty_fd), wnd)) {
+          FD_CLR(pty_fd, &fds);
+        }
+      }
+    }
+    if (num_ready == 0) {
+      num_ready = select(win_fd + 1, &fds, 0, 0, timeout_p);
+    }
+    bool ready = num_ready > 0;
     if (ready || done < len) {
       if (done == len && pty_fd >= 0 && FD_ISSET(pty_fd, &fds)) {
         // Collect the output that is available, for speed, and because this
@@ -1031,7 +1077,7 @@ child_proc(void)
 
       if (done < len) {
         if (len >= PTY_BURST) {
-          // to notice what follows soon, and because CSI ? 2026 l sleeps
+          // because CSI ? 2026 l sleeps
           sleep_precisely();
         }
         long long start = microseconds();
@@ -1261,7 +1307,9 @@ child_write(const char *buf, uint len)
 #endif
     write(pty_fd, buf, len);
     trace_line("cwrt", n, buf, len);
-    sleep_precisely();  // to show the response soon
+    if (len) {
+      sent_partial_line = buf[len - 1] != '\r' && buf[len - 1] != '\n';
+    }
   }
 }
 

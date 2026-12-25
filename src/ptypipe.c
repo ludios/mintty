@@ -2,17 +2,23 @@
 // Licensed under the terms of the GNU General Public License v3 or later.
 
 /*
- * Get a larger pipe for the output of programs in a pty.
+ * Get a better pipe for the output of programs in a pty: a larger one, and one
+ * that tells when there is output.
  *
  * Cygwin gives it 128 KB. A program that finds the pipe full sleeps, usually
  * until the next tick of the system timer (up to 15.6 ms), and doesn't notice
  * when there is space again. Large output such as images fills the pipe many
  * times, and then most of the time is spent asleep.
  *
- * Cygwin doesn't have a setting for the size. But the process that opens the
+ * Cygwin's select() looks for output about 64 times per second. That takes CPU
+ * time as long as the window is open, and notices output up to 15.6 ms late.
+ * Windows can tell when there is output, but only for a pipe that was opened
+ * for overlapped operations, and Cygwin doesn't do that.
+ *
+ * Cygwin doesn't have settings for these. But the process that opens the
  * pty creates the pipe, and that is us. So replace the Windows function that
  * creates pipes in the import table of the Cygwin DLL, in this process only.
- * If that isn't possible, the pipe just isn't enlarged.
+ * If that isn't possible, the pipe just isn't better.
  */
 
 #include "ptypipe.h"
@@ -21,6 +27,7 @@
 #if CYGWIN_VERSION_DLL_MAJOR >= 3002
 
 #include <winbase.h>
+#include <winuser.h>
 
 // Size of the pipe for output, in bytes. What is in it is still shown after a
 // program was interrupted; for 512 KB of text, that takes about 0.1 s.
@@ -29,18 +36,25 @@
 // the original function
 static typeof(CreateNamedPipeA) * create_pipe;
 
+// whether the pipe for the output of programs is open for overlapped operations
+static bool overlapped = false;
+
 /*
- * Like CreateNamedPipeA, but the pipe for the output of programs is large.
+ * Like CreateNamedPipeA, but the pipe for the output of programs is large, and
+ * open for overlapped operations. Cygwin only reads from it when there is
+ * output, so these reads still end at once.
  * Its name ends in "pty%d-to-master" (see fhandler_pty_master::setup).
  */
 static HANDLE WINAPI
-create_large_pipe(LPCSTR name, DWORD open_mode, DWORD pipe_mode,
+create_better_pipe(LPCSTR name, DWORD open_mode, DWORD pipe_mode,
                   DWORD max_instances, DWORD out_size, DWORD in_size,
                   DWORD timeout, LPSECURITY_ATTRIBUTES security)
 {
   static const char suffix[] = "-to-master";
   int prefix_len = strlen(name) - strlen(suffix);
   if (prefix_len >= 0 && !strcmp(name + prefix_len, suffix)) {
+    open_mode |= FILE_FLAG_OVERLAPPED;
+    overlapped = true;
     HANDLE pipe = create_pipe(name, open_mode, pipe_mode, max_instances,
                               max(out_size, PTY_PIPE_SIZE),
                               max(in_size, PTY_PIPE_SIZE), timeout, security);
@@ -106,27 +120,83 @@ replace_import(HMODULE dll, const char * name, void * replacement, void * origin
 }
 
 /*
- * Give the ptys that this process opens from now on a larger pipe, if possible.
+ * Give the ptys that this process opens from now on a better pipe, if possible.
  * A process created by fork() doesn't inherit this, because it loads the DLL
  * afresh.
  */
 void
-enlarge_pty_pipes(void)
+improve_pty_pipes(void)
 {
   HMODULE dll = GetModuleHandleA("cygwin1.dll");
   if (!dll) {
     dll = GetModuleHandleA("msys-2.0.dll");
   }
   if (dll && !create_pipe) {  // else it is replaced already
-    replace_import(dll, "CreateNamedPipeA", create_large_pipe, &create_pipe);
+    replace_import(dll, "CreateNamedPipeA", create_better_pipe, &create_pipe);
   }
+}
+
+/*
+ * Wake up the thread of a window, which waits for messages.
+ */
+static void CALLBACK
+wake_up(void * wnd, BOOLEAN timed_out)
+{
+  (void)timed_out;
+  PostMessage(wnd, WM_NULL, 0, 0);
+}
+
+/*
+ * Have a window get a message (WM_NULL) once there is output in the pipe, or at
+ * once if there is some already. Each call asks for one message; until that has
+ * come, more calls don't do anything.
+ *
+ *   pipe: our end of the pipe for the output of programs in our only pty
+ *   wnd: the window, always the same one
+ *   returns whether the message will come; if not, look for output regularly
+ */
+bool
+await_pty_output(HANDLE pipe, HWND wnd)
+{
+  // A read of 0 bytes ends once there is output, and leaves it in the pipe.
+  static OVERLAPPED zero_read;
+  static char none;
+
+  if (!overlapped) {
+    return false;
+  }
+  if (!zero_read.hEvent) {
+    HANDLE event = CreateEvent(0, false, false, 0);
+    HANDLE wait;
+    if (!event || !RegisterWaitForSingleObject(&wait, event, wake_up, wnd,
+                                               INFINITE, WT_EXECUTEINWAITTHREAD)
+       )
+    {
+      overlapped = false;
+      return false;
+    }
+    zero_read.hEvent = event;
+  }
+  if (!HasOverlappedIoCompleted(&zero_read)) {
+    return true;
+  }
+  return ReadFile(pipe, &none, 0, 0, &zero_read)
+         || GetLastError() == ERROR_IO_PENDING;
 }
 
 #else
 
 void
-enlarge_pty_pipes(void)
+improve_pty_pipes(void)
 {
+}
+
+bool
+await_pty_output(HANDLE pipe, HWND wnd)
+{
+  (void)pipe;
+  (void)wnd;
+  return false;
 }
 
 #endif
