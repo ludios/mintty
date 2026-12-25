@@ -7,6 +7,13 @@ Terminal features
 
 Performance
   * Read output from the pty in large chunks, which speeds up images and other large output.
+  * Decode sixel images about three times faster, and while they arrive.
+
+Sixel images
+  * Fix images vanishing after being scrolled out of and into view many times.
+  * Fix colours specified as HLS (red and blue were swapped).
+  * Fix high images being cut off on the right in some cases.
+  * An image aborted by an escape sequence does not reset the shared colour registers.
 
 Keyboard handling
   * New user-definable functions hankaku-zenkaku and 半角/全角 to toggle Japanese IME native mode (~#1391).

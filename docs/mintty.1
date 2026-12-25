@@ -4360,7 +4360,8 @@ The value is a bitmask, adding the following values:
 .TQ
 \fBMaximum image size\fP (MaxImageSize=4444444)
 This unsigned integer byte count limits the size of graphics data 
-(image, Sixel or ReGIS graphics) accepted in the mintty command buffer.
+(image or ReGIS graphics) accepted in the mintty command buffer.
+It does not apply to Sixel graphics, which are decoded while they arrive.
 
 .TQ
 \fBImage cell clipboard substitution\fP (ImageClipChars=\fIspace\fP)
