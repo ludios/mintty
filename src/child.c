@@ -10,6 +10,7 @@
 #include "winpriv.h"  /* win_prefix_title, win_update_now */
 #include "tek.h"      /* tek_mode for log filtering */
 #include "appinfo.h"  /* APPNAME, VERSION */
+#include "ptypipe.h"
 
 #include <pwd.h>
 #include <fcntl.h>
@@ -522,6 +523,7 @@ child_create(char *argv[], struct winsize *winp)
   }
 
   // Create the child process and pseudo terminal.
+  enlarge_pty_pipes();
   pid = forkpty(&pty_fd, 0, 0, winp);
   if (pid < 0) {
     bool rebase_prompt = (errno == EAGAIN);
@@ -720,46 +722,39 @@ trace_line(char * tag, int n, const char * s, int len)
 #define trace_line(tag, n, s, len)	
 #endif
 
-// Once this many bytes of output are read in one go, more are likely to follow.
-#define PTY_BURST 4096
+// Whether we requested system timer ticks of 1 ms, see sleep_precisely
+static bool precise_ticks = false;
 
-// How long to wait for more output during a burst, and how long to collect
-// a burst before showing what it did, in microseconds.
-#define PTY_BURST_WAIT 500
-#define PTY_BURST_TIME 10000
+static void
+end_precise_ticks(void)
+{
+  timeEndPeriod(1);
+  precise_ticks = false;
+}
+
+/*
+ * Make this process sleep precisely for the next half second.
+ *
+ * While there is no output from the pty, select() sleeps for 1 to 10 ms at a
+ * time. Usually, that takes until the next tick of the system timer, which is
+ * every 15.6 ms, so output would often be noticed too late. With ticks of
+ * 1 ms, select() uses more CPU time, so don't request them all the time.
+ */
+static void
+sleep_precisely(void)
+{
+  if (!precise_ticks) {
+    precise_ticks = timeBeginPeriod(1) == TIMERR_NOERROR;
+  }
+  if (precise_ticks) {
+    win_set_timer(end_precise_ticks, 500);
+  }
+}
 
 // How long to process output before looking for window messages, in
 // microseconds, and how many bytes to process before looking at the clock.
 #define PTY_PROCESS_TIME 10000
 #define PTY_PROCESS_SLICE 1024
-
-// Whether we requested system timer ticks of 1 ms, for the time of a burst.
-static bool pty_burst_timer = false;
-
-static void
-pty_burst_over(void)
-{
-  timeEndPeriod(1);
-  pty_burst_timer = false;
-}
-
-/*
- * Make short sleeps short during a burst of output: select() polls a Cygwin
- * pty, and sleeps while there is no output. Each such sleep lasts until a
- * tick of the system timer, which is every 15 ms by default.
- * A program that finds the pty full sleeps in the same way, but since Windows
- * 10 version 2004, our request does not affect other processes.
- */
-static void
-pty_burst_begin(void)
-{
-  if (!pty_burst_timer) {
-    pty_burst_timer = timeBeginPeriod(1) == TIMERR_NOERROR;
-  }
-  if (pty_burst_timer) {
-    win_set_timer(pty_burst_over, 500);
-  }
-}
 
 /*
  * The time since some fixed moment, in microseconds.
@@ -781,10 +776,8 @@ microseconds(void)
  * Read the output that is available from the pty; the pty must be readable.
  *
  * read() delivers at most 256 bytes of pty output at a time, and takes about
- * as long for them as reading the whole pipe behind the pty (128 KB) takes.
- * So call it only once, and read the rest directly from that pipe. During a
- * burst of output, also wait a moment for more: a program that finds the pipe
- * full goes to sleep.
+ * as long for them as reading everything from the pipe behind the pty takes.
+ * So call it only once, and read the rest directly from that pipe.
  *
  *   buf: the buffer to read into
  *   size: size of the buffer
@@ -823,38 +816,12 @@ pty_read(char * buf, int size)
     return len;
   }
 
-  long long start = microseconds();
-  long long last = start;  // when we last got output
-
-  while (len < size) {
-    DWORD available = 0;
-    if (!PeekNamedPipe(pipe, 0, 0, 0, &available, 0)) {
-      break;  // the next read() will find out about it
-    }
-    if (!available && len < PTY_BURST) {
-      break;
-    }
-
-    long long now = microseconds();
-    if (now - start > PTY_BURST_TIME) {
-      break;
-    }
-    if (available) {
-      DWORD got = 0;
-      // this does not block: there is output, and nobody else reads it
-      ReadFile(pipe, buf + len, min(available, (DWORD)(size - len)), &got, 0);
-      if (!got) {
-        break;
-      }
-      len += got;
-      last = now;
-    }
-    else if (now - last > PTY_BURST_WAIT) {
-      break;
-    }
-    else {
-      SwitchToThread();
-    }
+  DWORD available = 0;
+  if (PeekNamedPipe(pipe, 0, 0, 0, &available, 0) && available && len < size) {
+    // this does not block: there is output, and nobody else reads it
+    DWORD got = 0;
+    ReadFile(pipe, buf + len, min(available, (DWORD)(size - len)), &got, 0);
+    len += got;
   }
 #endif
 
@@ -865,8 +832,7 @@ void
 child_proc(void)
 {
   // Output from the pty, of which the first `done` bytes are processed.
-  // The size is large so that the program rarely finds the pty full.
-  static char buf[1024 * 1024];
+  static char buf[64 * 1024];
   static int len = 0;
   static int done = 0;
 
@@ -1027,9 +993,6 @@ child_proc(void)
       }
 
       if (done < len) {
-        if (len >= PTY_BURST) {
-          pty_burst_begin();
-        }
         long long start = microseconds();
         int from = done;
         do {
@@ -1038,6 +1001,9 @@ child_proc(void)
           trace_line("twrt", slice, buf + done, slice);
           done += slice;
         } while (done < len && microseconds() - start < PTY_PROCESS_TIME);
+        if (done < len) {
+          sleep_precisely();  // for synchronized updates, which sleep
+        }
 
         // accelerate keyboard echo if (unechoed) keyboard input is pending
         if (kb_input) {
@@ -1257,6 +1223,7 @@ child_write(const char *buf, uint len)
 #endif
     write(pty_fd, buf, len);
     trace_line("cwrt", n, buf, len);
+    sleep_precisely();  // to show the response soon
   }
 }
 
