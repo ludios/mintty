@@ -285,13 +285,13 @@ winimg_has_cells(imglist *img)
   if (top < 0) {
     return true;
   }
-  int bottom = min(top + img->height, term.rows);
-  int right  = min(img->left + img->width, term.cols);
-  for (int y = top; y < bottom; y++) {
-    // the image may start left of the screen (see copy_rect)
-    for (int x = max(0, img->left); x < right; x++) {
-      termchar * cell = &term.lines[y]->chars[x];
-      if (cell->chr == SIXELCH && cell->attr.imgi == img->imgi) {
+  // Look beyond the width and height of the image, and beyond the right margin:
+  // after resizing the window, lines may be split, or longer than the screen
+  // is wide, and resizing it again can bring the image back.
+  for (int y = top; y < term.rows; y++) {
+    termline * line = term.lines[y];
+    for (int x = 0; x < line->cols; x++) {
+      if (line->chars[x].chr == SIXELCH && line->chars[x].attr.imgi == img->imgi) {
         return true;
       }
     }
