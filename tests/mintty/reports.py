@@ -1,4 +1,4 @@
-"""Tests of mintty's replies to DECRQM and DECRQSS, and of XTSAVE/XTRESTORE.
+"""Tests of mintty's replies to DECRQM, DECRQSS and DSR, and of XTSAVE/XTRESTORE.
 
 Each test sets some state with control sequences, asks mintty to report
 it, and compares the reply. Where a test is expected to fail,
@@ -157,6 +157,14 @@ class DECRQSSTests(object):
         """The blinking box cursor (DECSCUSR 11) is reported as 11."""
         esccmd.DECSCUSR(11)
         AssertEQ(request_status(" q"), "1$r11 q")
+
+
+class DSRTests(object):
+
+    def test_DSR_15_PrinterIsOffByDefault(self):
+        """Without the setting Printer, no program's output can start a print job."""
+        esccmd.DECDSR(esccmd.DSR_PRINTER_PORT)
+        AssertEQ(escio.ReadCSI("n", "?"), [11])
 
 
 class XTSAVETests(object):

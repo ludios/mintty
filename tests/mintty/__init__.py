@@ -12,6 +12,7 @@ from mintty import deccara, keyboard, protection, reports
 TEST_CLASSES = [
     reports.DECRQMTests,
     reports.DECRQSSTests,
+    reports.DSRTests,
     reports.XTSAVETests,
     deccara.DECCARATests,
     protection.ProtectionTests,

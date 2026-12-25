@@ -1043,11 +1043,13 @@ select different colours with SGR 30..37 etc distinct from SGR 38:5 etc.
 
 ## Printing and screen dump ##
 
-Mintty supports the following DEC, xterm and mintty Media Copy sequences:
+Mintty supports the following DEC, xterm and mintty Media Copy sequences.
+Those that use the printer have an effect only if setting `Printer` selects 
+one (`Printer=*` selects the Windows default printer).
 
 | **sequence** | **effect**                      |
 |:-------------|:--------------------------------|
-| `^[[0i`      | print screen to default printer |
+| `^[[0i`      | print screen                    |
 | `^[[5i`      | redirect output to printer      |
 | `^[[4i`      | end output to printer           |
 | `^[[?5i`     | copy output to printer          |
