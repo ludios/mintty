@@ -640,9 +640,11 @@ guardpath(string path, int level)
         // if tcgetpgrp / foreground_pid() / foreground_cwd() fails,
         // check for processes $p where /proc/$p/ctty is child_tty()
         // whether the checked filename is below their /proc/$p/cwd
-        DIR * d = opendir("/proc");
+        // (unless the pty is closed: then child_tty() is empty, like
+        // the ctty of all unrelated processes that have no terminal)
+        char * tty = child_tty();
+        DIR * d = *tty ? opendir("/proc") : 0;
         if (d) {
-          char * tty = child_tty();
           struct dirent * e;
           while (guard && (e = readdir(d))) {
             char * pn = e->d_name;

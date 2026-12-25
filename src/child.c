@@ -1028,10 +1028,15 @@ grandchild_process_list(void)
 {
   if (!pid)
     return 0;
+  char * tty = child_tty();
+  if (!*tty) {
+    // The pty is closed. Don't compare: for a process without a terminal,
+    // procres returns an empty ctty, so it would seem to be one of ours.
+    return 0;
+  }
   DIR * d = opendir("/proc");
   if (!d)
     return 0;
-  char * tty = child_tty();
   struct dirent * e;
   while ((e = readdir(d))) {
     char * pn = e->d_name;
