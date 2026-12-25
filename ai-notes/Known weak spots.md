@@ -9,6 +9,14 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 - When `WM_PAINT` fills the padding, glyph overhang and the colour of edge cells disappear from it until those cells are painted again.
 - `win_paint` fills the padding of the back buffer in the whole bounding box `rcPaint`, although the update region can be smaller. The next blit of such a row then shows the filled padding.
 
+## Images
+
+- After the window menu's "Flip Screen", a full repaint while the other screen is shown frees the images of the active screen: `winimgs_paint` compares them with what is displayed (`term.displines`), and finds none of their cells there. They stay blank after flipping back.
+- An image that text has overwritten is only freed when the next image arrives or when all images are repainted. Until then, `paint_buffer_usable` keeps the back buffer off.
+- If the window gets narrower than an image, `term_reflow` splits the rows of the image like text, so the image looks torn until the window is wide enough again.
+- Found by reading the code: a crop larger than the image (OSC 1337, e.g. `cropBottom=100000px` for 10 pixels) wraps around in `winimg_new`, because `pw` and `ph` are unsigned. That makes an image of millions of rows, and mintty is busy with it for a long time.
+- Found by reading the code: in sixel display mode (`CSI ? 80 h`), `fill_image_space` starts at column 0, but `do_dcs` sets `left` to the column of the cursor; and it doesn't clear `term.curs.wrapnext` between the rows, so an image as wide as the window gets one line too low from the second row on.
+
 ## Mouse selection
 
 - With `OpeningMod=off`, a click that can open a link doesn't capture the mouse. If the button is released outside the window, mintty doesn't notice, and when the pointer returns, `term_mouse_move` turns `MS_OPENING` into `MS_SEL_CHAR` without looking at the button: a selection starts with no button held.
@@ -27,6 +35,7 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 ## Possible simplifications
 
+- Three places in `src/termout.c` (ReGIS, sixel, OSC 1337) append a new image to `term.imgs` with the same code; one helper could do it.
 - `do_update` and `win_paint` in `src/wintext.c` contain the same block that paints either the Tektronix screen or the terminal; one helper could do it.
 - `child_proc` looks 10 times per second whether the child has exited if the pty is gone (`timeout_p`). `SIGCHLD` tells that now, so the timeout isn't needed anymore.
 - `copyfile` in `src/winmain.c` is always called with `overwrite` = true. Its result is ignored, so if copying the wslbridge backend fails, mintty still passes the path of the missing or old copy.
