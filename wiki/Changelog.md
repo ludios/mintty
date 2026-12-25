@@ -10,6 +10,7 @@ Performance
   * Read output from the pty in large chunks, which speeds up images and other large output.
   * Give the pty a buffer of 512 KB instead of 128 KB, so that programs rarely have to wait while they write images and other large output.
   * Notice sooner what a program writes in response to input, by sleeping more precisely.
+  * Don't use a whole CPU core while output is held (key functions no-scroll and toggle-no-scroll).
   * Decode sixel images about three times faster, and while they arrive.
 
 Sixel images
