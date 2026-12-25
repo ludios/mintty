@@ -275,20 +275,20 @@ winimg_remove(imglist *img)
  * image can overwrite its cells, and then that part never gets shown again.
  *
  *   img: an image of the current screen
- *   returns true, too, if a part of the image is in the scrollback, because
- *     only the cells on the screen are checked
+ *   returns true, too, if a part of the image may be in the scrollback,
+ *     without checking the cells there
  */
 static bool
 winimg_has_cells(imglist *img)
 {
   long long int top = img->top - term.virtuallines;
-  if (top < 0) {
+  if (top < 0 && !term.on_alt_screen) {
     return true;
   }
   // Look beyond the width and height of the image, and beyond the right margin:
   // after resizing the window, lines may be split, or longer than the screen
   // is wide, and resizing it again can bring the image back.
-  for (int y = top; y < term.rows; y++) {
+  for (int y = max(0, top); y < term.rows; y++) {
     termline * line = term.lines[y];
     for (int x = 0; x < line->cols; x++) {
       if (line->chars[x].chr == SIXELCH && line->chars[x].attr.imgi == img->imgi) {
@@ -325,7 +325,7 @@ winimg_new(imglist **ppimg, char * id, unsigned char * pixels, uint len,
            int crop_x, int crop_y, int crop_width, int crop_height,
            int attr)
 {
-  // the number of images only grows here, so this is often enough
+  // every image gets created here, so pruning here limits their number
   winimgs_prune();
 
   imglist *img = (imglist *)malloc(sizeof(imglist));
