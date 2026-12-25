@@ -728,7 +728,12 @@ trace_line(char * tag, int n, const char * s, int len)
 #define PTY_BURST_WAIT 500
 #define PTY_BURST_TIME 10000
 
-// Whether the system timer runs at 1 ms, for the time of a burst.
+// How long to process output before looking for window messages, in
+// microseconds, and how many bytes to process before looking at the clock.
+#define PTY_PROCESS_TIME 10000
+#define PTY_PROCESS_SLICE 1024
+
+// Whether we requested system timer ticks of 1 ms, for the time of a burst.
 static bool pty_burst_timer = false;
 
 static void
@@ -739,18 +744,21 @@ pty_burst_over(void)
 }
 
 /*
- * Make short sleeps short during a burst of output. Both ends of a Cygwin
- * pty poll: select() sleeps while there is no output, and a program sleeps
- * while the pty is full. Each such sleep lasts up to a tick of the system
- * timer, i.e. 15 ms by default.
+ * Make short sleeps short during a burst of output: select() polls a Cygwin
+ * pty, and sleeps while there is no output. Each such sleep lasts until a
+ * tick of the system timer, which is every 15 ms by default.
+ * A program that finds the pty full sleeps in the same way, but since Windows
+ * 10 version 2004, our request does not affect other processes.
  */
 static void
 pty_burst_begin(void)
 {
-  if (!pty_burst_timer)
+  if (!pty_burst_timer) {
     pty_burst_timer = timeBeginPeriod(1) == TIMERR_NOERROR;
-  if (pty_burst_timer)
+  }
+  if (pty_burst_timer) {
     win_set_timer(pty_burst_over, 500);
+  }
 }
 
 /*
@@ -856,6 +864,12 @@ pty_read(char * buf, int size)
 void
 child_proc(void)
 {
+  // Output from the pty, of which the first `done` bytes are processed.
+  // The size is large so that the program rarely finds the pty full.
+  static char buf[1024 * 1024];
+  static int len = 0;
+  static int done = 0;
+
   if (term.no_scroll)
     return;
 
@@ -867,12 +881,18 @@ child_proc(void)
     fd_set fds;
     FD_ZERO(&fds);
     FD_SET(win_fd, &fds);
-    if (pty_fd >= 0)
+    if (done < len) {
+      // finish the output that we have first; only look for window messages
+      timeout.tv_usec = 0;
+      timeout_p = &timeout;
+    }
+    else if (pty_fd >= 0)
       FD_SET(pty_fd, &fds);
 #ifndef patch_319
     else
 #endif
-    if (pid) {
+    // (if the child has exited, show the rest of its output first)
+    if (pid && done == len) {
       int status;
       if (waitpid(pid, &status, WNOHANG) == pid) {
         pid = 0;
@@ -942,13 +962,12 @@ child_proc(void)
       exit_mintty();
 #endif
 
-    if (select(win_fd + 1, &fds, 0, 0, timeout_p) > 0) {
-      if (pty_fd >= 0 && FD_ISSET(pty_fd, &fds)) {
+    bool ready = select(win_fd + 1, &fds, 0, 0, timeout_p) > 0;
+    if (ready || done < len) {
+      if (done == len && pty_fd >= 0 && FD_ISSET(pty_fd, &fds)) {
         // Collect the output that is available, for speed, and because this
         // avoids most partial updates, i.e. reduces flickering/tearing.
-        // The buffer size limits how long the window does not respond.
-        static char buf[1024 * 1024];
-        uint len = 0;
+        len = done = 0;
         bool pty_closed = false;
 #if CYGWIN_VERSION_API_MINOR >= 74
         if (term.baud > 0) {
@@ -994,36 +1013,43 @@ child_proc(void)
 #endif
         {
           int ret = pty_read(buf, sizeof buf);
-          if (ret > 0) {
+          if (ret > 0)
             len = ret;
-            if (len >= PTY_BURST) {
-              pty_burst_begin();
-            }
-          }
           else if (!ret || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
             pty_closed = true;
         }
         //printf("read %d\n", len);
 
-        if (len > 0) {
-          term_write(buf, len);
-          trace_line("twrt", len, buf, len);
-
-          // accelerate keyboard echo if (unechoed) keyboard input is pending
-          if (kb_input) {
-            kb_input = false;
-            if (cfg.display_speedup)
-              // undocumented safeguard in case something goes wrong here
-              win_update_now();
-          }
-          term_log(buf, len);
-        }
-        else if (pty_closed) {
+        if (!len && pty_closed) {
           pty_fd = -1;
           term_hide_cursor();
         }
       }
-      if (FD_ISSET(win_fd, &fds))
+
+      if (done < len) {
+        if (len >= PTY_BURST) {
+          pty_burst_begin();
+        }
+        long long start = microseconds();
+        int from = done;
+        do {
+          int slice = min(len - done, PTY_PROCESS_SLICE);
+          term_write(buf + done, slice);
+          trace_line("twrt", slice, buf + done, slice);
+          done += slice;
+        } while (done < len && microseconds() - start < PTY_PROCESS_TIME);
+
+        // accelerate keyboard echo if (unechoed) keyboard input is pending
+        if (kb_input) {
+          kb_input = false;
+          if (cfg.display_speedup)
+            // undocumented safeguard in case something goes wrong here
+            win_update_now();
+        }
+        term_log(buf + from, done - from);
+      }
+
+      if (ready && FD_ISSET(win_fd, &fds))
         return;
     }
   }
