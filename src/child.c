@@ -523,7 +523,9 @@ child_create(char *argv[], struct winsize *winp)
   }
 
   // Create the child process and pseudo terminal.
-  enlarge_pty_pipes();
+  if (!cfg.baud) {  // else what is left in the pipe would take minutes to show
+    enlarge_pty_pipes();
+  }
   pid = forkpty(&pty_fd, 0, 0, winp);
   if (pid < 0) {
     bool rebase_prompt = (errno == EAGAIN);

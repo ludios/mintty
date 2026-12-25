@@ -12,17 +12,18 @@
  * Cygwin doesn't have a setting for the size. But the process that opens the
  * pty creates the pipe, and that is us. So replace the Windows function that
  * creates pipes in the import table of the Cygwin DLL, in this process only.
- * If that isn't possible, everything works as it does without it, only slower.
+ * If that isn't possible, the pipe just isn't enlarged.
  */
 
 #include "ptypipe.h"
 
-#if CYGWIN_VERSION_DLL_MAJOR >= 3000
+// Before Cygwin 3.2, the pipe had a different name.
+#if CYGWIN_VERSION_DLL_MAJOR >= 3002
 
 #include <winbase.h>
 
-// Capacity of the pipe for output, in bytes. What is in it is still shown
-// after a program was interrupted; for 512 KB of text, that takes 0.1 s.
+// Size of the pipe for output, in bytes. What is in it is still shown after a
+// program was interrupted; for 512 KB of text, that takes about 0.1 s.
 #define PTY_PIPE_SIZE (512 * 1024)
 
 // the original function
@@ -40,7 +41,13 @@ create_large_pipe(LPCSTR name, DWORD open_mode, DWORD pipe_mode,
   static const char suffix[] = "-to-master";
   int prefix_len = strlen(name) - strlen(suffix);
   if (prefix_len >= 0 && !strcmp(name + prefix_len, suffix)) {
-    out_size = in_size = PTY_PIPE_SIZE;
+    HANDLE pipe = create_pipe(name, open_mode, pipe_mode, max_instances,
+                              max(out_size, PTY_PIPE_SIZE),
+                              max(in_size, PTY_PIPE_SIZE), timeout, security);
+    if (pipe != INVALID_HANDLE_VALUE) {
+      return pipe;
+    }
+    // Windows may not have enough memory for this size, so try the original one
   }
   return create_pipe(name, open_mode, pipe_mode, max_instances,
                      out_size, in_size, timeout, security);
@@ -69,6 +76,9 @@ replace_import(HMODULE dll, const char * name, void * replacement, void * origin
 
   IMAGE_IMPORT_DESCRIPTOR * from = (void *)(base + directory->VirtualAddress);
   for (; from->Name; from++) {
+    if (!from->OriginalFirstThunk) {
+      continue;  // without names
+    }
     // two parallel arrays: the names of the functions, and their addresses
     IMAGE_THUNK_DATA * names = (void *)(base + from->OriginalFirstThunk);
     IMAGE_THUNK_DATA * functions = (void *)(base + from->FirstThunk);
@@ -96,8 +106,9 @@ replace_import(HMODULE dll, const char * name, void * replacement, void * origin
 }
 
 /*
- * Give the ptys that this process opens from now on a larger pipe. A process
- * created by fork() doesn't inherit this, because it loads the DLL afresh.
+ * Give the ptys that this process opens from now on a larger pipe, if possible.
+ * A process created by fork() doesn't inherit this, because it loads the DLL
+ * afresh.
  */
 void
 enlarge_pty_pipes(void)
