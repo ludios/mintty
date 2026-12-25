@@ -2,7 +2,16 @@
 
 `prime` is this fork's branch. Upstream is https://github.com/mintty/mintty, the remote `origin` in the user's checkout (check `git remote -v`). On 2026-12-25, prime was rebased onto upstream e04e534b910d (3.8.4 plus one commit), so all upstream commits up to there are in prime, and `git log origin/master..prime` lists the fork's own commits.
 
-The branch `prime-before-rebase-2026-12-25` is prime before that rebase. Keep it (and push it, if prime gets force-pushed): `ai-code-reviews/`, `~/.ai-code-reviews/` and some commit messages cite commit IDs that only it has. To find the commit that such an ID became, search for its subject line in `git log prime`.
+Later that day, the history of prime was cleaned up without changing the tree: 154 commits became 70. Fix-ups were folded into the commits that they fix, commits that were reverted later are gone, and messages were rewritten (without the pasted prompts and reviews; wrong claims were corrected).
+
+Keep these two branches (and push them, if prime gets force-pushed), because `ai-code-reviews/`, `~/.ai-code-reviews/` and old sessions cite commit IDs that only they have:
+
+- `prime-before-rebase-2026-12-25`: prime before the rebase.
+- `prime-before-cleanup-2026-12-25`: prime after the rebase, before the cleanup. It has the full old messages.
+
+A few IDs that the reviews cite (e.g. def45a47) are on neither branch, because their commits were amended or rebased earlier.
+
+To find the commit that such an ID became, search for its subject line in `git log prime`. If that finds nothing, the commit was folded into another one: use `git blame` or `git log -S` on a line that it added.
 
 ## Procedure
 
