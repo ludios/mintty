@@ -404,13 +404,16 @@ winimg_new(imglist **ppimg, char * id, unsigned char * pixels, uint len,
 static bool
 winimg_resume(imglist *img)
 {
-  if (img->pixels)
+  if (img->pixels) {
     return true;
+  }
+  assert(img->strage);
 
   uint size = winimg_len(img);
   unsigned char * pixels = malloc(size);
-  if (!pixels)
+  if (!pixels) {
     return false;
+  }
   if (!strage_read(img->strage, pixels, size)) {
     free(pixels);
     return false;
@@ -427,15 +430,17 @@ winimg_hibernate(imglist *img)
   if (img->len)
     return;
 
-  if (!img->pixels)
+  if (!img->pixels) {
     return;
+  }
 
   // an image that was resumed from hibernation is still in its temp file
   if (!img->strage) {
     temp_strage_t *strage = strage_create();
     //printf("winimg_hibernate [%d]->%p to %p\n", img->imgi, img->pixels, strage);
-    if (!strage)
+    if (!strage) {
       return;
+    }
 
     if (!strage_write(strage, img->pixels, winimg_len(img))) {
       strage_destroy(strage);
@@ -452,8 +457,9 @@ void
 winimg_destroy(imglist *img)
 {
   free(img->pixels);
-  if (img->strage)
+  if (img->strage) {
     strage_destroy(img->strage);
+  }
   if (img->id)
     free(img->id);
   free(img);

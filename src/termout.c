@@ -4192,8 +4192,9 @@ do_sixel_data(const char * buf, uint len)
 {
   for (const char * ending = "\e\x18\x1A"; *ending; ending++) {
     const char * end = memchr(buf + 1, *ending, len - 1);
-    if (end)
+    if (end) {
       len = end - buf;
+    }
   }
 
   sixel_state_t * st = term.imgs.parser_state;
@@ -4286,13 +4287,15 @@ do_dcs(void)
    switch (term.state) {
     when DCS_ESCAPE:
       // the image data has been decoded already, see do_sixel_data
-      if (!st)
+      if (!st) {
         return;
+      }
       unsigned char * pixels = sixel_parser_finalize(st);
       //printf("sixel_parser_finalize %p\n", pixels);
       sixel_parser_deinit(st);
-      if (!pixels)
+      if (!pixels) {
         return;
+      }
 
       short left = term.curs.x;
       short top = term.sixel_display ? 0: term.curs.y;
@@ -4382,8 +4385,9 @@ do_dcs(void)
       if (!st) {
         st = term.imgs.parser_state = calloc(1, sizeof(sixel_state_t));
         //printf("alloc state %d -> %p\n", (int)sizeof(sixel_state_t), st);
-        if (!st)
+        if (!st) {
           return;
+        }
         sixel_parser_set_default_color(st);
       }
       sixel_parser_init(st, fg, bg, term.private_color_registers);
