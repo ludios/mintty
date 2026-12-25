@@ -2441,7 +2441,7 @@ emoji_idx(xchar ch)
 {
   // binary search in table
   int min = 0;
-  int max = lengthof(emoji_bases);
+  int max = lengthof(emoji_bases) - 1;
   int mid;
   while (max >= min) {
     mid = (min + max) / 2;
