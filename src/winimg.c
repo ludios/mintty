@@ -328,7 +328,8 @@ winimg_new(imglist **ppimg, char * id, unsigned char * pixels, uint len,
   // every image gets created here, so pruning here limits their number
   winimgs_prune();
 
-  imglist *img = (imglist *)malloc(sizeof(imglist));
+  // cleared, because the crop_* fields aren't always set below
+  imglist *img = newn(imglist, 1);
   //printf("winimg alloc %d -> [%d]\n", (int)sizeof(imglist), img->imgi);
   if (!img)
     return false;
