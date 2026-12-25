@@ -163,4 +163,13 @@ extern void wstrset(wstring *sp, wstring s);
 #define sgn(x) ({ typeof(x) x_ = (x); (x_ > 0) - (x_ < 0); })
 #define sqr(x) ({ typeof(x) x_ = (x); x_ * x_; })
 
+// Unlike the macros in the Windows headers, these evaluate each argument only
+// once. Both arguments are converted to the type that a_ < b_ would use.
+#undef min
+#undef max
+#define min(a, b) \
+    ({ typeof(1 ? (a) : (b)) a_ = (a), b_ = (b); a_ < b_ ? a_ : b_; })
+#define max(a, b) \
+    ({ typeof(1 ? (a) : (b)) a_ = (a), b_ = (b); a_ > b_ ? a_ : b_; })
+
 #endif

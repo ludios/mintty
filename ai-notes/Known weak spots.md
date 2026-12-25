@@ -29,5 +29,4 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 - `do_update` and `win_paint` in `src/wintext.c` contain the same block that paints either the Tektronix screen or the terminal; one helper could do it.
 - `child_proc` looks 10 times per second whether the child has exited if the pty is gone (`timeout_p`). `SIGCHLD` tells that now, so the timeout isn't needed anymore.
-- `min` and `max` are macros of the Windows headers, which evaluate an argument twice. That let `pty_read` write past its buffer (fixed in 2b53b091714f). Safe versions in `src/std.h`, with `__typeof__` and statement expressions, would prevent that; today, all other uses are harmless.
 - `copyfile` in `src/winmain.c` is always called with `overwrite` = true. Its result is ignored, so if copying the wslbridge backend fails, mintty still passes the path of the missing or old copy.
