@@ -11,9 +11,12 @@ Performance
 
 Sixel images
   * Fix images vanishing after being scrolled out of and into view many times.
-  * Fix colours specified as HLS (red and blue were swapped).
+  * Fix images vanishing from the scrollback after a soft reset (DECSTR).
+  * Fix colours specified as HLS (red and blue were swapped, and hues were rounded to multiples of 60°).
   * Fix high images being cut off on the right in some cases.
+  * Fix colour definitions and raster attributes at the very end of an image being ignored.
   * An image aborted by an escape sequence does not reset the shared colour registers.
+  * Setting MaxImageSize does not limit sixel images anymore; the maximum of 4096x4096 pixels does.
 
 Keyboard handling
   * New user-definable functions hankaku-zenkaku and 半角/全角 to toggle Japanese IME native mode (~#1391).

@@ -1240,8 +1240,8 @@ with the command
 .br
 GNUTERM=sixel gnuplot \-e "splot [x=\-3:3] [y=\-3:3] sin(x) * cos(y)"
 
-\fINote:\fP The number of Sixel images displayed on the screen is limited 
-in order to prevent Windows handle resource exhaustion.
+\fINote:\fP If many images were scrolled out of view, the oldest ones of them 
+are dropped, in order to limit the size of the temporary files that keep them.
 
 .TQ
 .B Displaying ReGIS vector graphics

@@ -120,7 +120,8 @@ image_reserve(sixel_image_t * image, int width, int bands)
 /*
  * Prepare for decoding an image.
  *
- *   st: the decoder; its colour registers are kept from the previous image
+ *   st: the decoder, filled with zeros before its first use;
+ *     its colour registers are kept from the previous image
  *   fgcolor, bgcolor: the terminal's colours
  *   use_private_register: whether the image has its own colour registers,
  *     as opposed to sharing them with other images
