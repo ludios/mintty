@@ -30,7 +30,8 @@ Medians, before and after 24e3665885636c: photo with reply 51 → 28 ms, streame
 - **Programs that wait for keys** with `select()` or `poll()` (bash, vim) sleep in their own process, where mintty can't change anything. `tools/patch-cygwin-dll` patches the DLL on disk: key to echo by bash 9.6 → 0.3 ms (measured in a pty, without a window). Programs that wait in `read()` always took 0.3 ms.
 - A DLL needs the execute permission: Windows doesn't load a DLL that Cygwin created with mode 0644, and the programs end with status 127, without a message.
 - Test a patched DLL only in a directory of its own (`some/dir/bin`, with copies of the programs and of all their DLLs). Start it through `cmd.exe`, and set `PATH=/bin` in it: programs of one Cygwin that start programs of another one fail with status 127, without a message.
-- The proper fix would be in Cygwin itself, in `thread_pty_slave` in `select.cc`, and for the writer in `process_opost_output` in `fhandler/pty.cc`. The development version still sleeps there (December 2026). Nothing was reported to the Cygwin project yet.
+- The proper fix would be in Cygwin itself, in `thread_pty_slave` in `select.cc`, and for the writer in `process_opost_output` in `fhandler/pty.cc`. The development version still sleeps there (December 2026). A patch for `select.cc` is in `~/code/system/cygwin-select-patch`, tested, but not sent yet (2026-12-25); with it, `tools/patch-cygwin-dll` is not needed. A patch for the writer doesn't exist.
+- To build `cygwin1.dll` (40 seconds), use a Fedora container with the packages that `.github/workflows/cygwin.yml` in Cygwin's repository installs, and `configure --target=x86_64-pc-cygwin --disable-doc --disable-dumper`. `make check_programs` in `winsup/testsuite` builds the tests, which run in a directory of their own as described above.
 
 ## How to measure
 
