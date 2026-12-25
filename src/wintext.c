@@ -5438,6 +5438,22 @@ skip_drawing:;
 #define dl 0x50
 #define dh 0x51
 
+    // Fill the pixels from x1 to x2 - 1 and from y1 to y2 - 1, relative to
+    // the origin of the current character, but only those within the cells
+    // of `chars` characters, counted from the current one: most box
+    // characters are drawn without a clip region.
+    void fill_in_cells(int x1, int y1, int x2, int y2, int chars)
+    {
+      x1 = max(x1, 0);
+      y1 = max(y1, 0);
+      x2 = min(x2, chars * char_width);
+      y2 = min(y2, char_height);
+      if (x1 < x2 && y1 < y2) {
+        perf_selfdraw_fillrect(&(RECT){xi + x1, y0 + y1, xi + x2, y0 + y2}, fg);
+        PERF_COUNT(win_text_selfdraw_rect_ops, 1);
+      }
+    }
+
     void boxlines(bool heavy, char x1, char y1, char x2, char y2, char x3, char y3)
     {
       int boxscale(int ref, char val)
@@ -5466,11 +5482,9 @@ skip_drawing:;
       void boxline(int x1, int y1, int x2, int y2)
       {
         //printf("boxline %d/%d..%d/%d w %d\n", x1, y1, x2, y2, line_width);
-
-        // for dashed lines (y3 < -2), use FillRect here
-        // for slanted lines ╲ ╳ ╱, use LineTo below
-        // for box border lines, we could use LineTo below
-        // but for vertical/horizontal lines, use FillRect (slight speedup)
+        // Use rectangles for dashed and axis-aligned strokes. This avoids
+        // pen selection and LineTo overhead for the common TUI box characters
+        // while keeping diagonals and arcs on the existing pen path.
         if (y3 < -2 || x1 == x2 || y1 == y2) {
           // apply pen width
           int w = penwidth;
@@ -5484,19 +5498,21 @@ skip_drawing:;
           if (y1 > y2) {
             y1 ^= y2; y2 ^= y1; y1 ^= y2;
           }
-          // for vertical line, apply horizontal pen width
-          if (x1 == x2) {
+          // apply the pen width across the line, and also along a solid line,
+          // like PS_ENDCAP_SQUARE, to fill the corner where two lines meet
+          bool solid = y3 >= -2;
+          bool vertical = x1 == x2;
+          bool horizontal = y1 == y2;
+          if (vertical || solid) {
             x1 -= w / 2;
             x2 += w - w / 2;
           }
-          // for horizontal line, apply vertical pen width
-          if (y1 == y2) {
+          if (horizontal || solid) {
             y1 -= w / 2;
             y2 += w - w / 2;
           }
           //printf("fillrect %d/%d..%d/%d\n", x1, y1, x2, y2);
-          perf_selfdraw_fillrect(&(RECT){xi + x1, y0 + y1, xi + x2, y0 + y2}, fg);
-          PERF_COUNT(win_text_selfdraw_rect_ops, 1);
+          fill_in_cells(x1, y1, x2, y2, 1);
         }
         else {
           // for box border lines, we could use FillRect above 
@@ -5592,8 +5608,7 @@ skip_drawing:;
     {
       int top = ymid - width / 2;
       int bottom = ymid + width - width / 2;
-      perf_selfdraw_fillrect(&(RECT){xi, y0 + top, xi + cells * char_width, y0 + bottom}, fg);
-      PERF_COUNT(win_text_selfdraw_rect_ops, 1);
+      fill_in_cells(0, top, cells * char_width, bottom, cells);
     }
     void boxhline_run(bool heavy, int cells)
     {
