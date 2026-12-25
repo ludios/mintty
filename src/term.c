@@ -451,7 +451,11 @@ term_reset(bool full)
 static void
 show_screen(bool other_screen, bool flip)
 {
-  term.show_other_screen = other_screen;
+  if (other_screen != term.show_other_screen) {
+    term.show_other_screen = other_screen;
+    // repaint the images, because the other screen was displayed
+    force_imgs = true;
+  }
   term.disptop = 0;
   if (flip || cfg.input_clears_selection)
     term.selected = false;
@@ -1878,7 +1882,7 @@ term_switch_screen(bool to_alt, bool reset)
   term.imgs.altfirst = first;
   term.imgs.altlast = last;
   term.altvirtuallines = offset;
-  // the other screen has replaced them on the display since they were painted
+  // repaint the images of this screen, because the other one was displayed
   force_imgs = true;
 
   if (to_alt && reset)

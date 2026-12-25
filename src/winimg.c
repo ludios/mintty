@@ -688,6 +688,13 @@ static void flush(void)
 void
 winimgs_paint(void)
 {
+  // The images in term.imgs belong to the active screen. While the user looks at
+  // the other one (term_flip_screen), they must not be painted, and seem to be
+  // overwritten; so leave them alone, and keep force_imgs for later.
+  if (term.show_other_screen) {
+    return;
+  }
+
   imglist * img, * next;
 
   /* mitigate a glitch in the suppression of repetitive image painting:
