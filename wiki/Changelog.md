@@ -4,6 +4,7 @@ Terminal features
   * Fix DECRQSS SGR reporting of ANSI colours (SGR 30..37, 40..47, 90..97, 100..107); report palette colours 0..15 as 38:5:n (48:5:n).
   * Printing is disabled by default again (setting Printer).
   * Show and log all output of a program before handling its exit.
+  * Fix mintty hanging or crashing when its window is resized after a program scrolled lines back from the scrollback (CSI + T).
   * Fix inline images (iTerm2 protocol) being cropped like an earlier image if they have width, height and preserveAspectRatio=0.
   * Emoji data of Unicode 18.0 again (release 3.8.4 has an older version).
 

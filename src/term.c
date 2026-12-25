@@ -1254,8 +1254,11 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
   // so we can use scrollback_push to store it back 
   // with implicit size management
   uchar **scrollback = term.scrollback;
-  int sbpos = term.sbpos;
+  int sbsize = term.sbsize;
   int sblines = term.sblines;
+  // The next line would go to sbpos, so the oldest one is sblines before that;
+  // the buffer isn't always full (see scrollback_pop)
+  int sboldest = (term.sbpos - sblines + sbsize) % sbsize;
   // Reset scrollback buffer (don't clear contents, which we hold locally)
   term.scrollback = 0;
   term.sbsize = term.sblines = term.sbpos = 0;
@@ -1296,7 +1299,7 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
 #endif
 
     // fetch (without resizeline)
-    uchar *cline = scrollback[(i + sbpos) % sblines];
+    uchar *cline = scrollback[(sboldest + i) % sbsize];
     inbuf = decompressline(cline, null);
     int actcols = inbuf->cols;
     // determine actual non-empty columns
@@ -1347,7 +1350,7 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
 #ifdef wrapbuf
     while ((linebuf[j]->lattr & LATTR_WRAPPED) && i + j + 1 < sblines) {
       j++;
-      uchar *cline = scrollback[(i + j + sbpos) % sblines];
+      uchar *cline = scrollback[(sboldest + i + j) % sbsize];
       linebuf[j] = decompressline(cline, null);
       free(cline);
       if (!(linebuf[j]->lattr & LATTR_WRAPCONTD)) {
@@ -1395,7 +1398,7 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
         freeline(inbuf);
         // advance to next line
         j++;
-        uchar *cline = scrollback[(i + j + sbpos) % sblines];
+        uchar *cline = scrollback[(sboldest + i + j) % sbsize];
         inbuf = decompressline(cline, null);
         //free(cline) unless the fetch is reverted...
         if (!(inbuf->lattr & LATTR_WRAPCONTD)) {
