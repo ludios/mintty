@@ -3,6 +3,8 @@
 
 Usage: patch-cygwin-dll cygwin1.dll cygwin1-patched.dll
 
+The second file must not exist yet. This doesn't install the patched DLL.
+
 Most interactive programs wait like that, e.g. bash and vim. In select(),
 Cygwin looks for input from the terminal over and over, and sleeps in between,
 for up to 10 ms at a time, and usually until the next tick of the system timer
@@ -24,17 +26,20 @@ If a program waits for input from several terminals at the same time, this is
 the event of only one of them; the others work as before. To make room, the
 patch removes a debugging message ("stopping") that strace could show.
 
-This works with Cygwin 3.6.10 to 3.6.12, and with the test versions of 3.7.0
-from September to December 2026, but not with MSYS2. If the code in the DLL is
-not exactly as expected, the script reports that, and doesn't write a file.
+The patched DLL was tested with Cygwin 3.6.12. The code in question is the same
+in 3.6.10, 3.6.11, and the test versions of 3.7.0 from September to December
+2026, so the script patches these, too. If that code looks different, as in
+older versions and in MSYS2, the script reports that, and doesn't write a file.
 
-The script doesn't install the patched DLL. To do that, stop all Cygwin
-programs and services, then rename the files in the Windows Explorer, and keep
-the original DLL. Cygwin's setup installs an unpatched DLL again whenever it
-updates the package "cygwin".
+To install the patched DLL, stop all Cygwin programs and services. Then, in the
+Windows Explorer, in the directory bin of Cygwin, rename cygwin1.dll to
+cygwin1-original.dll, and cygwin1-patched.dll to cygwin1.dll. If Cygwin
+programs don't start anymore, undo that. Cygwin's setup installs an unpatched
+DLL again whenever it updates the package "cygwin".
 """
 
 import re
+import shutil
 import struct
 import sys
 
@@ -104,6 +109,7 @@ FIND_EVENT = """
     cc cc                 |
                           | after:
 """
+EVENT_AT = 37  # where {event} is in this code
 
 # Replaces the message for strace.
 WAIT_AT = (0x9B, 0xC9)
@@ -244,7 +250,7 @@ def patch(data):
     end = start.end() + MAX_PADDING + len(LOOP.split())
     loop = pattern(LOOP).search(data, start.end(), end)
     if not loop:
-        if data.find(machine_code(NO_MESSAGE), start.end(), end) >= 0:
+        if data.find(machine_code(FIND_EVENT, event=0)[:EVENT_AT], start.end(), end) >= 0:
             raise ValueError("the DLL is patched already")
         raise ValueError("the loop in thread_pty_slave looks different")
     at = loop.start()
@@ -269,17 +275,15 @@ def main():
     if len(sys.argv) != 3 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
     source, destination = sys.argv[1:]
-    with open(source, "rb") as file:
-        data = bytearray(file.read())
     try:
+        with open(source, "rb") as file:
+            data = bytearray(file.read())
         patch(data)
-    except ValueError as error:
-        sys.exit(f"{source}: {error}; nothing written")
-    try:
         with open(destination, "xb") as file:
             file.write(data)
-    except FileExistsError:
-        sys.exit(f"{destination} exists already; nothing written")
+        shutil.copymode(source, destination)  # Windows only loads executable DLLs
+    except (OSError, ValueError, struct.error) as error:
+        sys.exit(f"cannot patch {source}: {error}")
 
 
 if __name__ == "__main__":
