@@ -1220,6 +1220,20 @@ printsc(char * tag, char * ltag, termline **lines, int rows)
 #define dont_debug_reflow
 
 /*
+ * Whether a part of an image is in a line.
+ */
+static bool
+line_has_image(termline * line)
+{
+  for (int i = 0; i < line->cols; i++) {
+    if (line->chars[i].chr == SIXELCH) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
  * Line rebreaking for screen and scrollback lines
  */
 static void
@@ -1278,15 +1292,16 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
   ulong t1 = mtime();
 #endif
 
-  // For each old line, by how many lines its position grows because lines
-  // above it get split; negative if more lines get joined than split.
-  // The loop below adjusts term.virtuallines by the same number.
-  int * line_shift = newn(int, sblines);
+  // How many lines further down an image has to move if it starts in this old
+  // line; negative if more lines above it get joined than split. The last
+  // element is for images below the screen.
+  int * line_shift = newn(int, sblines + 1);
   long long int old_virtuallines = term.virtuallines;
 
   // Reflow scrollback buffer
   int i = 0;
   while (i < sblines) {
+    // term.virtuallines changes with each line that gets split or joined below
     line_shift[i] = term.virtuallines - old_virtuallines;
 
 #ifdef wrapbuf
@@ -1325,6 +1340,8 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
 
     if ((!(inbuf->lattr & LATTR_WRAPPED) && actcols <= newcols)
         || !(inbuf->lattr & LATTR_REWRAP)
+        // the rows of an image must stay below each other
+        || line_has_image(inbuf)
        )
     {
       // shortcut: skip multiple lines handling
@@ -1401,7 +1418,7 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
         uchar *cline = scrollback[(sboldest + i + j) % sbsize];
         inbuf = decompressline(cline, null);
         //free(cline) unless the fetch is reverted...
-        if (!(inbuf->lattr & LATTR_WRAPCONTD)) {
+        if (!(inbuf->lattr & LATTR_WRAPCONTD) || line_has_image(inbuf)) {
           // drop non-continuing line (could save for later)
           freeline(inbuf);
           // revert look-ahead
@@ -1470,11 +1487,6 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
 
         // char copy follows line allocation => last wrapped line is not empty
       }
-      if (incol == 0) {
-        // the start of old line i + j goes to the current outbuf line;
-        // term.virtuallines doesn't yet consider the j lines joined so far
-        line_shift[i + j] = term.virtuallines - old_virtuallines - j;
-      }
       copy_termchar(outbuf, outcol, &inbuf->chars[incol]);
       outcol ++;
       incol ++;
@@ -1503,9 +1515,15 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
   wrapped:
 #endif
 
-    i += j + 1;
     term.virtuallines -= j;
+    // An image can only start in these lines if text has overwritten its first
+    // rows; the rest of it moves like the lines below
+    for (int k = 0; k <= j; k++) {
+      line_shift[i + k] = term.virtuallines - old_virtuallines;
+    }
+    i += j + 1;
   }
+  line_shift[sblines] = term.virtuallines - old_virtuallines;
   free(scrollback);
   printsb(">rewrap");
 #ifdef debug_reflow
@@ -1518,8 +1536,8 @@ term_reflow(int newrows, int newcols, bool quick_reflow)
   long long int oldest_line = old_virtuallines + newrows - sblines;
   for (imglist * img = term.imgs.first; img; img = img->next) {
     long long int line = img->top - oldest_line;
-    if (line >= 0 && line < sblines) {
-      img->top += line_shift[line];
+    if (line >= 0) {
+      img->top += line_shift[min(line, sblines)];
     }
   }
   free(line_shift);

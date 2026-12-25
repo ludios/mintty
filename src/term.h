@@ -399,7 +399,7 @@ typedef struct imglist {
   // image: data size; sixel: 0
   int len;
 
-  // image ref for disposal management and for rebasing after reflow
+  // image ref for disposal management
   int imgi;
   // position within scrollback
   long long int top;  // includes offset term.virtuallines

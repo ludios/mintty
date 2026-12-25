@@ -19,6 +19,7 @@ Sixel images
   * Free images once they are overwritten, so that showing many at the same place doesn't fill the memory.
   * Show the images of the normal screen again after leaving the alternate screen.
   * Fix images vanishing or moving to a wrong place when resizing the window rewraps lines.
+  * Don't rewrap lines that contain images; an image wider than the window is cut off, instead of torn apart, until the window is wide enough again.
   * Fix images vanishing after being scrolled out of and into view many times.
   * Fix images vanishing from the scrollback after a soft reset (DECSTR).
   * Fix colours specified as HLS (red and blue were swapped, and hues were rounded to multiples of 60°).
