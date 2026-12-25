@@ -193,6 +193,10 @@ sixel_parser_finalize(sixel_state_t * st)
 {
   sixel_image_t * image = &st->image;
 
+  // a space does nothing but end a control sequence, if the data ended in one
+  if (!sixel_parser_parse(st, (const uchar *)" ", 1)) {
+    return 0;
+  }
   finish_band(st);
   st->painted_width  = max(1, max(st->painted_width,  st->attributed_ph));
   st->painted_height = max(1, max(st->painted_height, st->attributed_pv));

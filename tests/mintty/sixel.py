@@ -50,6 +50,11 @@ class SixelTests(object):
         rows = (bands * 6 - 1) // cell.height() + 1
         AssertEQ(cells_covered(data), (4, rows))
 
+    def test_Sixel_RasterAttributesOnly(self):
+        """The size counts even if the data ends right after its last digit."""
+        cell = GetCharSizePixels()
+        AssertEQ(cells_covered(['"1;1;%d;%d' % (4 * cell.width(), 2 * cell.height())]), (4, 2))
+
     def test_Sixel_PaintBeyondRasterAttributes(self):
         """Painting beyond the declared size makes the image larger."""
         cell = GetCharSizePixels()
