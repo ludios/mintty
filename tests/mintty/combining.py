@@ -1,18 +1,63 @@
-"""Tests of combining characters."""
+"""Tests of combining characters, and of the limits for their number.
 
-from escutil import AssertTrue
-from mintty.terminal import log_of_hidden_mintty
+mintty stores the second half (low surrogate) of a non-BMP character, such
+as an emoji, in the same way. See add_cc in src/termline.c.
+"""
+
+import escio
+from escutil import AssertEQ, AssertTrue
+from esctypes import Point
+from mintty.terminal import cell_sum, log_of_hidden_mintty
+
+# How many combining characters (UTF-16 units) mintty adds to a cell.
+MAXIMUM = 64
+STROKE = "\u0336"
+ZWJ = "\u200d"
+# Go to the first column, erase the line, and write an emoji.
+REDRAW = "\r\x1b[K\U0001F680"
+
+
+def write(text):
+    """Write a string to the terminal as UTF-8 (escio.Write only takes Latin-1)."""
+    escio.Write(text.encode().decode("latin-1"))
+
+
+def units_sum(text):
+    """Add up the UTF-16 units of a string, as cell_sum does for a cell."""
+    data = text.encode("utf-16-le")
+    return sum(data[0::2]) + 256 * sum(data[1::2]) & 0xFFFF
 
 
 class CombiningTests(object):
 
-    def test_Combining_TooManyOnOneLine(self):
-        """mintty survives a line with more combining characters than it can store.
+    def test_Combining_CellIgnoresTooMany(self):
+        write("a" + STROKE * (MAXIMUM + 36) + "b" + STROKE)
+        AssertEQ(cell_sum(Point(1, 1)), units_sum("a" + STROKE * MAXIMUM))
+        AssertEQ(cell_sum(Point(2, 1)), units_sum("b" + STROKE))
 
-        After writing them, widen the window, move the line into the
-        scrollback, and get it back from there.
-        """
-        output = (b"a" + "\u0336".encode() * 40000
-                  + b"\x1b[8;24;200t" + b"b" + "\u0336".encode() * 100
-                  + b"\r\n" * 100 + b"\x1b[90+T" + b"the end")
-        AssertTrue(log_of_hidden_mintty(output).endswith(b"the end"))
+    def test_Combining_LastOneIsWhole(self):
+        """The limit doesn't cut a non-BMP combining character in half."""
+        text = "a" + STROKE * (MAXIMUM - 1) + "\U0001D167"
+        write(text)
+        AssertEQ(cell_sum(Point(1, 1)), units_sum(text))
+
+    def test_Combining_TextAfterLastZWJ(self):
+        """In emoji width mode, a full cell that ends with a ZWJ doesn't swallow the text after it."""
+        write("\x1b[?2027h")
+        try:
+            write("a" + STROKE * (MAXIMUM - 1) + ZWJ + "hello")
+            AssertEQ(cell_sum(Point(2, 1)), ord("e"))
+        finally:
+            write("\x1b[?2027l")
+
+    def test_Combining_ErasedOnesDontCount(self):
+        write(REDRAW)
+        AssertEQ(cell_sum(Point(1, 1)), units_sum("\U0001F680"))
+        write(REDRAW * 15000)
+        AssertEQ(cell_sum(Point(1, 1)), units_sum("\U0001F680"))
+
+    def test_Combining_HugeNumbersDontCrash(self):
+        """More on a line than its offsets can count, in one cell and by redrawing; then resize and scroll."""
+        output = ("a" + STROKE * 40000 + "\r\n" + REDRAW * 40000
+                  + "\x1b[8;24;200t" + "\r\n" * 30 + "\x1b[20+T" + "the end")
+        AssertTrue(log_of_hidden_mintty(output.encode()).endswith(b"the end"))

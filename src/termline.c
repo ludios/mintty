@@ -5,6 +5,7 @@
 
 #include "termpriv.h"
 #include "win.h"  // cfg.bidi
+#include "charset.h"  // is_high_surrogate, is_low_surrogate
 
 
 #define newn_1(poi, type, count)	{poi = newn(type, count + 1); poi++;}
@@ -67,22 +68,58 @@ get(struct buf *b)
 }
 
 /*
- * The most combining characters that a cell can have, in UTF-16 units.
+ * A cell doesn't get more combining characters once it has this many
+ * UTF-16 units of them, apart from those that add_cc always adds.
  * Many more would make mintty very slow. Unicode's Stream-Safe Text Format
  * has at most 30 in a row, and the longest emoji sequences need 15 units.
  */
 #define MAX_CC_CELL 64
 
 /*
- * Once a line has space for this many combining characters, it doesn't
- * get more. Their positions and offsets are stored as short, so they must
- * stay below SHRT_MAX, also when resizeline moves them in a wider line.
+ * The space for combining characters in a line doesn't grow anymore once
+ * it is this large, apart from what add_cc always adds: that ends at twice
+ * the size. Positions and offsets in the line are stored as short, so they
+ * must stay below SHRT_MAX, also when resizeline makes the line wider.
  */
 #define MAX_CC_LINE 10000
 
 /*
+ * Return the cc space that no cell uses to the free list, which must be
+ * empty. Such space is left behind where a cell was overwritten, e.g.
+ * erased, without clear_cc.
+ */
+static void
+reclaim_ccs(termline *line)
+{
+  assert(!line->cc_free);
+
+  int space = line->size - line->cols;
+  if (!space) {
+    return;
+  }
+
+  bool used[space];
+  memset(used, false, sizeof used);
+  for (int x = -1; x < line->cols; x++) {
+    for (int i = x; line->chars[i].cc_next; ) {
+      i += line->chars[i].cc_next;
+      used[i - line->cols] = true;
+    }
+  }
+
+  for (int i = line->size - 1; i >= line->cols; i--) {
+    if (!used[i - line->cols]) {
+      line->chars[i].cc_next = line->cc_free ? line->cc_free - i : 0;
+      line->cc_free = i;
+    }
+  }
+}
+
+/*
  * Add a combining character to a character cell.
  * Ignore it if the cell or the line has too many already.
+ *   col: the column of the cell, or -1 for those before the first column
+ *   chr: a UTF-16 unit; for a non-BMP base character, its low surrogate
  */
 void
 add_cc(termline *line, int col, wchar chr, cattr attr)
@@ -97,25 +134,38 @@ add_cc(termline *line, int col, wchar chr, cattr attr)
     col += line->chars[col].cc_next;
     count++;
   }
-  if (count >= MAX_CC_CELL) {
+
+ /*
+  * Always add the second half of a surrogate pair, and what follows a ZWJ:
+  * write_char adds everything to the cell as long as that ends with a ZWJ.
+  */
+  wchar last = line->chars[col].chr;
+  bool always = (is_high_surrogate(last) && is_low_surrogate(chr))
+                || (last == 0x200D && chr != 0x200D);
+  if (count >= MAX_CC_CELL && !always) {
     return;
   }
 
  /*
-  * Extend the cols array if the free list is empty.
+  * If the free list is empty, look for unused space,
+  * or else extend the cols array.
   */
   if (!line->cc_free) {
-    if (line->size - line->cols >= MAX_CC_LINE) {
+    reclaim_ccs(line);
+  }
+  if (!line->cc_free) {
+    int space = line->size - line->cols;
+    if (space >= (always ? 2 * MAX_CC_LINE : MAX_CC_LINE)) {
       return;
     }
     int n = line->size;
-    line->size += 16 + (line->size - line->cols) / 2;
+    line->size += space < MAX_CC_LINE ? 16 + space / 2 : 1;
     assert(line->size < SHRT_MAX);
     renewn_1(line->chars, line->size);
     line->cc_free = n;
-    do
+    for (; n < line->size - 1; n++) {
       line->chars[n].cc_next = 1;
-    while (++n < line->size - 1);
+    }
     line->chars[n].cc_next = 0;  // Terminates the free list.
   }
 
