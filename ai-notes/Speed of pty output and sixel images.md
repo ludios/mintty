@@ -51,14 +51,15 @@ Million cycles per second in the winvm VM (`QueryProcessCycleTime`), with wake-u
 - `child_proc` also runs inside the modal loop of a scrollbar (`WM_VSCROLL`), which consumes the message about new output. So after waking up, it must read the output before it returns.
 - An idle bash in the window uses 8 to 12 million cycles per second itself, because `select()` on a slave polls, too. With the DLL from `~/code/windows/newlib-cygwin` (branch `prime`), it uses 0.2, and wakes up once per second.
 
-## Idea: compress the scrollback faster
+## Compression of the scrollback
 
-Measured on 2026-12-26, with the text workloads and sixel images from `Rendering performance.md`:
+Until 2026-12-26, `makerle` (`src/termline.c`) made the literal of every cell and compared it with the previous one, which took more than half of the samples in `mintty.exe` while text streamed. Now it compares the cells. Medians of million cycles of mintty's process, before → now, in a visible window of 120x50, with the text workloads from `Rendering performance.md` (whose table is from before this change), on a busy machine: ASCII 1973 → 1042, coloured text 1116 → 517, Unicode 1023 → 402. The time until mintty has processed the text went down by about the same factor.
 
-- While text streams through a visible window of 120x50, about 60% of the samples of mintty's main thread are in `mintty.exe` itself, and the rest in GDI and other system code.
-- With a minimized window, more than half of the samples in `mintty.exe` are in `makeliteral_attr` (32%), `compressline` (15%) and `makeliteral_cc` (8%), which compress each line that goes into the scrollback.
-- To estimate what a faster compression could gain: a build with `CCOPT=-Ddont_compress_scrollback_buffer` (after `make clean`) used 38% fewer cycles for ASCII text, and 58 to 59% fewer for coloured and Unicode text, in a visible window (medians of 15 interleaved runs, on a busy machine, so only approximate). That isn't a solution by itself: each line then takes 40 bytes per cell, and (found by reading the code) `decompressline` leaks each line that it fetches in that mode, because it copies `temporary` = false.
-- Where to start: `makerle` encodes the attributes and the combining characters of every cell, and then compares the bytes with those of the previous cell. Compare the cells first, and only encode a cell that differs. Compare every field that `makeliteral_attr` writes; `termchars_equal` ignores some, e.g. `link` and `imgi`.
+- `compressline` now has about 16% of the samples in `mintty.exe`, and `makeliteral_attr` 3%. Next are `write_char` (14%), `term_do_write` (13%), `term_check_boundary` (11%) and `cs_mb1towc` (10%).
+- Lines whose colours change in every cell (e.g. pictures made of half blocks) only got 1.8 times faster to compress, because `makeliteral_attr` adds 25 bytes one by one.
+- `same_attr` must compare every field that `makeliteral_attr` stores. `termchars_equal` wouldn't do: it ignores e.g. `link` and `imgi`.
+- To test changes to the compression, compile the old and the new code on Linux, from `newn_1` to the end of `decompressline`, with the types from `src/term.h`, and compare what both make of random lines after `decompressline`. Include runs of 127 to 131 and 258 cells, because a header counts at most 128 literals or 129 repetitions.
+- The underline colour `(colour)-1` (default) comes back from the scrollback as 0xFFFFFF if the cell has a long literal. That is harmless as long as the colour is only used with `ATTR_ULCOLOUR`.
 
 ## How to measure
 
