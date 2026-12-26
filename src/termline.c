@@ -402,140 +402,86 @@ readliteral_cc(struct buf *b, termchar *c, termline *line)
   }
 }
 
-static void
-makerle(struct buf *b, termline *line,
-        void (*makeliteral) (struct buf *b, termchar *c))
+/*
+ * These tell whether two cells next to each other have the same literal.
+ * They compare the cells themselves, which is much faster than making
+ * both literals. Each may return false although the literals are the
+ * same; that only makes the compressed line longer.
+ */
+
+static bool
+same_chr(termchar *a, termchar *b)
 {
-  int hdrpos, hdrsize, prevlen, prevpos, thislen, thispos, prev2;
-
-  termchar *c = line->chars;
-  int n = line->cols;
-
-  //! Note: line->chars is based @ index -1
-  c--;
-  n++;
-
-  hdrpos = b->len;
-  hdrsize = 0;
-  add(b, 0);
-  prevlen = prevpos = 0;
-  prev2 = false;
-
-  while (n-- > 0) {
-    thispos = b->len;
-    makeliteral(b, c++);
-    thislen = b->len - thispos;
-    if (thislen == prevlen &&
-        !memcmp(b->data + prevpos, b->data + thispos, thislen)) {
-     /*
-      * This literal precisely matches the previous one.
-      * Turn it into a run if it's worthwhile.
-      *
-      * With one-byte literals, it costs us two bytes to encode a run, 
-      * plus another byte to write the header to resume normal output; 
-      * so a three-element run is neutral, and anything beyond that 
-      * is unconditionally worthwhile. 
-      * With two-byte literals or more, even a 2-run is a win.
-      */
-      if (thislen > 1 || prev2) {
-        int runpos, runlen;
-
-       /*
-        * It's worth encoding a run. Start at prevpos,
-        * unless hdrsize == 0 in which case we can back up
-        * another one and start by overwriting hdrpos.
-        */
-
-        hdrsize--;      /* remove the literal at prevpos */
-        if (prev2) {
-          assert(hdrsize > 0);
-          hdrsize--;
-          prevpos -= prevlen;   /* and possibly another one */
-        }
-
-        if (hdrsize == 0) {
-          assert(prevpos == hdrpos + 1);
-          runpos = hdrpos;
-          b->len = prevpos + prevlen;
-        }
-        else {
-          memmove(b->data + prevpos + 1, b->data + prevpos, prevlen);
-          runpos = prevpos;
-          b->len = prevpos + prevlen + 1;
-         /*
-          * Terminate the previous run of ordinary literals.
-          */
-          assert(hdrsize >= 1 && hdrsize <= 128);
-          b->data[hdrpos] = hdrsize - 1;
-        }
-
-        runlen = prev2 ? 3 : 2;
-
-        while (n > 0 && runlen < 129) {
-          int tmppos, tmplen;
-          tmppos = b->len;
-          makeliteral(b, c);
-          tmplen = b->len - tmppos;
-          b->len = tmppos;
-          if (tmplen != thislen ||
-              memcmp(b->data + runpos + 1, b->data + tmppos, tmplen)) {
-            break;      /* run over */
-          }
-          n--, c++, runlen++;
-        }
-
-        assert(runlen >= 2 && runlen <= 129);
-        b->data[runpos] = runlen + 0x80 - 2;
-
-        hdrpos = b->len;
-        hdrsize = 0;
-        add(b, 0);
-       /* And ensure this run doesn't interfere with the next. */
-        prevlen = prevpos = 0;
-        prev2 = false;
-
-        continue;
-      }
-      else {
-       /*
-        * Just flag that the previous two literals were identical,
-        * in case we find a third identical one we want to turn into a run.
-        */
-        prev2 = true;
-        prevlen = thislen;
-        prevpos = thispos;
-      }
-    }
-    else {
-      prev2 = false;
-      prevlen = thislen;
-      prevpos = thispos;
-    }
-
-   /*
-    * This character isn't (yet) part of a run. Add it to hdrsize.
-    */
-    hdrsize++;
-    if (hdrsize == 128) {
-      b->data[hdrpos] = hdrsize - 1;
-      hdrpos = b->len;
-      hdrsize = 0;
-      add(b, 0);
-      prevlen = prevpos = 0;
-      prev2 = false;
-    }
-  }
-
- /* Clean up. */
-  if (hdrsize > 0) {
-    assert(hdrsize <= 128);
-    b->data[hdrpos] = hdrsize - 1;
-  }
-  else {
-    b->len = hdrpos;
-  }
+  return a->chr == b->chr;
 }
 
+static bool
+same_attr(termchar *a, termchar *b)
+{
+ /* This must compare everything that makeliteral_attr stores. */
+  return !((a->attr.attr ^ b->attr.attr) & ~DATTR_STARTRUN)
+         && a->attr.truefg == b->attr.truefg
+         && a->attr.truebg == b->attr.truebg
+         && a->attr.ulcolr == b->attr.ulcolr
+         && a->attr.link == b->attr.link
+         && a->attr.imgi == b->attr.imgi;
+}
+
+static bool
+same_cc(termchar *a, termchar *b)
+{
+ /* Cells with combining characters are rarely alike, so don't compare them. */
+  return !a->cc_next && !b->cc_next;
+}
+
+/*
+ * Append one run-length encoded fragment to a compressed line
+ * (see compressline for the format).
+ *   b: the compressed line
+ *   line: the line to compress
+ *   makeliteral: appends the literal of a cell to b
+ *   same: tells whether two cells have the same literal
+ *   min_run: how many cells with the same literal are worth a run.
+ *     A run takes a byte for its header, and often another one for the
+ *     header of the literals after it. So it should be 3 if most literals
+ *     take one byte, and 2 if they are longer.
+ */
+static inline void
+makerle(struct buf *b, termline *line,
+        void (*makeliteral)(struct buf *b, termchar *c),
+        bool (*same)(termchar *a, termchar *b), int min_run)
+{
+  assert(min_run >= 2);  // the format has no shorter runs
+
+  //! Note: line->chars is based @ index -1
+  termchar *c = line->chars - 1;
+  termchar *end = line->chars + line->cols;
+  int literals = 0;  // number of literals after the header at hdrpos
+  int hdrpos = 0;
+
+  while (c < end) {
+    int run = 1;
+    while (run < 129 && c + run < end && same(c, c + run)) {
+      run++;
+    }
+
+    if (run >= min_run) {
+      add(b, run - 2 + 0x80);
+      makeliteral(b, c);
+      c += run;
+      literals = 0;
+      continue;
+    }
+
+    if (literals == 0 || literals == 128) {
+      hdrpos = b->len;
+      literals = 0;
+      add(b, 0);
+    }
+    makeliteral(b, c++);
+    b->data[hdrpos] = literals++;
+  }
+}
 
 uchar *
 compressline(termline *line)
@@ -599,9 +545,9 @@ compressline(termline *line)
   *
   * The format of the `literals' varies between the fragments.
   */
-  makerle(b, line, makeliteral_chr);
-  makerle(b, line, makeliteral_attr);
-  makerle(b, line, makeliteral_cc);
+  makerle(b, line, makeliteral_chr, same_chr, 3);
+  makerle(b, line, makeliteral_attr, same_attr, 2);
+  makerle(b, line, makeliteral_cc, same_cc, 3);
 
  /*
   * Trim the allocated memory so we don't waste any, and return.
