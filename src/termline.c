@@ -77,43 +77,11 @@ get(struct buf *b)
 
 /*
  * The space for combining characters in a line doesn't grow anymore once
- * it is this large, apart from what add_cc always adds: that ends at twice
- * the size. Positions and offsets in the line are stored as short, so they
+ * it is this large, apart from what add_cc always adds: that ends at
+ * 2 * MAX_CC_LINE. Positions and offsets in the line are stored as short, so they
  * must stay below SHRT_MAX, also when resizeline makes the line wider.
  */
 #define MAX_CC_LINE 10000
-
-/*
- * Return the cc space that no cell uses to the free list, which must be
- * empty. Such space is left behind where a cell was overwritten, e.g.
- * erased, without clear_cc.
- */
-static void
-reclaim_ccs(termline *line)
-{
-  assert(!line->cc_free);
-
-  int space = line->size - line->cols;
-  if (!space) {
-    return;
-  }
-
-  bool used[space];
-  memset(used, false, sizeof used);
-  for (int x = -1; x < line->cols; x++) {
-    for (int i = x; line->chars[i].cc_next; ) {
-      i += line->chars[i].cc_next;
-      used[i - line->cols] = true;
-    }
-  }
-
-  for (int i = line->size - 1; i >= line->cols; i--) {
-    if (!used[i - line->cols]) {
-      line->chars[i].cc_next = line->cc_free ? line->cc_free - i : 0;
-      line->cc_free = i;
-    }
-  }
-}
 
 /*
  * Add a combining character to a character cell.
@@ -147,12 +115,8 @@ add_cc(termline *line, int col, wchar chr, cattr attr)
   }
 
  /*
-  * If the free list is empty, look for unused space,
-  * or else extend the cols array.
+  * Extend the cols array if the free list is empty.
   */
-  if (!line->cc_free) {
-    reclaim_ccs(line);
-  }
   if (!line->cc_free) {
     int space = line->size - line->cols;
     if (space >= (always ? 2 * MAX_CC_LINE : MAX_CC_LINE)) {
@@ -210,6 +174,20 @@ clear_cc(termline *line, int col)
 }
 
 /*
+ * Overwrite a character cell. Don't assign to line->chars[col] instead:
+ * that would lose the space of the cell's combining characters.
+ *   chr: the new contents, without combining characters
+ */
+void
+set_termchar(termline *line, int col, termchar chr)
+{
+  assert(!chr.cc_next);
+
+  clear_cc(line, col);
+  line->chars[col] = chr;
+}
+
+/*
  * Compare two character cells for equality. Special case required in
  * do_paint() where we override what we expect the chr and attr fields to be.
  */
@@ -262,12 +240,10 @@ copy_termchar(termline *destline, int x, termchar *src)
     src += src->cc_next;
     chars[n++] = *src;
   }
+  assert(!src->cc_next);
 
-  clear_cc(destline, x);
-
-  destline->chars[x] = chars[0];        /* copy everything except cc-list */
-  destline->chars[x].cc_next = 0;       /* and make sure this is zero */
-
+  chars[0].cc_next = 0;  // the cc-list is copied below
+  set_termchar(destline, x, chars[0]);
   for (uint i = 1; i < n; i++) {
     add_cc(destline, x, chars[i].chr, chars[i].attr);
   }

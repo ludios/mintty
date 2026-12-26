@@ -51,10 +51,26 @@ class CombiningTests(object):
             write("\x1b[?2027l")
 
     def test_Combining_ErasedOnesDontCount(self):
-        write(REDRAW)
-        AssertEQ(cell_sum(Point(1, 1)), units_sum("\U0001F680"))
-        write(REDRAW * 15000)
-        AssertEQ(cell_sum(Point(1, 1)), units_sum("\U0001F680"))
+        """Erasing cells frees the space of their combining characters.
+
+        A line has space for less than 14000 ordinary ones, and for 20000
+        second halves of emojis.
+        """
+        for text, count in ("e" + STROKE, 14500), ("\U0001F680", 20500):
+            write("\r\x1b[K" + text)
+            AssertEQ(cell_sum(Point(1, 1)), units_sum(text))
+            write(("\r\x1b[K" + text) * count)
+            AssertEQ(cell_sum(Point(1, 1)), units_sum(text))
+
+    def test_Combining_OverwrittenOnesDontCount(self):
+        """The same for other ways to erase or overwrite cells."""
+        text = "e" + STROKE
+        # ECH; DCH and ICH, both of all columns; DECALN; a wide character that doesn't fit
+        for row, erase in enumerate(["\x1b[X", "\x1b[999P", "\x1b[999@", "\x1b#8", "\x1b[?7l\x1b[999G\u4e2d\x1b[?7h"], 1):
+            column = 80 if "\u4e2d" in erase else 1
+            start = "\x1b[%d;%dH" % (row, column)
+            write((start + erase + start + text) * 14500)
+            AssertEQ(cell_sum(Point(column, row)), units_sum(text))
 
     def test_Combining_CopyWithinRow(self):
         text = "e" + STROKE * 16
@@ -65,7 +81,7 @@ class CombiningTests(object):
         AssertEQ(cell_sum(Point(5, 1)), units_sum(text))
 
     def test_Combining_HugeNumbersDontCrash(self):
-        """More on a line than its offsets can count, in one cell and by redrawing; then resize and scroll."""
+        """More on a line than its offsets can count, in one cell and by redrawing; then resize, add more, and scroll."""
         output = ("a" + STROKE * 40000 + "\r\n" + REDRAW * 40000
-                  + "\x1b[8;24;200t" + "\r\n" * 30 + "\x1b[20+T" + "the end")
+                  + "\x1b[8;24;200t" + "b" + STROKE * 100 + "\r\n" * 30 + "\x1b[20+T" + "the end")
         AssertTrue(log_of_hidden_mintty(output.encode()).endswith(b"the end"))

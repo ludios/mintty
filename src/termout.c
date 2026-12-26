@@ -252,14 +252,14 @@ insert_char(int n)
       move_termchar(line, line->chars + curs->x + j,
                     line->chars + curs->x + j + n);
     while (n--)
-      line->chars[curs->x + m++] = term.erase_char;
+      set_termchar(line, curs->x + m++, term.erase_char);
   }
   else {
     for (int j = m; j--;)
       move_termchar(line, line->chars + curs->x + j + n,
                     line->chars + curs->x + j);
     while (n--)
-      line->chars[curs->x + n] = term.erase_char;
+      set_termchar(line, curs->x + n, term.erase_char);
   }
 }
 
@@ -1198,7 +1198,7 @@ write_char(wchar c, int width)
        || ((line->lattr & LATTR_MODE) != LATTR_NORM && curs->x >= (term.cols - 1) / 2)
          )
       {
-        line->chars[curs->x] = term.erase_char;
+        set_termchar(line, curs->x, term.erase_char);
         if (term.autowrap) {
           line = do_wrap(line, LATTR_WRAPPED | LATTR_WRAPPED2);
          /* Now we must term_check_boundary again, of course. */
@@ -1354,7 +1354,7 @@ write_char(wchar c, int width)
             // clear right half of previously wide character
             // also prevent insert_char/term_check_boundary 
             // from seeing a wide character and spoiling it
-            line->chars[x + 1] = basic_erase_char;
+            set_termchar(line, x + 1, basic_erase_char);
 
             if (curs->wrapnext)
               curs->wrapnext = false;
@@ -2131,8 +2131,8 @@ do_esc(uchar c)
       for (int i = 0; i < term.rows; i++) {
         termline *line = term.lines[i];
         for (int j = 0; j < term.cols; j++) {
-          line->chars[j] =
-            (termchar) {.cc_next = 0, .chr = 'E', .attr = CATTR_DEFAULT};
+          set_termchar(line, j,
+            (termchar) {.cc_next = 0, .chr = 'E', .attr = CATTR_DEFAULT});
         }
         line->lattr = LATTR_NORM;
       }
@@ -3369,7 +3369,7 @@ do_csi(uchar c)
           if (!term.iso_guarded_area ||
               !(line->chars[p].attr.attr & ATTR_PROTECTED)
              )
-            line->chars[p] = term.erase_char;
+            set_termchar(line, p, term.erase_char);
           p++;
         }
       }
@@ -4036,8 +4036,8 @@ do_csi(uchar c)
         for (int i = 0; i < term.rows; i++) {
           termline *line = term.lines[i];
           for (int j = 0; j < term.cols; j++) {
-            line->chars[j] =
-              (termchar) {.cc_next = 0, .chr = ' ', attr};
+            set_termchar(line, j,
+              (termchar) {.cc_next = 0, .chr = ' ', attr});
           }
           line->lattr = LATTR_NORM;
         }

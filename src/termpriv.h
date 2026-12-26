@@ -62,6 +62,7 @@ extern void move_termchar(termline * line, termchar * dest, termchar * src);
 
 extern void add_cc(termline *, int col, wchar chr, cattr attr);
 extern void clear_cc(termline *, int col);
+extern void set_termchar(termline *, int col, termchar chr);
 
 extern uchar * compressline(termline *);
 extern termline * decompressline(uchar *, int * bytes_used);

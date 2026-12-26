@@ -2407,8 +2407,8 @@ term_erase(bool selective, bool line_only, bool from_begin, bool to_end)
                !(line->chars[start.x].attr.attr & ATTR_PROTECTED)
               )
       {
-        line->chars[start.x] = 
-          term.erase_to_screen ? basic_erase_char : term.erase_char;
+        set_termchar(line, start.x,
+          term.erase_to_screen ? basic_erase_char : term.erase_char);
         if (!start.x)
           clear_cc(line, -1);
       }
