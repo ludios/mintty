@@ -613,6 +613,7 @@ decompressline(uchar *data, int *bytes_used)
   termchar * tc = malloc((tl->size + 1) * sizeof(termchar));
   memcpy(tc, data + sizeof(termline), (tl->size + 1) * sizeof(termchar));
   tl->chars = &tc[1];
+  tl->temporary = true;
   return tl;
 #endif
 
