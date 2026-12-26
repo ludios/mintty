@@ -375,6 +375,10 @@ readliteral_attr(struct buf *b, termchar *c, termline *unused(line))
     ul = get(b) << 16;
     ul |= get(b) << 8;
     ul |= get(b);
+    if (!(attr & ATTR_ULCOLOUR)) {
+      // restore the default, which has more than the 24 bits that are stored
+      ul = (colour)-1;
+    }
   }
 
   c->attr.attr = attr;
