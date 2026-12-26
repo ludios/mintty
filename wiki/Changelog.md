@@ -14,7 +14,7 @@ Performance
   * Sleep until there is output or input, instead of looking for output 64 times per second. An idle window doesn't use any CPU time (unless its cursor blinks), and shows output sooner.
   * Don't use a whole CPU core while output is held (key functions no-scroll and toggle-no-scroll).
   * Decode sixel images about three times faster, and while they arrive.
-  * Compress lines for the scrollback about nine times faster, which halves the CPU time for text that streams through the window.
+  * Compress lines for the scrollback faster, so that large text output takes about half the CPU time.
 
 Sixel images
   * Free images once they are overwritten, so that showing many at the same place doesn't fill the memory.

@@ -403,10 +403,9 @@ readliteral_cc(struct buf *b, termchar *c, termline *line)
 }
 
 /*
- * These tell whether two cells next to each other have the same literal.
+ * These tell whether two cells of a line have the same literal.
  * They compare the cells themselves, which is much faster than making
- * both literals. Each may return false although the literals are the
- * same; that only makes the compressed line longer.
+ * both literals.
  */
 
 static bool
@@ -418,7 +417,7 @@ same_chr(termchar *a, termchar *b)
 static bool
 same_attr(termchar *a, termchar *b)
 {
- /* This must compare everything that makeliteral_attr stores. */
+ /* FULL-TERMCHAR: this must compare everything that makeliteral_attr stores */
   return !((a->attr.attr ^ b->attr.attr) & ~DATTR_STARTRUN)
          && a->attr.truefg == b->attr.truefg
          && a->attr.truebg == b->attr.truebg
@@ -430,7 +429,14 @@ same_attr(termchar *a, termchar *b)
 static bool
 same_cc(termchar *a, termchar *b)
 {
- /* Cells with combining characters are rarely alike, so don't compare them. */
+ /* Non-BMP characters have such a list, too: it holds the low surrogate. */
+  while (a->cc_next && b->cc_next) {
+    a += a->cc_next;
+    b += b->cc_next;
+    if (!same_chr(a, b) || !same_attr(a, b)) {
+      return false;
+    }
+  }
   return !a->cc_next && !b->cc_next;
 }
 
