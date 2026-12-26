@@ -19,10 +19,23 @@ The order is an estimate from July 2026 for large windows with full-screen updat
 
 ## Tried and reverted
 
-Compiling for newer CPUs instead of with `-mtune=atom` (2026-07-07, branch `prime-with-failed-cpu-arch-segfault`; explained and measured on 2026-12-26):
+Compiling for newer CPUs instead of with `-mtune=atom` (2026-07-07, commit 433effac2830 has all the flags; the tip of its branch `prime-with-failed-cpu-arch-segfault` reverts them). Explained and measured on 2026-12-26:
 
-- `-mtune=atom` only affects how GCC chooses and orders instructions. The program runs on every x86-64 CPU, and `-O3` and LTO work with it.
-- With `-march=haswell`, mintty crashes at its first paint. GCC copies structs such as `cattr` with 32-byte AVX moves, and keeps such copies on the stack. On 64-bit Windows, it can only align the stack to 16 bytes, but still uses `vmovdqa`, which needs 32 ([GCC bug 54412](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=54412); seen with Cygwin's GCC 14.4.0). The crash was in `win_text`, where it copies `cattr`; 11 functions had such moves.
-- The crash is silent: it happens in a window callback, so the process ends with status 0xc000041d, without a SIGSEGV or a stack dump. `strace -f -o FILE mintty.exe ...` shows the address of the exception.
-- This makes a build that works (it passes `tests/`), because the assembler then turns every aligned move into an unaligned one: `make CCOPT='-march=haswell -mtune=haswell' LDOPT=-Wa,-muse-unaligned-vector-move`. The assembler's option must be given when linking, because LTO generates the code there.
-- But it isn't faster. Million cycles of mintty's process per workload, minimized window, lower quartiles of 50 runs (`redraw`: 10), atom / Haswell: ASCII text 697 / 704, coloured text 443 / 445, CJK and other Unicode 397 / 400, full-screen redraws 40 / 37, sixel 98 / 98. The medians were 4 to 10% worse for Haswell, which is within the noise. `-mtune=generic`, and `-march=haswell -mtune=znver5`, weren't better either. See `Speed of pty output and sixel images.md` for where the time goes instead.
+- `-mtune=atom` only affects how GCC chooses and arranges instructions. It doesn't restrict which CPUs can run the program, and `-O3` and LTO work with it.
+- With `-march=haswell`, mintty crashes at its first paint. GCC copies structs such as `cattr` with 32-byte AVX moves, and keeps such copies on the stack. GCC 14.4.0 (Cygwin's) only aligns their place on the stack to 16 bytes on 64-bit Windows, but still writes to it with `vmovdqa`, which needs an address aligned to 32 ([GCC bug 54412](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=54412)). The crash was in `win_text`, where it copies a `cattr`; 11 functions had such moves to the stack.
+- [A fix](https://github.com/gcc-mirror/gcc/commit/8aaa5f6e62075c8bd3cfe7ec2d4f3543b3e6eccd) is in GCC's development version since September 2026; not tried with mintty.
+- The crash is silent: it happens in a window callback, so the process ends with status 0xc000041d, without a SIGSEGV or a stack dump. `strace -o FILE bin/mintty.exe -o Daemonize=no` shows the address of the exception. Don't add `-f`: in Cygwin's strace, it turns the tracing of child processes off.
+- With older versions of GCC, an option of the assembler avoids the crash, because it turns the aligned moves into unaligned ones. In `src/`: `F='-march=haswell -mtune=haswell -Wa,-muse-unaligned-vector-move'; make clean; make CCOPT="$F" LDOPT="$F"`. Run `make clean` again before the next normal build, because make doesn't notice changed flags. The program only runs on CPUs with AVX2.
+- Such a build passed the tests, except for the keyboard tests, which didn't run. `tests/run-in-winvm` always tests a normal build, so start the Haswell build with `-e python3 tests/runner.py --results FILE`.
+- There was no measurable gain in mintty's processing of output. Million cycles of mintty's process (`QueryProcessCycleTime`), in the winvm VM on a Ryzen 9 9950X3D, atom / Haswell, 50 interleaved runs each (redraws: 10), window minimized:
+
+| | lower quartile | median |
+|---|---|---|
+| 40,000 lines of ASCII text | 697 / 704 | 734 / 760 |
+| 20,000 lines with many colour changes | 443 / 445 | 456 / 483 |
+| 20,000 lines of CJK and other Unicode text | 397 / 400 | 411 / 440 |
+| 20 full-screen redraws | 40 / 37 | 44 / 47 |
+| 6 sixel images of 600x480 pixels | 98 / 98 | 107 / 118 |
+
+- Upper quartiles were 4 to 31% above the medians, so differences of a few percent can't be told apart. `-mtune=generic`, and `-march=haswell -mtune=znver5`, weren't better in a shorter run.
+- Painting isn't compared well: a minimized window doesn't paint, and with a visible window (20 runs, redraws 4), the results varied too much to tell. `Speed of pty output and sixel images.md` tells where the time for text goes instead.

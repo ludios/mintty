@@ -33,13 +33,6 @@ Medians, before and after 24e3665885636c: photo with reply 51 → 28 ms, streame
 - The proper fix would be in Cygwin itself, in `thread_pty_slave` in `select.cc`, and for the writer in `process_opost_output` in `fhandler/pty.cc`. The development version still sleeps there (December 2026). Both are fixed in `~/code/windows/newlib-cygwin`, branch `prime` (2026-12-25; its README.md tells how to build and install that DLL): 20 MB through a pty at 55 to 75 MB/s instead of 4 to 5, and a key is noticed after 0.1 ms. With that DLL, `tools/patch-cygwin-dll` is not needed. The part for `select.cc` is also in `~/code/system/cygwin-select-patch`, as an email; nothing has been sent to Cygwin yet.
 - To build `cygwin1.dll` (40 seconds), use a Fedora container with the packages that `.github/workflows/cygwin.yml` in Cygwin's repository installs, and `configure --target=x86_64-pc-cygwin --disable-doc --disable-dumper`. `make check_programs` in `winsup/testsuite` builds the tests, which run in a directory of their own as described above.
 
-## Next: the compression of the scrollback
-
-Not done yet; measured on 2026-12-26. While text streams through a visible window of 120x50, about 60% of the samples of mintty's main thread are in `mintty.exe` itself, and the rest in GDI and other system code. In a minimized window, more than half of the samples in `mintty.exe` are in `makeliteral_attr` (32%), `compressline` (15%) and `makeliteral_cc` (8%), which compress each line that scrolls off the screen.
-
-- The upper limit of the gain: a build with `CCOPT=-Ddont_compress_scrollback_buffer` used 38% fewer cycles for ASCII text, and 58 to 59% fewer for coloured and Unicode text (medians of 15 interleaved runs, on a busy machine, so only approximate). That isn't a solution by itself, because each line then takes several KB.
-- An idea: `makerle` encodes the attributes of every cell, and then compares the bytes with those of the previous cell. Compare the attributes themselves first, and only encode them if they differ.
-
 ## CPU time of an idle window
 
 Million cycles per second in the winvm VM (`QueryProcessCycleTime`), with wake-ups per second, on 2026-12-25:
@@ -57,6 +50,15 @@ Million cycles per second in the winvm VM (`QueryProcessCycleTime`), with wake-u
 - A lost wake-up shows as a window that hangs until something else happens. To look for one, let a program in a window without focus send `CSI c` at random moments, and wait for each reply: none of about 8,800 got lost.
 - `child_proc` also runs inside the modal loop of a scrollbar (`WM_VSCROLL`), which consumes the message about new output. So after waking up, it must read the output before it returns.
 - An idle bash in the window uses 8 to 12 million cycles per second itself, because `select()` on a slave polls, too. With the DLL from `~/code/windows/newlib-cygwin` (branch `prime`), it uses 0.2, and wakes up once per second.
+
+## Idea: compress the scrollback faster
+
+Measured on 2026-12-26, with the text workloads and sixel images from `Rendering performance.md`:
+
+- While text streams through a visible window of 120x50, about 60% of the samples of mintty's main thread are in `mintty.exe` itself, and the rest in GDI and other system code.
+- With a minimized window, more than half of the samples in `mintty.exe` are in `makeliteral_attr` (32%), `compressline` (15%) and `makeliteral_cc` (8%), which compress each line that goes into the scrollback.
+- To estimate what a faster compression could gain: a build with `CCOPT=-Ddont_compress_scrollback_buffer` (after `make clean`) used 38% fewer cycles for ASCII text, and 58 to 59% fewer for coloured and Unicode text, in a visible window (medians of 15 interleaved runs, on a busy machine, so only approximate). That isn't a solution by itself: each line then takes 40 bytes per cell, and (found by reading the code) `decompressline` leaks each line that it fetches in that mode, because it copies `temporary` = false.
+- Where to start: `makerle` encodes the attributes and the combining characters of every cell, and then compares the bytes with those of the previous cell. Compare the cells first, and only encode a cell that differs. Compare every field that `makeliteral_attr` writes; `termchars_equal` ignores some, e.g. `link` and `imgi`.
 
 ## How to measure
 
