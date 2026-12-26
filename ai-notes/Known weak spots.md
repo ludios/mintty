@@ -38,6 +38,7 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 ## Lines of text
 
 - Found by reading the code: `term_reflow` sets `LATTR_WRAPPED` on the lines that it makes, but not `wrappos`, and `newline` doesn't initialize that either. `src/termclip.c` uses it to decide how many spaces to strip when copying.
+- Found by reading the code: for each directional mark (e.g. U+200E) that is stored as a combining character, and for each joined ALEF, `term_bidi_line` makes `term.wcFrom` and `term.wcTo` one entry longer, and they never get shorter. So memory grows with every repaint of such a line that isn't in the bidi cache. Growing them only when `ib` reaches `wcFromTo_size` would do.
 
 ## Possible simplifications
 
