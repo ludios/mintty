@@ -27,7 +27,7 @@ Compiling for newer CPUs instead of with `-mtune=atom` (2026-07-07, commit 433ef
 - The crash is silent: it happens in a window callback, so the process ends with status 0xc000041d, without a SIGSEGV or a stack dump. `strace -o FILE bin/mintty.exe -o Daemonize=no` shows the address of the exception. Don't add `-f`: in Cygwin's strace, it turns the tracing of child processes off.
 - With older versions of GCC, an option of the assembler avoids the crash, because it turns the aligned moves into unaligned ones. In `src/`: `F='-march=haswell -mtune=haswell -Wa,-muse-unaligned-vector-move'; make clean; make CCOPT="$F" LDOPT="$F"`. Run `make clean` again before the next normal build, because make doesn't notice changed flags. The program only runs on CPUs with AVX2.
 - Such a build passed the tests, except for the keyboard tests, which didn't run. `tests/run-in-winvm` always tests a normal build, so start the Haswell build with `-e python3 tests/runner.py --results FILE`.
-- There was no measurable gain in mintty's processing of output. Million cycles of mintty's process (`QueryProcessCycleTime`), in the winvm VM on a Ryzen 9 9950X3D, atom / Haswell, 50 interleaved runs each (redraws: 10), window minimized:
+- There was no measurable gain in mintty's processing of output. Million cycles of mintty's process (`QueryProcessCycleTime`), in the winvm VM on a Ryzen 9 9950X3D, atom / Haswell, 50 interleaved runs each (redraws: 10), window minimized, before the compression of the scrollback got faster (fd598095c8f1):
 
 | | lower quartile | median |
 |---|---|---|

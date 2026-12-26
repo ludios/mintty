@@ -56,10 +56,9 @@ Million cycles per second in the winvm VM (`QueryProcessCycleTime`), with wake-u
 Until 2026-12-26, `makerle` (`src/termline.c`) made the literal of every cell and compared it with the previous one, which took more than half of the samples in `mintty.exe` while text streamed. Now it compares the cells. Medians of million cycles of mintty's process, before → now, in a visible window of 120x50, with the text workloads from `Rendering performance.md` (whose table is from before this change), on a busy machine: ASCII 1973 → 1042, coloured text 1116 → 517, Unicode 1023 → 402. The time until mintty has processed the text went down by about the same factor.
 
 - `compressline` now has about 16% of the samples in `mintty.exe`, and `makeliteral_attr` 3%. Next are `write_char` (14%), `term_do_write` (13%), `term_check_boundary` (11%) and `cs_mb1towc` (10%).
-- Lines whose colours change in every cell (e.g. pictures made of half blocks) only got 1.8 times faster to compress, because `makeliteral_attr` adds 25 bytes one by one.
+- `compressline` alone, in the test on Linux that is described below: 8 to 13 times faster for typical lines of 120 cells, but only 1.8 times if the true colours change in every cell (e.g. pictures made of half blocks), because `makeliteral_attr` adds 25 bytes one by one.
 - `same_attr` must compare every field that `makeliteral_attr` stores. `termchars_equal` wouldn't do: it ignores e.g. `link` and `imgi`.
-- To test changes to the compression, compile the old and the new code on Linux, from `newn_1` to the end of `decompressline`, with the types from `src/term.h`, and compare what both make of random lines after `decompressline`. Include runs of 127 to 131 and 258 cells, because a header counts at most 128 literals or 129 repetitions.
-- The underline colour `(colour)-1` (default) comes back from the scrollback as 0xFFFFFF if the cell has a long literal. That is harmless as long as the colour is only used with `ATTR_ULCOLOUR`.
+- To test changes to the compression, compile the old and the new code on Linux, from `newn_1` to the end of `decompressline`, with the types from `src/term.h`, and compare random lines with what `decompressline` makes of them, and the sizes with those of the old code. Include equal lists of combining characters: non-BMP characters have such a list, too. Include runs of 127 to 131 and 258 cells, because a header counts at most 128 literals or 129 repetitions.
 
 ## How to measure
 

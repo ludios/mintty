@@ -35,6 +35,11 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 - `child_write` ignores how much `write()` wrote. If a program leaves more than 128 KB of input unread (e.g. of a paste), the rest is lost. Up to 32 bytes stay in Cygwin's buffer, and since 09a35247c0ca, the program gets them only when something else wakes mintty.
 - If all programs close the pty while the shell or other direct child keeps running, mintty only notices when something wakes it (since 09a35247c0ca). Then it hides the cursor.
 
+## Lines of text
+
+- **Output can crash mintty:** more than 32,767 combining characters on one line make `add_cc` write outside of the array, because `cc_free` and `cc_next` are `short` (upstream). To reproduce: `python3 -c "print('a' + chr(0x336) * 40000)"`; 20,000 are fine. Ignoring further combining characters when `line->size` gets near the limit would do.
+- Found by reading the code: `term_reflow` sets `LATTR_WRAPPED` on the lines that it makes, but not `wrappos`, and `newline` doesn't initialize that either. `src/termclip.c` uses it to decide how many spaces to strip when copying.
+
 ## Possible simplifications
 
 - Three places in `src/termout.c` (ReGIS, sixel, OSC 1337) append a new image to `term.imgs` with the same code; one helper could do it.
