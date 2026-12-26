@@ -19,4 +19,10 @@ The order is an estimate from July 2026 for large windows with full-screen updat
 
 ## Tried and reverted
 
-- `-march=haswell` and `-mtune=znver5` (2026-07-07). The reason isn't recorded, except in the name of the branch `prime-with-failed-cpu-arch-segfault`; its commit 433effac2830 has both flags.
+Compiling for newer CPUs instead of with `-mtune=atom` (2026-07-07, branch `prime-with-failed-cpu-arch-segfault`; explained and measured on 2026-12-26):
+
+- `-mtune=atom` only affects how GCC chooses and orders instructions. The program runs on every x86-64 CPU, and `-O3` and LTO work with it.
+- With `-march=haswell`, mintty crashes at its first paint. GCC copies structs such as `cattr` with 32-byte AVX moves, and keeps such copies on the stack. On 64-bit Windows, it can only align the stack to 16 bytes, but still uses `vmovdqa`, which needs 32 ([GCC bug 54412](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=54412); seen with Cygwin's GCC 14.4.0). The crash was in `win_text`, where it copies `cattr`; 11 functions had such moves.
+- The crash is silent: it happens in a window callback, so the process ends with status 0xc000041d, without a SIGSEGV or a stack dump. `strace -f -o FILE mintty.exe ...` shows the address of the exception.
+- This makes a build that works (it passes `tests/`), because the assembler then turns every aligned move into an unaligned one: `make CCOPT='-march=haswell -mtune=haswell' LDOPT=-Wa,-muse-unaligned-vector-move`. The assembler's option must be given when linking, because LTO generates the code there.
+- But it isn't faster. Million cycles of mintty's process per workload, minimized window, lower quartiles of 50 runs (`redraw`: 10), atom / Haswell: ASCII text 697 / 704, coloured text 443 / 445, CJK and other Unicode 397 / 400, full-screen redraws 40 / 37, sixel 98 / 98. The medians were 4 to 10% worse for Haswell, which is within the noise. `-mtune=generic`, and `-march=haswell -mtune=znver5`, weren't better either. See `Speed of pty output and sixel images.md` for where the time goes instead.
