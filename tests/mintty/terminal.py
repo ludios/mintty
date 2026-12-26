@@ -1,13 +1,15 @@
 """Reading from the terminal for mintty's own tests, beyond esctest2's escio.
 
 The terminal is this process's standard input, which escio.Init has put
-into raw mode.
+into raw mode. log_of_hidden_mintty starts another one.
 """
 
 import os
 import re
 import select
+import subprocess
 import sys
+import tempfile
 import time
 
 import esccmd
@@ -18,6 +20,28 @@ from esctypes import Rect
 
 # The reply to Primary DA (CSI c).
 DA_REPLY = re.compile(rb"\x1b\[\?[0-9;]*c")
+
+# The program that this tree builds.
+MINTTY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../bin/mintty.exe")
+
+
+def log_of_hidden_mintty(output):
+    """Let a program write to another mintty, which has a hidden window, and exit.
+
+    output: the bytes that the program writes.
+
+    Returns the bytes that this mintty has logged. Raises
+    subprocess.CalledProcessError if it crashed.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        source, log = os.path.join(directory, "source"), os.path.join(directory, "log")
+        with open(source, "wb") as file:
+            file.write(output)
+        subprocess.run([MINTTY, "--window", "hide", "--hold", "never", "--log", log,
+                        "--option", "Locale=C", "--option", "Charset=UTF-8",
+                        "--exec", "cat", source], check=True, timeout=30)
+        with open(log, "rb") as file:
+            return file.read()
 
 
 def read_some(timeout):

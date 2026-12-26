@@ -67,7 +67,22 @@ get(struct buf *b)
 }
 
 /*
+ * The most combining characters that a cell can have, in UTF-16 units.
+ * Many more would make mintty very slow. Unicode's Stream-Safe Text Format
+ * has at most 30 in a row, and the longest emoji sequences need 15 units.
+ */
+#define MAX_CC_CELL 64
+
+/*
+ * Once a line has space for this many combining characters, it doesn't
+ * get more. Their positions and offsets are stored as short, so they must
+ * stay below SHRT_MAX, also when resizeline moves them in a wider line.
+ */
+#define MAX_CC_LINE 10000
+
+/*
  * Add a combining character to a character cell.
+ * Ignore it if the cell or the line has too many already.
  */
 void
 add_cc(termline *line, int col, wchar chr, cattr attr)
@@ -75,11 +90,27 @@ add_cc(termline *line, int col, wchar chr, cattr attr)
   assert(col >= -1 && col < line->cols);
 
  /*
-  * Start by extending the cols array if the free list is empty.
+  * Start by walking the cc list of the cell in question.
+  */
+  int count = 0;
+  while (line->chars[col].cc_next) {
+    col += line->chars[col].cc_next;
+    count++;
+  }
+  if (count >= MAX_CC_CELL) {
+    return;
+  }
+
+ /*
+  * Extend the cols array if the free list is empty.
   */
   if (!line->cc_free) {
+    if (line->size - line->cols >= MAX_CC_LINE) {
+      return;
+    }
     int n = line->size;
     line->size += 16 + (line->size - line->cols) / 2;
+    assert(line->size < SHRT_MAX);
     renewn_1(line->chars, line->size);
     line->cc_free = n;
     do
@@ -87,12 +118,6 @@ add_cc(termline *line, int col, wchar chr, cattr attr)
     while (++n < line->size - 1);
     line->chars[n].cc_next = 0;  // Terminates the free list.
   }
-
- /*
-  * Now walk the cc list of the cell in question.
-  */
-  while (line->chars[col].cc_next)
-    col += line->chars[col].cc_next;
 
  /*
   * `col' now points at the last cc currently in this cell; 

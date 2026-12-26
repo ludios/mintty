@@ -37,7 +37,6 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 ## Lines of text
 
-- **Output can crash mintty:** more than 32,767 combining characters on one line make `add_cc` write outside of the array, because `cc_free` and `cc_next` are `short` (upstream). To reproduce: `python3 -c "print('a' + chr(0x336) * 40000)"`; 20,000 are fine. Ignoring further combining characters when `line->size` gets near the limit would do.
 - Found by reading the code: `term_reflow` sets `LATTR_WRAPPED` on the lines that it makes, but not `wrappos`, and `newline` doesn't initialize that either. `src/termclip.c` uses it to decide how many spaces to strip when copying.
 
 ## Possible simplifications
