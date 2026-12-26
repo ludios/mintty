@@ -39,6 +39,8 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 - Found by reading the code: `term_reflow` sets `LATTR_WRAPPED` on the lines that it makes, but not `wrappos`, and `newline` doesn't initialize that either. `src/termclip.c` uses it to decide how many spaces to strip when copying.
 - Found by reading the code: for each directional mark (e.g. U+200E) that is stored as a combining character, and for each joined ALEF, `term_bidi_line` makes `term.wcFrom` and `term.wcTo` one entry longer, and they never get shorter. So memory grows with every repaint of such a line that isn't in the bidi cache. Growing them only when `ib` reaches `wcFromTo_size` would do.
+- Found by reading the code: when DECCRA copies a rectangle that cuts a wide character in half, or that ends with one, to another column, `copy_rect` blanks column `x` of the destination line instead of `x + x2 - x0`. Changing only the column isn't enough: `charwidth(UCSWIDE)` is 0, so the right half of a complete wide character at the right edge would be blanked, too.
+- Found by reading the code: `write_char` can separate the two halves (surrogates) of a non-BMP character. With autowrap off, if an emoji doesn't fit in the last column, its second half goes into the cell before that. With overstrike (SGR 8:7), the second half goes into the next cell.
 
 ## Possible simplifications
 
