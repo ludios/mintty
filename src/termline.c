@@ -251,14 +251,25 @@ termchars_equal(termchar *a, termchar *b)
 void
 copy_termchar(termline *destline, int x, termchar *src)
 {
+ /*
+  * If src is in destline, clear_cc can clear its list, and add_cc can move
+  * it to other memory. So get everything from there first.
+  */
+  termchar chars[1 + MAX_CC_CELL + 2];  // add_cc can exceed the maximum by 2
+  uint n = 0;
+  chars[n++] = *src;
+  while (src->cc_next && n < lengthof(chars)) {
+    src += src->cc_next;
+    chars[n++] = *src;
+  }
+
   clear_cc(destline, x);
 
-  destline->chars[x] = *src;    /* copy everything except cc-list */
+  destline->chars[x] = chars[0];        /* copy everything except cc-list */
   destline->chars[x].cc_next = 0;       /* and make sure this is zero */
 
-  while (src->cc_next) {
-    src += src->cc_next;
-    add_cc(destline, x, src->chr, src->attr);
+  for (uint i = 1; i < n; i++) {
+    add_cc(destline, x, chars[i].chr, chars[i].attr);
   }
 }
 

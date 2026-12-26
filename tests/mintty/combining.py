@@ -56,6 +56,14 @@ class CombiningTests(object):
         write(REDRAW * 15000)
         AssertEQ(cell_sum(Point(1, 1)), units_sum("\U0001F680"))
 
+    def test_Combining_CopyWithinRow(self):
+        text = "e" + STROKE * 16
+        write(text)
+        for column in (5, 1):
+            write("\x1b[1;1;1;1;1;1;%d;1$v" % column)  # DECCRA
+        AssertEQ(cell_sum(Point(1, 1)), units_sum(text))
+        AssertEQ(cell_sum(Point(5, 1)), units_sum(text))
+
     def test_Combining_HugeNumbersDontCrash(self):
         """More on a line than its offsets can count, in one cell and by redrawing; then resize and scroll."""
         output = ("a" + STROKE * 40000 + "\r\n" + REDRAW * 40000
