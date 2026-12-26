@@ -7,6 +7,7 @@ Terminal features
   * Fix mintty hanging or crashing when its window is resized after a program scrolled lines back from the scrollback (CSI + T).
   * Fix mintty hanging or crashing when a program writes thousands of combining characters on one line, or erases and rewrites a line with emojis thousands of times; a cell ignores combining characters after the first 64 now.
   * Fix wrong combining characters, or a crash, when a program copies cells within a line (e.g. DECCRA).
+  * Fix the first character after a reset (RIS) going to the second line if the cursor was waiting to wrap.
   * Fix inline images (iTerm2 protocol) being cropped like an earlier image if they have width, height and preserveAspectRatio=0.
   * Emoji data of Unicode 18.0 again (release 3.8.4 has an older version).
 

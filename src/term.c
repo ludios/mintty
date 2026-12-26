@@ -424,6 +424,7 @@ term_reset(bool full)
     }
     term.curs.x = 0;
     term.curs.y = 0;
+    term.curs.wrapnext = false;
   }
 
   term.in_vbell = false;
