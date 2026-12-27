@@ -4580,6 +4580,11 @@ static struct {
         if (win_title_menu(true))
           return 0;
       }
+      if (in_frame) {
+        // move the frame, not the terminal within it
+        PostMessage(top_wnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, lp);
+        return 0;
+      }
     when WM_NCRBUTTONDOWN or WM_NCRBUTTONDBLCLK:
       if (in_client_area(wnd, lp)) {
         // clicked within "client area";
@@ -4592,6 +4597,8 @@ static struct {
         if (win_title_menu(false))
           return 0;
       }
+      if (in_frame)
+        return 0;
     when WM_NCMBUTTONDOWN or WM_NCMBUTTONDBLCLK:
       if (in_client_area(wnd, lp)) {
         if (win_mouse_click(MBT_MIDDLE, screentoclient(wnd, lp)))
@@ -4827,8 +4834,10 @@ static char * IMN[] = {
       return 0;
 
     when WM_MOUSEACTIVATE:
-      // prevent accidental selection on activation (#717)
-      if (LOWORD(lp) == HTCLIENT && HIWORD(lp) == WM_LBUTTONDOWN)
+      // prevent accidental selection on activation (#717);
+      // a tab gets this message for each click, not only for the first one
+      if (LOWORD(lp) == HTCLIENT && HIWORD(lp) == WM_LBUTTONDOWN
+          && GetForegroundWindow() != top_wnd)
         if (!getenv("ConEmuPID"))
 #ifdef suppress_click_on_focus_at_message_level
 #warning this would also obstruct mouse function in the search bar
