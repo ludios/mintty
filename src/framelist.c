@@ -118,7 +118,7 @@ choose_colours(void)
   look.hovered = mix(bg, front, 13);
   look.border  = mix(bg, front, 16);
   look.text    = mix(bg, front, 72);
-  look.age     = mix(bg, front, 45);
+  look.age     = mix(bg, front, 58);
   look.text_selected = front;
   if (look.dark) {
     look.selected     = make_colour(54, 89, 126);
@@ -317,6 +317,14 @@ row_hash(int row, wstring state)
 
 /* Drawing */
 
+static int
+text_width(HDC dc, wstring text)
+{
+  SIZE size;
+  GetTextExtentPoint32W(dc, text, wcslen(text), &size);
+  return size.cx;
+}
+
 static void
 fill(HDC dc, RECT * r, colour c)
 {
@@ -328,20 +336,20 @@ fill(HDC dc, RECT * r, colour c)
  * Draw text at the right end of a rectangle, and take its space away from it.
  *
  *   r: where there is space; its right end moves to the left
+ *   sample: another text; the space is wide enough for either, so that what
+ *     is beside it doesn't move whenever the text changes
  */
 static void
-draw_at_right(HDC dc, RECT * r, HFONT font, colour c, wstring text)
+draw_at_right(HDC dc, RECT * r, HFONT font, colour c, wstring text, wstring sample)
 {
   SelectObject(dc, font);
   SetTextColor(dc, c);
-  RECT needed = *r;
-  DrawTextW(dc, text, -1, &needed, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
-  int left = r->right - (needed.right - needed.left);
+  int left = r->right - max(text_width(dc, text), text_width(dc, sample));
   if (left < r->left + scale(TITLE_WIDTH)) {
     return;
   }
   RECT here = {left, r->top, r->right, r->bottom};
-  DrawTextW(dc, text, -1, &here, DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER);
+  DrawTextW(dc, text, -1, &here, DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_RIGHT);
   r->right = left - scale(TEXT_GAP);
 }
 
@@ -358,16 +366,20 @@ draw_row(HDC dc, int row)
   fill(dc, &r, selected ? look.selected : hover ? look.hovered : look.row[row & 1]);
   if (tab == frame_candidate || (tab == with_menu && !selected)) {
     SetDCBrushColor(dc, look.outline);
-    FrameRect(dc, &r, GetStockObject(DC_BRUSH));
+    RECT outline = r;
+    for (int i = 0; i < scale(1); i++) {
+      FrameRect(dc, &outline, GetStockObject(DC_BRUSH));
+      InflateRect(&outline, -1, -1);
+    }
   }
 
   InflateRect(&r, -scale(SIDE_PADDING), 0);
   wchar state[24];
   format_state(state, tab);
   colour quiet = selected ? look.age_selected : look.age;
-  draw_at_right(dc, &r, text_font, quiet, state);
+  draw_at_right(dc, &r, text_font, quiet, state, W("59m"));
   if (tab->muted) {
-    draw_at_right(dc, &r, symbol_font, quiet, SYMBOL_MUTE);
+    draw_at_right(dc, &r, symbol_font, quiet, SYMBOL_MUTE, SYMBOL_MUTE);
   }
 
   SelectObject(dc, text_font);
