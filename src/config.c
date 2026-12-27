@@ -2067,9 +2067,11 @@ changed_option_of(string line)
 
 /*
  * Write the changed options to the config file, and leave the rest of it as
- * it is now.
+ * it is now. If that fails, tell the user.
+ *
+ *   returns whether it worked
  */
-static void
+static bool
 save_config(void)
 {
   string filename = path_win_w_to_posix(rc_filename);
@@ -2079,6 +2081,7 @@ save_config(void)
   int count = 0;
   bool written[lengthof(options)] = {false};
   FILE * file = fopen(filename, "r");
+  int error = file || errno == ENOENT ? 0 : errno;
   if (file) {
     char * line;
     while ((line = read_config_line(file))) {
@@ -2093,6 +2096,8 @@ save_config(void)
       lines = renewn(lines, count + 1);
       lines[count++] = line;
     }
+    if (ferror(file))
+      error = errno ?: EIO;
     fclose(file);
   }
   for (uint i = 0; i < lengthof(options); i++) {
@@ -2102,8 +2107,18 @@ save_config(void)
     }
   }
 
-  file = fopen(filename, "w");
-  if (!file) {
+  if (!error) {
+    file = fopen(filename, "w");
+    bool failed = !file;
+    for (int n = 0; n < count && !failed; n++)
+      failed = fprintf(file, "%s\n", lines[n]) < 0;
+    if (file && fclose(file))
+      failed = true;
+    if (failed)
+      error = errno ?: EIO;
+  }
+
+  if (error) {
     // Should we report the failed Windows or POSIX path? (see mintty/wsltty#42)
     // In either case, we must transform to Unicode.
     // For WSL, it's probably not a good idea to report a POSIX path 
@@ -2112,24 +2127,21 @@ save_config(void)
     char * up = cs__wcstoutf(rc_filename);
     //__ %1$s: config file name, %2$s: error message
     int len = asprintf(&msg, _("Could not save options to '%s':\n%s."),
-                       up, strerror(errno));
+                       up, strerror(error));
     free(up);
     if (len > 0) {
       win_show_error(msg);
       delete(msg);
     }
   }
-  else {
-    for (int n = 0; n < count; n++)
-      fprintf(file, "%s\n", lines[n]);
-    fclose(file);
+  else
     memset(changed_opts, 0, sizeof changed_opts);
-  }
 
   for (int n = 0; n < count; n++)
     free(lines[n]);
   free(lines);
   delete(filename);
+  return !error;
 }
 
 
@@ -2218,9 +2230,8 @@ apply_config(bool save)
   }
 
   use_new_config();
-  if (save)
-    save_config();
-  tab_share_options(changes, size, save);
+  bool saved = save && save_config();
+  tab_share_options(changes, size, saved);
   free(changes);
 }
 
