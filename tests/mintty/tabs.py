@@ -529,6 +529,7 @@ class TabTests(object):
         """What was applied, but not saved, in one tab can be saved from a new one."""
         with Window(1) as window:
             window.open_options()
+            time.sleep(0.3)  # because a click while the dialog appears activates no window
             winkeys.press("alt+h")  # high transparency
             apply = winkeys.window_rect(winkeys.button(winkeys.foreground_window(), "Apply"))
             winkeys.click(apply.left + 10, apply.top + 10)
