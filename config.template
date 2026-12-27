@@ -49,7 +49,6 @@
 #CtxMenuFunctions=Reverse Video:toggle-reverse-video;\
 	Status line:toggle-status-line;\
 	BiDi:toggle-bidi;\
-	Tab bar:toggle-tabbar;\
 	ScrollLock:toggle-no-scroll;\
 	Dim margins:toggle-dim-margins;\
 	Opaque override:toggle-opaque;\
@@ -58,14 +57,16 @@
 	Show config files:config-log;\
 	Suspend screen saver:win-toggle-keep-screen-on;
 
+# give each window a list of tabs, and its own background colour
+#Tabs=yes
+#BackgroundColours=22,22,22;7,25,8;8,26,28;6,23,39
+
 # add session launchers to the extended context menu
 #SessionCommands=WSL:--WSL;Debian:--WSL=Debian;Ubuntu:--WSL=Ubuntu;\
 	Small Window:--size 60x20;PowerShell:-e powershell;
 
 # define some useful keyboard functions and some examples of user-defined keys
 #KeyFunctions=Break:break;\
-	AW+Left:tab-left;AW+Right:tab-right;\
-	AW+KP_Left:tab-left;AW+KP_Right:tab-right;\
 	A+F12:'🤓';AC+F12:`echo -n $( date )`;
 
 #############################################################################
