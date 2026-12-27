@@ -548,14 +548,9 @@ tip_text(void)
   if (!wcscmp(dir, hovered->title)) {
     *dir = 0;
   }
-  wchar age[24];
-  format_duration(age, GetTickCount64() - hovered->last_output);
-  //__ Tooltip in the list of tabs; %ls: a duration such as 4h3m
-  wstring format = _W("No output for %ls");
-  int len = wcslen(hovered->title) + wcslen(dir) + wcslen(format) + lengthof(age) + 3;
+  int len = wcslen(hovered->title) + wcslen(dir) + 2;
   text = newn(wchar, len);
-  int used = swprintf(text, len, W("%ls\n%ls%ls"), hovered->title, dir, *dir ? W("\n") : W(""));
-  swprintf(text + used, len - used, format, age);
+  swprintf(text, len, W("%ls%ls%ls"), hovered->title, *dir ? W("\n") : W(""), dir);
   free(dir);
   return text;
 }
