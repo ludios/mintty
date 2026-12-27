@@ -17,7 +17,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - Cygwin can't deliver a signal while the main thread waits in `GetMessage`, in a menu, or in `SendMessage` to another process. The frame's main loop uses `select` on `/dev/windows` therefore. A process that is stuck there can't be killed with `kill -9` either; PowerShell's `Stop-Process` can do it.
 - Fonts added with `AddFontResourceEx(FR_PRIVATE)` and libraries loaded with `LoadLibrary` are missing after a Cygwin `fork`.
 - `CreateWindow` sends `WM_SIZE` to a child window while `wnd` is still null.
-- `WM_SETTINGCHANGE` (e.g. light or dark theme), `WM_SYSCOLORCHANGE`, `WM_FONTCHANGE` and `WM_DISPLAYCHANGE` only go to top-level windows. The frame passes them on (`WMT_SYSTEM`).
+- `WM_SETTINGCHANGE` (e.g. light or dark theme), `WM_SYSCOLORCHANGE` and `WM_FONTCHANGE` only go to top-level windows. The frame passes them on (`WMT_SYSTEM`).
 - After Esc in the system menu, Windows stays in menu mode and swallows the next key, until `EndMenu` is called.
 
 ## Measured (2026-12-27, in the VM)

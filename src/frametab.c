@@ -431,6 +431,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WMT_SYSTEM:
       SendMessageW(wnd, wp, 0, 0);
+      if (wp == WM_FONTCHANGE && !tab_is_shown()) {
+        win_adapt_term_size(false, false);  // the zoom of the font is reset
+      }
       return true;
     when WMT_OPTIONS:
       apply_changes(new_options, new_options_size, new_options_saved);

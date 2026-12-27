@@ -1158,7 +1158,7 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         }
         return 0;
       }
-    when WM_SETTINGCHANGE or WM_SYSCOLORCHANGE or WM_FONTCHANGE or WM_DISPLAYCHANGE:
+    when WM_SETTINGCHANGE or WM_SYSCOLORCHANGE or WM_FONTCHANGE:
       for (int i = 0; i < frame_tab_count; i++) {
         PostMessageW(frame_tabs[i]->wnd, WMT_SYSTEM, message, 0);
       }
