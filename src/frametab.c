@@ -173,6 +173,28 @@ tab_load_options(void)
 }
 
 /*
+ * Tell the frame how to open a tab like this again.
+ *
+ *   dir: the directory to open it in, or null if unknown; then this does nothing
+ */
+static void
+tell_origin(string dir)
+{
+  if (!dir) {
+    return;
+  }
+  char * origin = null;
+  size_t size = 0;
+  argz_add(&origin, &size, dir);
+  for (int i = 0; i < main_argc; i++) {
+    argz_add(&origin, &size, main_argv[i]);
+  }
+  SendMessageW(top_wnd, WM_COPYDATA, (WPARAM)wnd,
+               (LPARAM)&(COPYDATASTRUCT){COPY_ORIGIN, size, origin});
+  free(origin);
+}
+
+/*
  * Join the frame, which gives this tab's window its size.
  */
 void
@@ -191,7 +213,10 @@ tab_show(int show_cmd)
 {
   was_shown = true;
   SendMessageW(top_wnd, WMF_SHOW, (WPARAM)wnd, show_cmd);
-  tab_tell_origin();
+  // The program starts in the same directory, and may have ended already.
+  char * dir = getcwd(null, 0);
+  tell_origin(dir);
+  free(dir);
 }
 
 
@@ -320,17 +345,7 @@ void
 tab_tell_origin(void)
 {
   char * dir = in_frame ? foreground_cwd() : null;
-  if (dir) {
-    char * origin = null;
-    size_t size = 0;
-    argz_add(&origin, &size, dir);
-    for (int i = 0; i < main_argc; i++) {
-      argz_add(&origin, &size, main_argv[i]);
-    }
-    SendMessageW(top_wnd, WM_COPYDATA, (WPARAM)wnd,
-                 (LPARAM)&(COPYDATASTRUCT){COPY_ORIGIN, size, origin});
-    free(origin);
-  }
+  tell_origin(dir);
   free(dir);
 }
 
