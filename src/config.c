@@ -358,8 +358,7 @@ static const struct {
   ushort offset;
 }
 options[] = {
-  // Colour base options;
-  // check_legacy_options() assumes these are the first three here:
+  // Colour base options
   {"ForegroundColour", OPT_COLOUR, offcfg(fg_colour)},
   {"BackgroundColour", OPT_COLOUR, offcfg(bg_colour)},
   {"UseSystemColours", OPT_BOOL | OPT_LEGACY, offcfg(use_system_colours)},
@@ -1019,10 +1018,9 @@ check_legacy_options(void (*remember_option)(char * tag, uint))
     cfg.use_system_colours = false;
 
     // Make sure they're written to the config file, instead of the old option.
-    // This assumes that the colour options are the first three in options[].
-    remember_option("legacy", 0);
-    remember_option("legacy", 1);
-    remember_option("legacy", 2);
+    remember_option("legacy", find_option(true, "ForegroundColour"));
+    remember_option("legacy", find_option(true, "BackgroundColour"));
+    remember_option("legacy", find_option(true, "CursorColour"));
     remember_option("legacy", find_option(true, "UseSystemColours"));
   }
 }
