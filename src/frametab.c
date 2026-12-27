@@ -35,10 +35,10 @@ static bool was_shown = false;   // whether this tab was the current one already
 static int position = TAB_BELOW;  // where in the list to open
 static int announce_pipe = -1;  // where the first tab learns the frame's window,
                                 // or where the frame announces it
-static DWORD output_told = 0;   // when the frame was told last about output
+static uint64_t output_told = 0;   // when the frame was told last about output
 static bool output_waits = false;   // whether there is more to tell later
 static bool output_unseen = false;  // whether some of that came while hidden
-static DWORD redraw_until = 0;  // when output counts again
+static uint64_t redraw_until = 0;   // when output counts again
 
 // Which options the user has changed since the frame was opened (see
 // COPY_OPTIONS), and those of them that this tab doesn't use yet.
@@ -211,7 +211,7 @@ static void
 tell_output(void)
 {
   PostMessageW(top_wnd, WMF_OUTPUT, (WPARAM)wnd, output_unseen);
-  output_told = GetTickCount();
+  output_told = GetTickCount64();
   output_waits = output_unseen = false;
 }
 
@@ -221,7 +221,7 @@ tell_output(void)
 void
 tab_expect_redraw(void)
 {
-  redraw_until = GetTickCount() + REDRAW_TIME;
+  redraw_until = GetTickCount64() + REDRAW_TIME;
 }
 
 /*
@@ -231,15 +231,15 @@ tab_expect_redraw(void)
 void
 tab_note_output(void)
 {
-  DWORD now = GetTickCount();
-  if (!in_frame || (int)(now - redraw_until) < 0) {
+  uint64_t now = GetTickCount64();
+  if (!in_frame || now < redraw_until) {
     return;
   }
   output_unseen |= !tab_is_shown();
   if (output_waits) {
     return;
   }
-  DWORD ago = now - output_told;
+  uint64_t ago = now - output_told;
   if (ago >= OUTPUT_INTERVAL) {
     tell_output();
   }
