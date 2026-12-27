@@ -205,16 +205,18 @@ def drag(start, end, modifiers=()):
     modifiers: the names of the keys to hold meanwhile.
     """
     send([key_event(name, False) for name in modifiers])
-    user32.SetCursorPos(*start)
-    time.sleep(0.05)
-    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, None)
-    for step in range(1, 11):
-        time.sleep(0.02)
-        user32.SetCursorPos(*(a + (b - a) * step // 10 for a, b in zip(start, end)))
-    time.sleep(0.05)
-    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
-    time.sleep(0.05)
-    send([key_event(name, True) for name in modifiers])
+    try:
+        user32.SetCursorPos(*start)
+        time.sleep(0.05)
+        user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, None)
+        for step in range(1, 11):
+            time.sleep(0.02)
+            user32.SetCursorPos(*(a + (b - a) * step // 10 for a, b in zip(start, end)))
+        time.sleep(0.05)
+    finally:
+        user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
+        time.sleep(0.05)
+        send([key_event(name, True) for name in modifiers])
 
 
 def key_event(name, up):
