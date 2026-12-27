@@ -6900,7 +6900,8 @@ main(int argc, char *argv[])
     icon_is_from_shortcut = true;
     unsetenv("MINTTY_ICON");
   }
-  if (getenv("MINTTY_PWD")) {
+  bool cloned_dir = getenv("MINTTY_PWD");
+  if (cloned_dir) {
     // if cloned and then launched from Windows shortcut 
     // (by sanitizing taskbar icon grouping, #784, mintty/wsltty#96) 
     // set proper directory
@@ -6961,6 +6962,9 @@ main(int argc, char *argv[])
         start_home = true;
         // defer chdir to after options handling in case of -~ --WSL...
       when '': {
+        if (cloned_dir) {
+          break;
+        }
         int res = chdir(optarg);
         trace_dir(asform("^D: %s", optarg));
         if (res == 0)
@@ -7227,7 +7231,7 @@ main(int argc, char *argv[])
         chdir(home);
       trace_dir(asform("~: %s", home));
     }
-    else {
+    else if (!cloned_dir) {
       chdir(home);
       trace_dir(asform("~: %s", home));
     }

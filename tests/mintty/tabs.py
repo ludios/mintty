@@ -75,11 +75,13 @@ class Window(object):
 
     config: the text of its config file; Tabs=yes is added.
     tabs: how many tabs to open, at least one.
+    options: more command-line options.
     """
 
-    def __init__(self, tabs=1, config=""):
+    def __init__(self, tabs=1, config="", options=()):
         self.tabs = tabs
         self.config = config
+        self.options = options
 
     def __enter__(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -91,7 +93,8 @@ class Window(object):
             file.write(SCRIPT)
         before = winkeys.foreground_window()
         self.process = subprocess.Popen(
-            [MINTTY, "--config", self.config_path, "--position", "700,50", "--exec", "sh", script],
+            [MINTTY, "--config", self.config_path, "--position", "700,50", *self.options,
+             "--exec", "sh", script],
             env=dict(os.environ, TABS_DIR=self.directory.name), cwd="/tmp")
         try:
             wait_for(True, lambda: winkeys.foreground_window() != before)
@@ -303,6 +306,14 @@ class TabTests(object):
             window.press("ctrl+shift+t")  # there is nothing left to open again
             time.sleep(0.5)
             AssertEQ(winkeys.foreground_window_title(), "5 /usr")
+
+    def test_NewTab_IgnoresDirectoryOption(self):
+        """A new tab opens in the current directory, not in that of the command line."""
+        with Window(1, options=("--dir", "/tmp")) as window:
+            winkeys.type_line("cd /usr")
+            window.expect("1 /usr")
+            window.press("ctrl+t")
+            window.expect("2 /usr")
 
     def test_Reopen_AfterProgramEndedAtOnce(self):
         """A tab can also be opened again if the user hasn't typed anything there."""

@@ -1721,11 +1721,10 @@ do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, b
         // unless cloned/Alt+F2 (!launch)
         if (!launch) {
           setenv("CHERE_INVOKING", "mintty", true);
-          // if cloned and then launched from Windows shortcut (!shortcut) 
-          // (by sanitizing taskbar icon grouping, #784, mintty/wsltty#96) 
-          // indicate to set proper directory
-          if (shortcut)
-            setenv("MINTTY_PWD", set_dir, true);
+          // indicate to set proper directory, if launched from Windows shortcut
+          // (by sanitizing taskbar icon grouping, #784, mintty/wsltty#96),
+          // or if the command line has an option for another directory
+          setenv("MINTTY_PWD", set_dir, true);
         }
 
         delete(set_dir);
