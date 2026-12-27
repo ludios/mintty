@@ -24,9 +24,11 @@
 #define FRAME_VARIABLE  "MINTTY_FRAME"
 
 // The environment variable with the options that differ in this window from
-// what a new process finds out itself, each written as name=value.
+// what a new process finds out itself, each written as name=value. Those that
+// the user has applied, but not saved, have a mark in front.
 #define OPTIONS_VARIABLE   "MINTTY_FRAME_OPTIONS"
 #define OPTIONS_SEPARATOR  '\x1E'
+#define UNSAVED_MARK       '*'
 
 bool in_frame = false;
 bool tab_is_new = false;
@@ -129,9 +131,17 @@ tab_set_environment(int at)
     char * line = asform("Transparency=%d", cfg.transparency);
     argz_add(&window_options, &window_options_size, line);
   }
-  if (window_options) {
-    argz_stringify(window_options, window_options_size, OPTIONS_SEPARATOR);
-    setenv(OPTIONS_VARIABLE, window_options, true);
+
+  char * marked = null;
+  size_t size = 0;
+  char * line = null;
+  while ((line = argz_next(window_options, window_options_size, line))) {
+    argz_add(&marked, &size,
+             option_is_unsaved(line) ? asform("%c%s", UNSAVED_MARK, line) : line);
+  }
+  if (marked) {
+    argz_stringify(marked, size, OPTIONS_SEPARATOR);
+    setenv(OPTIONS_VARIABLE, marked, true);
   }
 }
 
@@ -142,11 +152,24 @@ void
 tab_load_options(void)
 {
   char * variable = getenv(OPTIONS_VARIABLE);
-  if (variable) {
-    argz_create_sep(variable, OPTIONS_SEPARATOR, &window_options, &window_options_size);
-    preset_changes(window_options, window_options_size);
-    unsetenv(OPTIONS_VARIABLE);
+  if (!variable) {
+    return;
   }
+  char * marked = null;
+  size_t size = 0;
+  argz_create_sep(variable, OPTIONS_SEPARATOR, &marked, &size);
+  unsetenv(OPTIONS_VARIABLE);
+
+  char * line = null;
+  while ((line = argz_next(marked, size, line))) {
+    bool unsaved = *line == UNSAVED_MARK;
+    argz_add(&window_options, &window_options_size, line + unsaved);
+    if (unsaved) {
+      note_unsaved_option(line + unsaved);
+    }
+  }
+  free(marked);
+  preset_changes(window_options, window_options_size);
 }
 
 /*

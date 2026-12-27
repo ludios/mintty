@@ -954,6 +954,46 @@ remember_changed_option(char * tag, uint i)
   changed_opts[i] = true;
 }
 
+/*
+ * Return the index of the option in a line.
+ *
+ *   line: the option, as name=value
+ */
+static int
+option_in_line(string line)
+{
+  char * name = strdup(line);
+  name[strcspn(name, "=")] = 0;
+  int i = find_option(true, name);
+  free(name);
+  return i;
+}
+
+/*
+ * Return whether an option was changed, but not saved.
+ *
+ *   line: the option, as name=value
+ */
+bool
+option_is_unsaved(string line)
+{
+  int i = option_in_line(line);
+  return i >= 0 && changed_opts[i];
+}
+
+/*
+ * Let an option be saved when the user saves the options the next time.
+ *
+ *   line: the option, as name=value
+ */
+void
+note_unsaved_option(string line)
+{
+  int i = option_in_line(line);
+  if (i >= 0)
+    remember_changed_option("unsaved", i);
+}
+
 static void
 remember_arg_option(char * tag, uint i)
 {
