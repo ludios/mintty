@@ -40,6 +40,7 @@ enum {
   WMF_EXITED,      // posted by the frame to itself: the tab's process has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
   WMF_FOCUS,       // likewise: give the keyboard to the current tab
+  WMF_MENU_CLOSED, // likewise: the system menu isn't shown anymore
 
   // To a tab.
   WMT_PLACE,       // sent: take a place within the frame:

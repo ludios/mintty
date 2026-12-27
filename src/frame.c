@@ -1120,6 +1120,14 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     when WM_INITMENU:
       win_update_menus(true);
       return 0;
+    when WM_UNINITMENUPOPUP:
+      if (HIWORD(lp) & MF_SYSMENU) {
+        PostMessageW(hwnd, WMF_MENU_CLOSED, 0, 0);
+      }
+    when WMF_MENU_CLOSED:
+      // If the menu was closed with Esc, Windows would swallow the next key.
+      EndMenu();
+      return 0;
     when WM_COMMAND or WM_SYSCOMMAND:
       if ((wp & ~0xF) < 0xF000) {  // mintty's items in the system menu
         if (frame_current) {
