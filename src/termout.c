@@ -3124,9 +3124,10 @@ do_winop(void)
   if (*cfg.suppress_win && contains(cfg.suppress_win, term.csi_argv[0]))
     // skip suppressed window operation
     return;
-  if (term.csi_argv[0] <= 10 && !tab_may_resize_frame())
+  if (term.csi_argv[0] <= 10 && !tab_may_resize_frame()) {
     // the window belongs to the tab that is shown
     return;
+  }
   switch (term.csi_argv[0]) {
     when 1: win_set_iconic(false);
     when 2: win_set_iconic(true);

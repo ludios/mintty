@@ -1047,8 +1047,9 @@ child_proc(void)
             pty_closed = true;
         }
         //printf("read %d\n", len);
-        if (len > 0)
+        if (len > 0) {
           tab_note_output();
+        }
         if (exited) {
           rest -= len;
         }
@@ -1667,8 +1668,9 @@ do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, b
 
   if (clone == 0) {  // prepare child process to spawn new terminal
     string set_dir = 0;
-    if (dir && *dir)
+    if (dir && *dir) {
       set_dir = strdup(dir);
+    }
     else if (in_cwd) {
       if (support_wsl) {
         if (child_dir && *child_dir)
@@ -1777,8 +1779,9 @@ do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, b
     if (icon_is_from_shortcut)
       setenv("MINTTY_ICON", cs__wcstoutf(cfg.icon), true);
 
-    if (tab_position != TAB_NOWHERE)
+    if (tab_position != TAB_NOWHERE) {
       tab_set_environment(tab_position);
+    }
 
     //setenv("MINTTY_CHILD", "1", true);
 

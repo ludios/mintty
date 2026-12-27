@@ -1747,8 +1747,9 @@ show_curchar_info(char tag)
 
   void show_char_msg(char * cs) {
     static char * prev = null;
-    if (0 != strcmp(cs ?: "", prev ?: ""))
+    if (0 != strcmp(cs ?: "", prev ?: "")) {
       win_cover_title(cs);
+    }
     if (prev)
       free(prev);
     prev = cs;

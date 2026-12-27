@@ -1214,8 +1214,9 @@ win_cover_title(string text)
 
   if (in_frame) {
     // The title of this tab's own window stays as it is.
-    if (!text)
+    if (!text) {
       PostMessage(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
+    }
     else if (tab_is_shown()) {
       wchar * wtext = cs__utftowcs(text);
       SetWindowTextW(top_wnd, wtext);
@@ -1282,8 +1283,9 @@ win_to_top(HWND to_top)
 
   SetForegroundWindow(to_top);
 
-  if (IsIconic(to_top))
+  if (IsIconic(to_top)) {
     ShowWindow(to_top, SW_RESTORE);
+  }
 }
 
 /*
@@ -1329,11 +1331,12 @@ win_switch(bool back, bool alternate)
 
   EnumWindows(collect, 0);
   qsort(windows, n, sizeof *windows, compare);
-  for (int i = 0; i < n; i++)
+  for (int i = 0; i < n; i++) {
     if (windows[i] == top_wnd) {
       win_to_top(windows[(i + (back ? n - 1 : 1)) % n]);
       break;
     }
+  }
   free(windows);
 }
 
@@ -2016,8 +2019,9 @@ win_set_pixels_zoom(int height, int width)
   // avoid resizing if no geometry yet available (#649?)
   if (!height || !width)  // early invocation
     return;
-  if (!tab_may_resize_frame())
+  if (!tab_may_resize_frame()) {
     return;
+  }
   if (in_frame) {
     // the list may have got another width since the last change of size
     RECT cr, wr;
@@ -2185,8 +2189,9 @@ win_publish_background(void)
 static void
 choose_background(void)
 {
-  if (!*cfg.bg_colours || is_arg_option("BackgroundColour"))
+  if (!*cfg.bg_colours || is_arg_option("BackgroundColour")) {
     return;
+  }
 
   char * list = strdup(cfg.bg_colours);
   char * next = list;
@@ -2195,22 +2200,26 @@ choose_background(void)
   int count = 0;
   char * item;
   while ((item = strsep(&next, ";"))) {
-    if (parse_colour(item, &choices[count]))
+    if (parse_colour(item, &choices[count])) {
       uses[count++] = 0;
-    else
+    }
+    else {
       print_opterror(stderr, _("Ignoring invalid value '%s' for option '%s'"),
                      false, item, "BackgroundColours");
+    }
   }
   free(list);
-  if (!count)
+  if (!count) {
     return;
+  }
 
   BOOL CALLBACK count_window(HWND w, LPARAM unused(lp))
   {
     colour used = (ULONG_PTR)GetPropW(w, BACKGROUND_PROPERTY);
     for (int i = 0; used && i < count; i++) {
-      if (choices[i] == used - 1)
+      if (choices[i] == used - 1) {
         uses[i]++;
+      }
     }
     return true;
   }
@@ -2218,8 +2227,9 @@ choose_background(void)
 
   int best = 0;
   for (int i = 1; i < count; i++) {
-    if (uses[i] < uses[best])
+    if (uses[i] < uses[best]) {
       best = i;
+    }
   }
   colour c = choices[best];
   char * value = asform("%u,%u,%u", red(c), green(c), blue(c));
@@ -2256,8 +2266,9 @@ win_dark_mode(HWND w)
 void
 win_set_window_theme(HWND w, bool dark)
 {
-  if (pSetWindowTheme)
+  if (pSetWindowTheme) {
     pSetWindowTheme(w, dark ? W("DarkMode_Explorer") : 0, NULL);
+  }
 }
 
 
@@ -2417,8 +2428,9 @@ win_set_chars_zoom(int rows, int cols)
 {
   trace_resize(("--- win_set_chars %d×%d\n", rows, cols));
 
-  if (!tab_may_resize_frame())
+  if (!tab_may_resize_frame()) {
     return;
+  }
   if (win_is_fullscreen)
     clear_fullscreen();
 
@@ -2523,13 +2535,16 @@ static int progress_percent = -1;
 void
 taskbar_progress(int i)
 {
-  if (i == (progress_percent >= 0 ? progress_percent : progress_state))
+  if (i == (progress_percent >= 0 ? progress_percent : progress_state)) {
     return;
-  if (i < 0)
+  }
+  if (i < 0) {
     progress_state = i;
+  }
   progress_percent = i;
-  if (tab_is_shown())
+  if (tab_is_shown()) {
     show_progress(i);
+  }
 }
 
 /*
@@ -2539,8 +2554,9 @@ void
 taskbar_restore_progress(void)
 {
   show_progress(progress_state ?: -9);
-  if (progress_percent >= 0)
+  if (progress_percent >= 0) {
     show_progress(progress_percent);
+  }
 }
 
 
@@ -2553,8 +2569,9 @@ flash_taskbar(bool enable)
 {
   static bool enabled;
   if (in_frame) {
-    if (enable && GetForegroundWindow() == top_wnd)
+    if (enable && GetForegroundWindow() == top_wnd) {
       return;  // the user sees in the list that there is something new
+    }
     enabled = !enable;  // other tabs may have changed it
   }
   if (enable != enabled) {
@@ -3079,8 +3096,9 @@ win_adjust_borders(int t_width, int t_height)
 
   if (term.app_scrollbar || cfg.scrollbar)
     width += GetSystemMetrics(SM_CXVSCROLL);
-  if (in_frame)
+  if (in_frame) {
     width += SendMessageW(top_wnd, WMF_SIDE_WIDTH, (WPARAM)wnd, 0);
+  }
 
   extra_width = width - (cr.right - cr.left);
   extra_height = height - (cr.bottom - cr.top);
@@ -3098,8 +3116,9 @@ win_adjust_borders(int t_width, int t_height)
 static void
 fix_zoomed()
 {
-  if (in_frame)
+  if (in_frame) {
     return;  // up to the frame
+  }
   //printf("<fix_zoomed %d\n", IsZoomed(top_wnd));
   if (IsZoomed(top_wnd)) {
     // ensure window will be maximised after changed monitor dimensions, e.g.
@@ -3478,8 +3497,9 @@ default_size(void)
 void
 win_update_transparency(int trans, bool opaque)
 {
-  if (!tab_is_shown())
+  if (!tab_is_shown()) {
     return;
+  }
 
   //printf("win_update_transparency %d opaque %d\n", trans, opaque);
   if (trans == TR_GLASS)
@@ -3523,8 +3543,9 @@ uint
 win_get_dpi(HWND w)
 {
   uint x, y = 96;
-  if (per_monitor_dpi_aware && pGetDpiForMonitor)
+  if (per_monitor_dpi_aware && pGetDpiForMonitor) {
     pGetDpiForMonitor(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), 0, &x, &y);
+  }
   return y;
 }
 
@@ -4142,8 +4163,9 @@ static struct {
 #endif
 
   LRESULT tab_result;
-  if (in_frame && tab_proc(message, wp, lp, &tab_result))
+  if (in_frame && tab_proc(message, wp, lp, &tab_result)) {
     return tab_result;
+  }
 
   switch (message) {
     when WM_NCCREATE:
@@ -4658,8 +4680,9 @@ static struct {
         if (win_title_menu(false))
           return 0;
       }
-      if (in_frame)
+      if (in_frame) {
         return 0;
+      }
     when WM_NCMBUTTONDOWN or WM_NCMBUTTONDBLCLK:
       if (in_client_area(wnd, lp)) {
         if (win_mouse_click(MBT_MIDDLE, screentoclient(wnd, lp)))
@@ -7231,8 +7254,9 @@ static int dynfonts = 0;
   }
 
   tab_find_frame();
-  if (!in_frame)
+  if (!in_frame) {
     choose_background();
+  }
   copy_config("main after -o", &file_cfg, &cfg);
   tab_load_options();
   load_configured_theme();
@@ -7318,8 +7342,9 @@ static int dynfonts = 0;
   bool is_frame = cfg.tabs && !in_frame && cfg.window && fork_frame();
 
   // A process doesn't inherit these fonts from the one that it was forked from.
-  if (!is_frame)
+  if (!is_frame) {
     handle_file_resources(W("fonts/*"), add_font);
+  }
 
   load_dwm_funcs();  // must be called after the fork() above!
 
@@ -7652,12 +7677,14 @@ static int dynfonts = 0;
     large_icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_MAINICON));
 
   if (is_frame) {
-    if (pSetPreferredAppMode)
+    if (pSetPreferredAppMode) {
       pSetPreferredAppMode(1); /* AllowDark */
+    }
     return frame_main(wclass, large_icon, small_icon, app_id);
   }
-  if (!in_frame)
+  if (!in_frame) {
     tab_find_frame();
+  }
 
   // The window class.
   window_class = wclass;
@@ -7730,8 +7757,9 @@ static int dynfonts = 0;
   }
 
   // Figure out whether to setup window with horizontal scrollbar
-  if (in_frame)
+  if (in_frame) {
     horbar = false;  // not supported there
+  }
 
   int _horbar = horbar;
   if (horbar == 1) {
@@ -8032,8 +8060,9 @@ static int dynfonts = 0;
   }
 
   set_up_window();
-  if (!in_frame)
+  if (!in_frame) {
     configure_taskbar(app_id);
+  }
 
   // Correct autoplacement, which likes to put part of the window under the
   // taskbar when the window size approaches the work area size.
@@ -8208,10 +8237,12 @@ static int dynfonts = 0;
   // we run an initial contents update before showing the window.
   win_paint();
   // Finally show the window.
-  if (in_frame)
+  if (in_frame) {
     tab_show(show_cmd);
-  else
+  }
+  else {
     ShowWindow(wnd, show_cmd);
+  }
   // and grab focus again, just in case and for Windows 11
   // (https://github.com/mintty/mintty/issues/1113#issuecomment-1210278957)
   // Skip when hidden (-w hide) to avoid spurious foreground activation.

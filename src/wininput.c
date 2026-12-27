@@ -787,8 +787,9 @@ win_init_menus(bool with_tabs)
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_COPYTITLE, _W("Copy &Title"));
     //__ System menu:
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_OPTIONS, _W("&Options..."));
-    if (with_tabs)
+    if (with_tabs) {
       InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_TAB_CWD, 0);
+    }
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_NEW, 0);
   }
 
@@ -1485,8 +1486,9 @@ tab_recent(mod_keys mods, enum tab_command command)
 {
   tab_command(command);
   recent_mods = mods & (MDK_CTRL | MDK_ALT | MDK_WIN);
-  if (!recent_mods)
+  if (!recent_mods) {
     tab_command(TAB_RECENT_DONE);
+  }
 }
 
 /*
@@ -2065,11 +2067,13 @@ function_def(char * cmd)
 static void
 send_syscommand2(WPARAM cmd, LPARAM p)
 {
-  if (in_frame && cmd >= 0xF000)
+  if (in_frame && cmd >= 0xF000) {
     // The frame may open a menu, and this tab shall go on meanwhile.
     PostMessage(top_wnd, WM_SYSCOMMAND, cmd, p);
-  else
+  }
+  else {
     SendMessage(cmd < 0xF000 ? wnd : top_wnd, WM_SYSCOMMAND, cmd, p);
+  }
 }
 
 static void
@@ -2681,19 +2685,23 @@ pick_tab_key(uint key, mod_keys mods, uint scancode)
   char letter[2] = {key, 0};
   char f_key[4];
   string name = null;
-  if (('A' <= key && key <= 'Z') || ('0' <= key && key <= '9'))
+  if (('A' <= key && key <= 'Z') || ('0' <= key && key <= '9')) {
     name = letter;
+  }
   else {
-    for (uint i = 0; i < lengthof(vktab); i++)
-      if (key == vktab[i].vkey)
+    for (uint i = 0; i < lengthof(vktab); i++) {
+      if (key == vktab[i].vkey) {
         name = vktab[i].nam;
+      }
+    }
   }
   if (VK_F1 <= key && key <= VK_F24) {
     snprintf(f_key, sizeof f_key, "F%u", key - VK_F1 + 1);
     name = f_key;
   }
-  if (!name || !(mods & ~MDK_SHIFT))
+  if (!name || !(mods & ~MDK_SHIFT)) {
     return false;
+  }
 
   char * tag = asform("%s%s%s%s+%s",
                       mods & MDK_CTRL  ? "C" : "",
@@ -2702,8 +2710,9 @@ pick_tab_key(uint key, mod_keys mods, uint scancode)
                       mods & MDK_WIN   ? "W" : "",
                       name);
   int ret = pick_key_function(cfg.tab_keys, tag, 0, key, mods, 0, scancode);
-  if (!ret)
+  if (!ret) {
     ret = pick_key_function(default_tab_keys, tag, 0, key, mods, 0, scancode);
+  }
   free(tag);
   return ret;
 }
@@ -2747,8 +2756,9 @@ tab_key_label(string function)
   char * seen = strdup(";");
   while ((item = strsep(&next, ";"))) {
     char * colon = strchr(item, ':');
-    if (!colon)
+    if (!colon) {
       continue;
+    }
     *colon = 0;
     item += strspn(item, "\\\r\n\t ");  // from the end of the previous line
     // an earlier item for the same key wins
@@ -2756,21 +2766,26 @@ tab_key_label(string function)
     bool known = strstr(seen, mark);
     strappend(seen, mark + 1);
     free(mark);
-    if (known || strcmp(colon + 1, function))
+    if (known || strcmp(colon + 1, function)) {
       continue;
+    }
 
     char * plus = strchr(item, '+');
     string name = plus ? plus + 1 : item;
     if (plus) {
       *plus = 0;
-      if (strchr(item, 'C'))
+      if (strchr(item, 'C')) {
         add(_W("Ctrl+"));
-      if (strchr(item, 'A'))
+      }
+      if (strchr(item, 'A')) {
         add(_W("Alt+"));
-      if (strchr(item, 'S'))
+      }
+      if (strchr(item, 'S')) {
         add(_W("Shift+"));
-      if (strchr(item, 'W'))
+      }
+      if (strchr(item, 'W')) {
         add(W("Win+"));
+      }
     }
     wchar * wname = cs__utftowcs(!strcmp(name, "Prior") ? "PgUp" :
                                  !strcmp(name, "Next") ? "PgDn" : name);
@@ -3231,8 +3246,9 @@ C	M	+C	+A	"	"
 
   // An exit of the shell comes without a warning, and then it is too late to
   // find out where to open the tab again.
-  if (in_frame && !repeat && (key == VK_RETURN || (key == 'D' && mods == MDK_CTRL)))
+  if (in_frame && !repeat && (key == VK_RETURN || (key == 'D' && mods == MDK_CTRL))) {
     tab_tell_origin();
+  }
 
   // check whether to skip shortcut handling (DECSET 7783)
   // but do not skip user-defined functions (#1351)
@@ -3373,12 +3389,15 @@ C	M	+C	+A	"	"
     // because the user must always be able to go to another tab.
     if (allow_tab_key) {
       int ret = pick_tab_key(key, mods, scancode);
-      if (ret == true)
+      if (ret == true) {
         return true;
-      if (ret == -1)
+      }
+      if (ret == -1) {
         allow_shortcut = false;
-      if (recent_mods && key != VK_CONTROL && key != VK_SHIFT)
+      }
+      if (recent_mods && key != VK_CONTROL && key != VK_SHIFT) {
         return true;  // the keys don't belong to the terminal now
+      }
     }
 
     // If a user-defined key definition overrides a built-in shortcut 

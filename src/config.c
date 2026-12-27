@@ -990,8 +990,9 @@ void
 note_unsaved_option(string line)
 {
   int i = option_in_line(line);
-  if (i >= 0)
+  if (i >= 0) {
     remember_changed_option("unsaved", i);
+  }
 }
 
 static void
@@ -1717,15 +1718,19 @@ load_scheme(string cs)
 bool
 load_configured_theme(void)
 {
-  if (*cfg.colour_scheme)
+  if (*cfg.colour_scheme) {
     // accept previously stored colour scheme for compatibility
     load_scheme(cfg.colour_scheme);
-  else if (*cfg.dark_theme && is_win_dark_mode())
+  }
+  else if (*cfg.dark_theme && is_win_dark_mode()) {
     load_theme(cfg.dark_theme);
-  else if (*cfg.theme_file)
+  }
+  else if (*cfg.theme_file) {
     load_theme(cfg.theme_file);
-  else
+  }
+  else {
     return false;
+  }
   return true;
 }
 
@@ -1832,8 +1837,9 @@ load_config(string filename, int to_save)
   if (file) {
     char * line;
     while ((line = read_config_line(file))) {
-      if (*line && *line != '#')
+      if (*line && *line != '#') {
         parse_option(&cfg, line, true);
+      }
       free(line);
     }
     fclose(file);
@@ -2028,8 +2034,9 @@ option_line(const config * conf, uint i)
     }
     when OPT_COLOUR_PAIR: {
       colour_pair p = *(colour_pair *)val_p;
-      if (p.fg == p.bg)
+      if (p.fg == p.bg) {
         return asform("%s=%u,%u,%u", name, red(p.fg), green(p.fg), blue(p.fg));
+      }
       return asform("%s=%u,%u,%u;%u,%u,%u", name,
                     red(p.fg), green(p.fg), blue(p.fg),
                     red(p.bg), green(p.bg), blue(p.bg));
@@ -2051,13 +2058,15 @@ static int
 changed_option_of(string line)
 {
   int len = strcspn(line, "=");
-  while (len && isspace((uchar)line[len - 1]))
+  while (len && isspace((uchar)line[len - 1])) {
     len--;
+  }
   for (uint i = 0; i < lengthof(options); i++) {
     if (!strncasecmp(line, options[i].name, len) && !options[i].name[len]) {
       for (uint j = 0; j < lengthof(options); j++) {
-        if (changed_opts[j] && options[j].offset == options[i].offset)
+        if (changed_opts[j] && options[j].offset == options[i].offset) {
           return j;
+        }
       }
       return -1;
     }
@@ -2088,16 +2097,18 @@ save_config(void)
       int i = changed_option_of(line);
       if (i >= 0) {
         free(line);
-        if (written[i] || options[i].type & OPT_LEGACY)
+        if (written[i] || options[i].type & OPT_LEGACY) {
           continue;
+        }
         line = option_line(&file_cfg, i);
         written[i] = true;
       }
       lines = renewn(lines, count + 1);
       lines[count++] = line;
     }
-    if (ferror(file))
+    if (ferror(file)) {
       error = errno ?: EIO;
+    }
     fclose(file);
   }
   for (uint i = 0; i < lengthof(options); i++) {
@@ -2110,12 +2121,15 @@ save_config(void)
   if (!error) {
     file = fopen(filename, "w");
     bool failed = !file;
-    for (int n = 0; n < count && !failed; n++)
+    for (int n = 0; n < count && !failed; n++) {
       failed = fprintf(file, "%s\n", lines[n]) < 0;
-    if (file && fclose(file))
+    }
+    if (file && fclose(file)) {
       failed = true;
-    if (failed)
+    }
+    if (failed) {
       error = errno ?: EIO;
+    }
   }
 
   if (error) {
@@ -2134,11 +2148,13 @@ save_config(void)
       delete(msg);
     }
   }
-  else
+  else {
     memset(changed_opts, 0, sizeof changed_opts);
+  }
 
-  for (int n = 0; n < count; n++)
+  for (int n = 0; n < count; n++) {
     free(lines[n]);
+  }
   free(lines);
   delete(filename);
   return !error;
@@ -2248,12 +2264,14 @@ apply_changes(char * changes, size_t size, bool saved)
   char * line = null;
   while ((line = argz_next(changes, size, line))) {
     int i = parse_option(&new_cfg, line, true);
-    if (i >= 0)
+    if (i >= 0) {
       remember_changed_option("changes", i);
+    }
   }
   use_new_config();
-  if (saved)
+  if (saved) {
     memset(changed_opts, 0, sizeof changed_opts);
+  }
 }
 
 /*
@@ -2266,8 +2284,9 @@ void
 preset_changes(char * changes, size_t size)
 {
   char * line = null;
-  while ((line = argz_next(changes, size, line)))
+  while ((line = argz_next(changes, size, line))) {
     parse_option(&file_cfg, line, true);
+  }
   copy_config("preset", &cfg, &file_cfg);
 }
 
