@@ -42,6 +42,10 @@ enum {
   WMF_FOCUS,       // likewise: give the keyboard to the current tab
 
   // To a tab.
+  WMT_PLACE,       // sent: take a place within the frame:
+                   // WPARAM: its left side, and TAB_VISIBLE if it shall appear;
+                   // LPARAM: its width and height
+  WMT_FOCUS,       // sent: take the keyboard
   WMT_FULLSCREEN,  // posted: WPARAM: whether the frame is in full screen
   WMT_DPI,         // posted to hidden tabs: WPARAM: the new resolution
   WMT_CLOSE,       // posted: end without asking
@@ -49,6 +53,8 @@ enum {
   WMT_TRANSPARENCY,// posted: WPARAM: new transparency
   WMT_OPTIONS,     // posted by a tab to itself: apply the options it got
 };
+
+#define TAB_VISIBLE  0x10000
 
 // What WM_COPYDATA carries (dwData). All are strings that end in a null byte,
 // one after the other (see argz_add).

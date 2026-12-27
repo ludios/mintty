@@ -352,6 +352,14 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       if (!tab_is_shown() && term.report_focus) {
         redraw_until = GetTickCount() + REDRAW_TIME;
       }
+    when WMT_PLACE:
+      SetWindowPos(wnd, wp & TAB_VISIBLE ? HWND_TOP : null,
+                   LOWORD(wp), 0, LOWORD(lp), HIWORD(lp),
+                   SWP_NOACTIVATE | (wp & TAB_VISIBLE ? SWP_SHOWWINDOW : SWP_NOZORDER));
+      return true;
+    when WMT_FOCUS:
+      SetFocus(wnd);
+      return true;
     when WMT_FULLSCREEN:
       win_is_fullscreen = wp;
       return true;

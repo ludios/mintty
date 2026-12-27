@@ -66,20 +66,23 @@ static bool dragging_grip = false;
 static int grip_offset;       // from the line beside the list to the mouse pointer
 
 
+static void place_tab(struct frame_tab * tab);
 static void cover_terminal(bool cover);
 
 
-/* Tabs that hang */
+/* Talking to tabs */
 
 /*
- * Return whether a tab responds now, and note it. Every call that waits for
- * a tab must be preceded by this, so that the frame never waits for a tab
- * that hangs.
+ * Send a message to a tab, and wait until it is handled, but not for long if
+ * the tab hangs. The frame must not use any functions that wait for a tab
+ * without a limit, such as SendMessage, and SetWindowPos for a tab's window.
+ *
+ *   returns whether the tab responded, which is also noted in tab->hung
  */
 static bool
-responds(struct frame_tab * tab)
+tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
 {
-  bool hung = !SendMessageTimeoutW(tab->wnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG,
+  bool hung = !SendMessageTimeoutW(tab->wnd, message, wp, lp, SMTO_ABORTIFHUNG,
                                    tab->hung ? HUNG_TAB_TIMEOUT : TAB_TIMEOUT, null);
   if (hung != tab->hung) {
     tab->hung = hung;
@@ -89,12 +92,19 @@ responds(struct frame_tab * tab)
                         GetCurrentThreadId(), false);
     }
     else if (tab == frame_current) {
+      place_tab(tab);  // it may have missed something
       cover_terminal(false);
     }
     frame_focus_terminal();
     list_update();
   }
   return !hung;
+}
+
+static bool
+responds(struct frame_tab * tab)
+{
+  return tell(tab, WM_NULL, 0, 0);
 }
 
 /*
@@ -145,33 +155,27 @@ list_width(int client_width)
 }
 
 /*
- * Return the flags for SetWindowPos that are right for a tab's window.
- * Usually, the call returns after the tab has got its new size, or is shown.
+ * Return the place of the terminal in the frame's client area.
  */
-static UINT
-place_flags(struct frame_tab * tab)
+static RECT
+terminal_rect(void)
 {
-  return SWP_NOACTIVATE | (responds(tab) ? 0 : SWP_ASYNCWINDOWPOS);
+  RECT r;
+  GetClientRect(top_wnd, &r);
+  r.left = list_width(r.right) + line_width();
+  r.right = max(r.left, r.right);
+  return r;
 }
 
 /*
- * Give a window the place of the terminal.
- *
- *   insert_after, flags: for SetWindowPos
+ * Give a tab its place, and show it if it is the current one.
  */
-static void
-place_beside_list(HWND hwnd, HWND insert_after, UINT flags)
-{
-  RECT cr;
-  GetClientRect(top_wnd, &cr);
-  int left = list_width(cr.right) + line_width();
-  SetWindowPos(hwnd, insert_after, left, 0, max(cr.right - left, 0), cr.bottom, flags);
-}
-
 static void
 place_tab(struct frame_tab * tab)
 {
-  place_beside_list(tab->wnd, null, SWP_NOZORDER | place_flags(tab));
+  RECT r = terminal_rect();
+  tell(tab, WMT_PLACE, r.left | (tab == frame_current ? TAB_VISIBLE : 0),
+       MAKELPARAM(r.right - r.left, r.bottom));
 }
 
 /*
@@ -181,8 +185,9 @@ place_tab(struct frame_tab * tab)
 static void
 cover_terminal(bool cover)
 {
-  place_beside_list(note_wnd, HWND_TOP,
-                    SWP_NOACTIVATE | (cover ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+  RECT r = terminal_rect();
+  SetWindowPos(note_wnd, HWND_TOP, r.left, 0, r.right - r.left, r.bottom,
+               SWP_NOACTIVATE | (cover ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 }
 
 /*
@@ -333,13 +338,15 @@ frame_focus_terminal(void)
     SetFocus(top_wnd);
     return;
   }
-  SetFocus(frame_current->wnd);
-  if (GetFocus() != frame_current->wnd) {
+  if (GetFocus() != frame_current->wnd
+      && tell(frame_current, WMT_FOCUS, 0, 0)
+      && GetFocus() != frame_current->wnd)
+  {
     // Windows makes the threads of a parent and its child windows share the
     // focus. But it ends that when the tab closes a dialog.
     AttachThreadInput(GetCurrentThreadId(),
                       GetWindowThreadProcessId(frame_current->wnd, null), true);
-    SetFocus(frame_current->wnd);
+    tell(frame_current, WMT_FOCUS, 0, 0);
   }
 }
 
@@ -369,8 +376,6 @@ frame_show_tab(struct frame_tab * tab)
   // The old tab stays visible until the new one has its size, and what it
   // has drawn remains on the screen until the new one has drawn.
   place_tab(tab);
-  SetWindowPos(tab->wnd, HWND_TOP, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | place_flags(tab));
   cover_terminal(tab->hung);
   frame_focus_terminal();
   if (old) {
@@ -488,9 +493,8 @@ reopen_tab(void)
   sprintf(position, "%d", closed[closed_count].position);
   argz_add(&what, &size, position);
   argz_append(&what, &size, closed[closed_count].origin, closed[closed_count].origin_size);
-  SendMessageTimeoutW(frame_current->wnd, WM_COPYDATA, (WPARAM)top_wnd,
-                      (LPARAM)&(COPYDATASTRUCT){COPY_REOPEN, size, what},
-                      SMTO_ABORTIFHUNG, TAB_TIMEOUT, null);
+  tell(frame_current, WM_COPYDATA, (WPARAM)top_wnd,
+       (LPARAM)&(COPYDATASTRUCT){COPY_REOPEN, size, what});
   free(what);
   free(closed[closed_count].origin);
 }
@@ -875,8 +879,7 @@ receive_data(struct frame_tab * tab, COPYDATASTRUCT * data)
   else if (data->dwData == COPY_OPTIONS || data->dwData == COPY_SAVED_OPTIONS) {
     for (int i = 0; i < frame_tab_count; i++) {
       if (frame_tabs[i] != tab) {
-        SendMessageTimeoutW(frame_tabs[i]->wnd, WM_COPYDATA, (WPARAM)top_wnd, (LPARAM)data,
-                            SMTO_ABORTIFHUNG, TAB_TIMEOUT, null);
+        tell(frame_tabs[i], WM_COPYDATA, (WPARAM)top_wnd, (LPARAM)data);
       }
     }
     preset_changes(data->lpData, data->cbData);
@@ -927,8 +930,8 @@ resolution_changed(WPARAM wp, LPARAM lp)
     }
   }
   // The current tab also moves the frame to where Windows suggests (lp).
-  if (frame_current && responds(frame_current)) {
-    SendMessageW(frame_current->wnd, WM_DPICHANGED, wp, lp);
+  if (frame_current) {
+    tell(frame_current, WM_DPICHANGED, wp, lp);
   }
   layout();
 }
@@ -1046,13 +1049,14 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       }
 
     when WM_ENTERSIZEMOVE or WM_EXITSIZEMOVE:
-      if (frame_current && responds(frame_current)) {
-        SendMessageW(frame_current->wnd, message, 0, 0);
+      if (frame_current) {
+        tell(frame_current, message, 0, 0);
       }
     when WM_SIZING:
       // The size of the frame follows from that of the terminal.
-      if (frame_current && responds(frame_current)) {
-        return SendMessageW(frame_current->wnd, message, wp, lp);
+      if (frame_current) {
+        tell(frame_current, message, wp, lp);
+        return true;
       }
     when WM_GETMINMAXINFO:
       ((MINMAXINFO *)lp)->ptMinTrackSize.x = scale(MIN_LIST_WIDTH + 2 * MIN_TERMINAL_WIDTH);
