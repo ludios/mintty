@@ -10,7 +10,8 @@ Window handling
 
 Configuration
   * Save only the options that were changed, so that settings in the config file that changed meanwhile, e.g. from another window, persist.
-  * Fix fonts in the `fonts` subdirectory of the config directory not being found if mintty detached itself from its caller, as it does when started from a shortcut.
+  * Fix fonts in the `fonts` subdirectory of the config directory not being found if mintty detached itself from its caller.
+  * Tell the user also if reading or writing the config file fails while saving options, not only if opening it fails.
 
 Terminal features
   * Support DECRQM 2026 (synchronized output).
