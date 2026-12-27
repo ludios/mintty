@@ -63,6 +63,7 @@ static HWND note_wnd;         // covers the place of a terminal that can't be dr
 static bool active = false;   // whether the frame is the active window
 static bool closing = false;  // whether all tabs were told to end
 static bool dragging_grip = false;
+static int old_width;         // the setting TabsWidth before that
 static int grip_offset;       // from the line beside the list to the mouse pointer
 
 
@@ -863,11 +864,14 @@ hold_grip(bool hold, int x)
     RECT cr;
     GetClientRect(top_wnd, &cr);
     grip_offset = x - list_width(cr.right);
+    old_width = cfg.tabs_width;
     SetCapture(top_wnd);
   }
   else {
     ReleaseCapture();
-    save_int_option("TabsWidth", cfg.tabs_width);
+    if (cfg.tabs_width != old_width) {
+      save_int_option("TabsWidth", cfg.tabs_width);
+    }
   }
   if (frame_current) {
     PostMessageW(frame_current->wnd, hold ? WM_ENTERSIZEMOVE : WM_EXITSIZEMOVE, 0, 0);
@@ -996,6 +1000,7 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       win_update_backdrop(lp & 1, lp & 2);
       return 0;
     when WMF_TRANSPARENCY:
+      cfg.transparency = lp;
       for (int i = 0; i < frame_tab_count; i++) {
         PostMessageW(frame_tabs[i]->wnd, WMT_TRANSPARENCY, lp, 0);
       }

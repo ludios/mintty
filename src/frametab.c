@@ -191,6 +191,7 @@ tab_show(int show_cmd)
 {
   was_shown = true;
   SendMessageW(top_wnd, WMF_SHOW, (WPARAM)wnd, show_cmd);
+  tab_tell_origin();
 }
 
 
