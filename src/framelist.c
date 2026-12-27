@@ -166,7 +166,7 @@ choose_fonts(void)
     DeleteObject(symbol_font);
   }
 
-  // the font that Windows uses for menus, dialogs and lists
+  // the font of message boxes, which most programs also use for lists
   BOOL (WINAPI * get_info_for_dpi)(UINT, UINT, PVOID, UINT, UINT) =
     load_library_func("user32.dll", "SystemParametersInfoForDpi");
   NONCLIENTMETRICSW metrics = {.cbSize = sizeof metrics};
@@ -283,7 +283,7 @@ format_state(wchar * buf, struct frame_tab * tab)
 }
 
 /*
- * Return a hash value of everything that a row shows, except its hover state.
+ * Return a hash value of everything that a row shows.
  *
  *   state: the text on the right side
  */

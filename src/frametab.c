@@ -246,7 +246,7 @@ tab_may_resize_frame(void)
  * Ask the frame for something. In the frame's process, this is for the
  * current tab. In a window without a list of tabs, it does nothing.
  *
- *   returns after the frame has done it
+ * This waits for the frame, but not for a tab that it opens or closes.
  */
 void
 tab_command(enum tab_command command)

@@ -3385,8 +3385,8 @@ C	M	+C	+A	"	"
       }
     }
 
-    // Keys for tabs. Programs that switch off shortcuts don't get them,
-    // because the user must always be able to go to another tab.
+    // Keys for tabs. They also work while a program has switched off the
+    // shortcuts, because the user must always be able to go to another tab.
     if (allow_tab_key) {
       int ret = pick_tab_key(key, mods, scancode);
       if (ret == true) {
