@@ -2060,7 +2060,11 @@ function_def(char * cmd)
 static void
 send_syscommand2(WPARAM cmd, LPARAM p)
 {
-  SendMessage(cmd < 0xF000 ? wnd : top_wnd, WM_SYSCOMMAND, cmd, p);
+  if (in_frame && cmd >= 0xF000)
+    // The frame may open a menu, and this tab shall go on meanwhile.
+    PostMessage(top_wnd, WM_SYSCOMMAND, cmd, p);
+  else
+    SendMessage(cmd < 0xF000 ? wnd : top_wnd, WM_SYSCOMMAND, cmd, p);
 }
 
 static void
