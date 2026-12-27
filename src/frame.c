@@ -379,7 +379,7 @@ frame_show_tab(struct frame_tab * tab)
   cover_terminal(tab->hung);
   frame_focus_terminal();
   if (old) {
-    ShowWindowAsync(old->wnd, SW_HIDE);
+    SendNotifyMessageW(old->wnd, WMT_HIDE, 0, 0);
     PostMessageW(old->wnd, WM_ACTIVATE, WA_INACTIVE, 0);
   }
   PostMessageW(tab->wnd, WM_ACTIVATE, active ? WA_ACTIVE : WA_INACTIVE, 0);

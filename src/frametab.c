@@ -366,6 +366,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
                    LOWORD(wp), 0, LOWORD(lp), HIWORD(lp),
                    SWP_NOACTIVATE | (wp & TAB_VISIBLE ? SWP_SHOWWINDOW : SWP_NOZORDER));
       return true;
+    when WMT_HIDE:
+      ShowWindow(wnd, SW_HIDE);
+      return true;
     when WMT_FOCUS:
       SetFocus(wnd);
       return true;

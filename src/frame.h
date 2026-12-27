@@ -47,6 +47,8 @@ enum {
   WMT_PLACE,       // sent: take a place within the frame:
                    // WPARAM: its left side, and TAB_VISIBLE if it shall appear;
                    // LPARAM: its width and height
+  WMT_HIDE,        // sent, without waiting: disappear; so this can't overtake a
+                   // WMT_PLACE, nor the other way round
   WMT_FOCUS,       // sent: take the keyboard
   WMT_FULLSCREEN,  // posted: WPARAM: whether the frame is in full screen
   WMT_DPI,         // posted to hidden tabs: WPARAM: the new resolution
