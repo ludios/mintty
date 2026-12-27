@@ -254,6 +254,7 @@ typedef struct {
   string menu_ctrlmenu;
   string menu_title_ctrl_l;
   string menu_title_ctrl_r;
+  string bg_colours;
   bool tabs;
   int tabs_width;
   wstring tab_keys;
@@ -315,6 +316,7 @@ extern void apply_config(bool save);
 extern void apply_changes(char * changes, size_t size, bool saved);
 extern void preset_changes(char * changes, size_t size);
 extern void save_int_option(string name, int value);
+extern bool is_arg_option(string name);
 extern bool load_configured_theme(void);
 extern char * save_filename(char * suf);
 // In a configuration parameter list, map tag to value

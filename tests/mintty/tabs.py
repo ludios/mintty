@@ -64,10 +64,12 @@ class Window(object):
         script = os.path.join(self.directory.name, "tab")
         with open(script, "w") as file:
             file.write(SCRIPT)
+        before = winkeys.foreground_window()
         self.process = subprocess.Popen(
             [MINTTY, "--config", self.config_path, "--position", "700,50", "--exec", "sh", script],
             env=dict(os.environ, TABS_DIR=self.directory.name), cwd="/tmp")
         try:
+            wait_for(True, lambda: winkeys.foreground_window() != before)
             self.expect("1 /tmp")
             self.handle = winkeys.foreground_window()
             for number in range(2, self.tabs + 1):
@@ -139,6 +141,11 @@ class Window(object):
         rect.top += row * ROW_HEIGHT
         rect.bottom = rect.top + ROW_HEIGHT
         return rect
+
+    def terminal_colours(self):
+        """Return the set of the colours in the current tab's terminal."""
+        terminal = winkeys.child_window(self.handle, "mintty")  # the topmost one
+        return winkeys.colours(winkeys.window_rect(terminal))
 
     def open_options(self):
         """Open the Options dialog, with keys."""
@@ -338,6 +345,17 @@ class TabTests(object):
             winkeys.drag((first.left + 50, first.top + 10), (last.left + 50, last.bottom - 3))
             window.expect("1 /tmp")
             AssertEQ(window.order(), [1, 4, 2, 3])
+
+    def test_BackgroundColours(self):
+        """Each window gets another colour of the list, for all its tabs."""
+        first, second = (10, 60, 10), (60, 10, 10)
+        with Window(1, "BackgroundColours=10,60,10;60,10,10") as window:
+            AssertEQ(wait_for(True, lambda: first in window.terminal_colours()), True)
+            with Window(1, "BackgroundColours=10,60,10;60,10,10") as other:
+                AssertEQ(wait_for(True, lambda: second in other.terminal_colours()), True)
+                other.press("ctrl+t")
+                other.expect("2 /tmp")
+                AssertEQ(wait_for(True, lambda: second in other.terminal_colours()), True)
 
     def test_Options_ApplyToAllTabs(self):
         with Window(2, "# a comment") as window:

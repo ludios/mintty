@@ -775,6 +775,7 @@ receive_data(struct frame_tab * tab, COPYDATASTRUCT * data)
     }
     preset_changes(data->lpData, data->cbData);
     load_configured_theme();
+    win_publish_background();
     list_reconfig();
     layout();
   }
@@ -1036,6 +1037,7 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
                                   WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                   CW_USEDEFAULT, 0, 0, 0,
                                   null, null, inst, null);
+  win_publish_background();
   dpi = win_get_dpi(top_wnd);
   list_create(top_wnd);
   list_set_dpi(dpi);

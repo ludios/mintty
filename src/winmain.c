@@ -2716,6 +2716,72 @@ win_update_blur_and_glass(bool opaque)
 }
 
 
+/* The background colour of a window */
+
+// The window property with a window's background colour plus 1.
+#define BACKGROUND_PROPERTY  W("mintty-background")
+
+/*
+ * Let other mintty processes know which background colour this window has.
+ */
+void
+win_publish_background(void)
+{
+  SetPropW(top_wnd, BACKGROUND_PROPERTY, (HANDLE)(ULONG_PTR)(cfg.bg_colour + 1));
+}
+
+/*
+ * Choose a background colour for a new window from BackgroundColours: the
+ * first of those that the fewest other windows have. But if the command line
+ * sets BackgroundColour, that is it.
+ */
+static void
+choose_background(void)
+{
+  if (!*cfg.bg_colours || is_arg_option("BackgroundColour"))
+    return;
+
+  char * next = strdup(cfg.bg_colours);
+  colour choices[strlen(next) + 1];
+  int uses[lengthof(choices)];
+  int count = 0;
+  char * item;
+  while ((item = strsep(&next, ";"))) {
+    if (parse_colour(item, &choices[count]))
+      uses[count++] = 0;
+    else
+      print_opterror(stderr, _("Ignoring invalid value '%s' for option '%s'"),
+                     false, item, "BackgroundColours");
+  }
+  if (!count)
+    return;
+
+  BOOL CALLBACK count_window(HWND w, LPARAM unused(lp))
+  {
+    colour used = (ULONG_PTR)GetPropW(w, BACKGROUND_PROPERTY);
+    for (int i = 0; used && i < count; i++) {
+      if (choices[i] == used - 1)
+        uses[i]++;
+    }
+    return true;
+  }
+  EnumWindows(count_window, 0);
+
+  int best = 0;
+  for (int i = 1; i < count; i++) {
+    if (uses[i] < uses[best])
+      best = i;
+  }
+  colour c = choices[best];
+  char * value = asform("%u,%u,%u", red(c), green(c), blue(c));
+  set_arg_option("BackgroundColour", value);
+  char * line = asform("BackgroundColour=%s", value);
+  tab_remember_options(line, strlen(line) + 1);
+  free(line);
+  free(value);
+}
+
+
 void
 win_dark_mode(HWND w)
 {
@@ -4145,6 +4211,7 @@ win_reconfig(void)
   }
 
   font_cs_reconfig(font_changed);
+  win_publish_background();
 }
 
 static bool
@@ -7915,6 +7982,8 @@ static int dynfonts = 0;
   }
 
   tab_find_frame();
+  if (!in_frame)
+    choose_background();
   copy_config("main after -o", &file_cfg, &cfg);
   tab_load_options();
   load_configured_theme();
@@ -8505,6 +8574,7 @@ static int dynfonts = 0;
                           top_wnd, null, inst, null);
     tab_add();
   }
+  win_publish_background();
   trace_winsize("createwindow");
   if (horbar) {
     // fix broken height

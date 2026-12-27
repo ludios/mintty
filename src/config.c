@@ -47,6 +47,7 @@ const config default_cfg = {
   .bold_colour = (colour)-1,
   .blink_colour = (colour)-1,
   .bg_colour = 0x000000,
+  .bg_colours = "",
   .cursor_colour = 0xBFBFBF,
   .tek_fg_colour = (colour)-1,
   .tek_bg_colour = (colour)-1,
@@ -629,6 +630,7 @@ options[] = {
   {"MenuTitleCtrlLeft", OPT_STRING, offcfg(menu_title_ctrl_l)},
   {"MenuTitleCtrlRight", OPT_STRING, offcfg(menu_title_ctrl_r)},
 
+  {"BackgroundColours", OPT_STRING, offcfg(bg_colours)},
   {"Tabs", OPT_BOOL, offcfg(tabs)},
   {"TabsWidth", OPT_INT, offcfg(tabs_width)},
   {"TabKeys", OPT_WSTRING | OPT_KEEPCR, offcfg(tab_keys)},
@@ -1190,6 +1192,15 @@ void
 parse_arg_option(string option)
 {
   check_arg_option(parse_option(&cfg, option, false));
+}
+
+/*
+ * Return whether the command line sets an option.
+ */
+bool
+is_arg_option(string name)
+{
+  return seen_arg_option(find_option(false, name));
 }
 
 
