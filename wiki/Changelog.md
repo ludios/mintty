@@ -1,3 +1,17 @@
+Windows with tabs
+  * Setting `Tabs=yes` gives each new window a vertical list of tabs. For each tab, the list shows its title, in red if there is new output, and how long ago a program wrote something. See the manual, section "Windows with tabs".
+  * New settings TabsWidth (width of the list) and TabKeys (keys for tabs).
+  * New user-definable functions reopen-tab, close-tab, tab-next, tab-prev, tab-recent-next, tab-recent-prev, tab-move-up, tab-move-down, tab-move-top, tab-move-bottom, tab-mute.
+  * Remove the previous tabs, which were windows on top of each other, with their settings TabBar, NewTabs, SessionGeomSync, TabFont, TabForegroundColour and TabBackgroundColour, the command-line options --tabbar and --newtabs, and the user-definable functions tab-left, tab-right and toggle-tabbar. The session switcher stays.
+
+Window handling
+  * New setting BackgroundColours, a list of background colours; each new window gets the one that the fewest open windows have.
+  * Show the window title again after hovering over a hyperlink.
+
+Configuration
+  * Save only the options that were changed, so that settings in the config file that changed meanwhile, e.g. from another window, persist.
+  * Fix fonts in the `fonts` subdirectory of the config directory not being found if mintty detached itself from its caller, as it does when started from a shortcut.
+
 Terminal features
   * Support DECRQM 2026 (synchronized output).
   * DECRQM reports the modes listed in setting SuppressDEC as not recognized.

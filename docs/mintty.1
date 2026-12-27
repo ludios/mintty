@@ -259,9 +259,9 @@ or hidden.
 .TQ
 \fB\-\-class\fP \fICLASS\fP
 Use \fICLASS\fP as the window class name of the main window.
-This allows window grouping or setup of different tab sets, 
+This allows window grouping in the session switcher, 
 and it allows scripting tools to distinguish different mintty instances.
-The default is "mintty\fI_N\fP", including tabbed window sync level if > 1.
+The default is "mintty".
 
 .TQ
 \fB\-d\fP, \fB\-\-nodaemon\fP
@@ -768,10 +768,76 @@ The \fBFlip Screen\fP menu command and \fBAlt+F12\fP shortcut allow looking
 at the primary screen while the alternate screen is active, and vice versa.
 For example, this allows to refer to past commands while editing a file.
 
+.SS Windows with tabs
+
+With the setting \fBTabs=yes\fP, each new mintty window has a list of tabs 
+on its left side. For each tab, the list shows its title, and how long ago a 
+program wrote something in it, for example 40s, 4h3m or 2d4h. 
+While a tab isn't shown, its title turns red as soon as a program writes 
+something in it, and stays red until the tab is shown. 
+A tab can be muted with its menu, or with the function \fBtab\-mute\fP; 
+then its title never turns red.
+
+These things can be done with the mouse in the list:
+.ul
+.en
+Click on a tab: show it
+.en
+Drag a tab up or down: move it (\fBEsc\fP cancels that)
+.en
+Middle-click on a tab: close it
+.en
+Right-click on a tab: open its menu
+.en
+Double-click below the tabs: open a new tab
+.en
+Drag the right edge of the list: change its width, which is saved as 
+setting \fBTabsWidth\fP in the configuration file
+.en
+Hold the mouse over a tab: show its full title and its working directory
+./ul0
+
+These are the default keys, which can be changed with the setting \fBTabKeys\fP:
+.ul
+.en
+\fBCtrl+T\fP: Open a new tab below the current one. It runs the same command 
+as the current tab, in the working directory of its foreground process.
+.en
+\fBCtrl+W\fP or \fBCtrl+Shift+W\fP: Close the tab
+.en
+\fBCtrl+Shift+T\fP: Reopen the tab that was closed last, with the same 
+command, in the same directory, at the same place in the list
+.en
+\fBCtrl+N\fP: Open a new window, running the command that mintty was started with
+.en
+\fBCtrl+PgDn\fP, \fBCtrl+PgUp\fP: Go to the tab below or above
+.en
+\fBCtrl+Tab\fP, \fBCtrl+Shift+Tab\fP: Go through the tabs in the order of 
+their last use, while \fBCtrl\fP is held. The list highlights a tab, which is 
+shown when \fBCtrl\fP is released.
+.en
+\fBCtrl+Shift+PgDn\fP, \fBCtrl+Shift+PgUp\fP: Move the tab down or up
+.en
+\fBCtrl+Shift+Home\fP, \fBCtrl+Shift+End\fP: Move the tab to the top or bottom
+./ul0
+
+Programs in a tab don't receive these keys.
+
+Changes in the Options dialog apply to all tabs of the window.
+Each window can get a background colour of its own, which all of its tabs 
+have; see the setting \fBBackgroundColours\fP.
+
+Starting mintty again always opens another window, with its own list of tabs. 
+Closing a window with several tabs asks for confirmation.
+
+Every tab runs in a mintty process of its own. If one of them hangs, the list 
+shows "hung" beside its title, and the other tabs can still be used. 
+Closing the hung tab offers to end its process.
+
 .SS Switching session
 
 The \fBCtrl+Tab\fP and \fBCtrl+Shift+Tab\fP shortcuts can be used to 
-cycle through mintty windows.
+cycle through mintty windows. (In a window with tabs, they go through its tabs.)
 Minimized windows are skipped unless both \fBCtrl\fP keys are used.
 
 .SS Session switcher and launcher
@@ -812,8 +878,8 @@ pathname handling for copy/paste. See the wiki Tips page for details.
 Mintty adjusts its icon (including in the session launcher) according 
 to the selected WSL distribution.
 
-Mintty can adjust taskbar grouping as well as tab set grouping to 
-your preferences, using options \fBClass\fP or \fBAppID\fP.
+Mintty can adjust the grouping of windows, in the taskbar and in the 
+session switcher, to your preferences, using options \fBClass\fP or \fBAppID\fP.
 Special setting \fBAppID=@\fP groups mintty sessions by each WSL distribution.
 
 .SS Horizontal scrolling of terminal view and horizontal scrollbar
@@ -3106,13 +3172,10 @@ Setting only one of X, Y is not supported.
 See command-line option \fB\-p\fP for further positioning options.
 
 .TQ
-\fBWindow class name\fP (Class=mintty\fI_N\fP)
+\fBWindow class name\fP (Class=mintty)
 The \fBClass\fP setting determines the name of the window class of the terminal window.
-It can be used to distinguish or group different mintty windows, or tab sets, e.g. for 
+It can be used to distinguish or group different mintty windows, e.g. for 
 the mintty session switcher, or for Windows scripting tools such as AutoHotKey.
-
-The default setting appends the tabbed window sync level (>1) to avoid 
-interaction issues between tabbed and non-tabbed windows.
 
 For a flexible grouping configuration, the Class option supports the 
 same \fB%s\fP placeholder parameters as the AppID option.
@@ -3142,6 +3205,68 @@ enhanced parts of the Options dialog.
 .en
 \fBselection\fP Disable separate "Selection" panel.
 ./ul
+
+.TQ
+\fBWindows with tabs\fP (Tabs=no)
+With \fBTabs=yes\fP, each new window has a list of tabs on its left side. 
+See the section on windows with tabs above. This doesn't affect windows that 
+are already open.
+
+.TQ
+\fBWidth of the list of tabs\fP (TabsWidth=200)
+This is the width of the list of tabs in pixels, at a resolution of 96 DPI. 
+Mintty saves it when the user has dragged the right edge of the list.
+
+.TQ
+\fBKeys for tabs\fP (TabKeys=)
+This setting changes or adds keys of windows with tabs. It has the same format 
+and the same functions as \fBKeyFunctions\fP, but supports only 
+key combinations with \fBCtrl\fP, \fBAlt\fP or \fBWin\fP; letters are 
+written as capital letters: C+T is Ctrl+T, and CS+T is Ctrl+Shift+T. 
+The setting \fBShootFoot\fP isn't necessary. 
+If a key is in \fBKeyFunctions\fP too, that takes precedence.
+
+These keys are preset:
+.br
+.ex
+C+T:new\-tab\-cwd;CS+T:reopen\-tab;C+W:close\-tab;CS+W:close\-tab;
+.br
+.ex
+C+N:new\-window;C+Next:tab\-next;C+Prior:tab\-prev;
+.br
+.ex
+CS+Next:tab\-move\-down;CS+Prior:tab\-move\-up;
+.br
+.ex
+CS+Home:tab\-move\-top;CS+End:tab\-move\-bottom;
+.br
+.ex
+C+Tab:tab\-recent\-next;CS+Tab:tab\-recent\-prev
+.ee
+
+A key that is given without a function goes to the program in the tab again. 
+For example, this lets the shell delete a word with Ctrl+W, 
+and mutes a tab with Ctrl+Shift+M:
+.br
+.ex
+TabKeys=C+W:;CS+M:tab\-mute
+.ee
+
+.TQ
+\fBBackground colours of windows\fP (BackgroundColours=)
+This is a list of colours, separated by semicolons. Each new window gets one 
+of them as its background colour: the first of those that the fewest open 
+windows have. All tabs of a window have the same background colour. 
+The setting also works for windows without tabs.
+It takes precedence over \fBBackgroundColour\fP in a configuration file, 
+but not over \fBBackgroundColour\fP on the command line, nor over the 
+background colour of a theme.
+.br
+Example:
+.br
+.ex
+BackgroundColours=22,22,22;7,25,8;8,26,28;6,23,39
+.ee
 
 .TQ
 \fBAccelerate display speed\fP (DisplaySpeedup=6)
@@ -3642,9 +3767,31 @@ Supported actions are described as follows:
 .en
 \fBnew\-window\-cwd\fP: opens a new terminal window in working directory of current foreground process
 .en
-\fBnew\-tab\fP: opens a new terminal tab (if tabbar enabled)
+\fBnew\-tab\fP: opens a new tab in the directory in which the current tab was started; in a window without tabs, opens a new window
 .en
-\fBnew\-tab\-cwd\fP: opens a new terminal tab in working directory of current foreground process
+\fBnew\-tab\-cwd\fP: opens a new tab in working directory of current foreground process; in a window without tabs, opens a new window
+.en
+\fBreopen\-tab\fP: reopens the tab that was closed last
+.en
+\fBclose\-tab\fP: closes the tab
+.en
+\fBtab\-next\fP: goes to the tab below
+.en
+\fBtab\-prev\fP: goes to the tab above
+.en
+\fBtab\-recent\-next\fP: goes to the tab used before; goes further back while the modifier keys are held
+.en
+\fBtab\-recent\-prev\fP: like \fBtab\-recent\-next\fP, in the other direction
+.en
+\fBtab\-move\-up\fP: moves the tab up in the list
+.en
+\fBtab\-move\-down\fP: moves the tab down in the list
+.en
+\fBtab\-move\-top\fP: moves the tab to the top of the list
+.en
+\fBtab\-move\-bottom\fP: moves the tab to the bottom of the list
+.en
+\fBtab\-mute\fP: switches whether new output turns the title of the tab red
 .en
 \fBoptions\fP: opens the Options dialog
 .en
@@ -3791,13 +3938,13 @@ Supported actions are described as follows:
 \fBscroll_next\fP: scroll scrollback view to next marker
 
 .en
-\fBswitch\-prev\fP: switch to previous virtual tab
+\fBswitch\-prev\fP: switch to previous window
 .en
-\fBswitch\-next\fP: switch to next virtual tab
+\fBswitch\-next\fP: switch to next window
 .en
-\fBswitch\-visible\-prev\fP: switch to previous virtual tab which is not iconized
+\fBswitch\-visible\-prev\fP: switch to previous window which is not iconized
 .en
-\fBswitch\-visible\-next\fP: switch to next virtual tab which is not iconized
+\fBswitch\-visible\-next\fP: switch to next window which is not iconized
 
 .en
 \fBhor\-left\-1\fP: horizontal scrolling left by 1 column
