@@ -58,6 +58,17 @@ def parent_process(pid):
         return int(file.read())
 
 
+def stop_process(pid):
+    """Stop a process, so that it doesn't respond, and wait until it has stopped."""
+    os.kill(pid, signal.SIGSTOP)
+
+    def is_stopped():
+        with open("/proc/%d/stat" % pid) as file:
+            return file.read().split()[2] == "T"
+
+    wait_for(True, is_stopped)
+
+
 class Window(object):
     """A mintty window with a list of tabs, for a with statement.
 
@@ -347,7 +358,7 @@ class TabTests(object):
     def test_HungTab(self):
         """While the mintty of a tab doesn't respond, the rest of the window does."""
         with Window(2) as window:
-            os.kill(window.mintty_pid(2), signal.SIGSTOP)
+            stop_process(window.mintty_pid(2))
 
             # This only works once the window has noticed that the tab doesn't
             # respond, about 6 seconds later.
