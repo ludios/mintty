@@ -2485,6 +2485,12 @@ win_set_chars(int rows, int cols)
 #endif
 
 
+/*
+   Show a progress on the button on the taskbar.
+     i: the progress in percent, or a state, which mostly sets the colour of
+        the bar: -1 normal, -2 paused, -3 error, -8 busy (without a
+        percentage), -9 nothing to show
+ */
 static void
 show_progress(int i)
 {
