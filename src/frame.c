@@ -1099,6 +1099,13 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       hold_grip(false, 0);
       return 0;
 
+    when WM_NCLBUTTONDOWN or WM_NCRBUTTONDOWN:
+      // A click on the title bar with Ctrl opens a menu of the terminal.
+      if (wp == HTCAPTION && GetKeyState(VK_CONTROL) < 0 && frame_current) {
+        PostMessageW(frame_current->wnd, message, wp, lp);
+        return 0;
+      }
+
     when WM_CLOSE:
       close_all();
       return 0;
