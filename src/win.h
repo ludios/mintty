@@ -44,6 +44,7 @@ extern void win_margin_bell(config *);
 extern void win_set_title(char *);
 extern void win_save_title(void);
 extern void win_restore_title(void);
+extern void win_cover_title(string text);
 extern void win_copy_title(void);
 extern char * win_get_title(void);
 

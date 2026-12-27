@@ -1747,17 +1747,8 @@ show_curchar_info(char tag)
 
   void show_char_msg(char * cs) {
     static char * prev = null;
-    char * _cs = cs ?: "";
-    if (!prev || 0 != strcmp(_cs, prev)) {
-      //printf("[%c]%s\n", tag, cs);
-      if (nonascii(_cs)) {
-        wchar * wcs = cs__utftowcs(_cs);
-        SetWindowTextW(wnd, wcs);
-        free(wcs);
-      }
-      else
-        SetWindowTextA(wnd, _cs);
-    }
+    if (0 != strcmp(cs ?: "", prev ?: ""))
+      win_cover_title(cs);
     if (prev)
       free(prev);
     prev = cs;
@@ -2312,16 +2303,7 @@ show_link(void)
   int hoverlink = term.hovering ? term.hoverlink : -1;
   if (hoverlink != lasthoverlink) {
     lasthoverlink = hoverlink;
-
-    char * url = geturl(hoverlink) ?: "";
-
-    if (nonascii(url)) {
-      wchar * wcs = cs__utftowcs(url);
-      SetWindowTextW(wnd, wcs);
-      free(wcs);
-    }
-    else
-      SetWindowTextA(wnd, url);
+    win_cover_title(geturl(hoverlink));
   }
 }
 

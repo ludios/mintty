@@ -1165,6 +1165,42 @@ win_unprefix_title(const wstring prefix)
 }
 
 /*
+   Show something else in the place of the title for a while.
+     text: what to show (UTF-8), or null to show the title again
+ */
+void
+win_cover_title(string text)
+{
+  static wchar * title = 0;  // what is covered in a window without tabs
+  static wchar * cover = 0;
+
+  if (!text && in_frame)
+    PostMessage(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
+  else if (!text && cover) {
+    // a program may have changed the title meanwhile
+    int len = GetWindowTextLengthW(wnd);
+    wchar current[len + 1];
+    GetWindowTextW(wnd, current, len + 1);
+    if (0 == wcscmp(current, cover))
+      SetWindowTextW(wnd, title);
+  }
+  else if (text && !cover) {
+    int len = GetWindowTextLengthW(wnd);
+    title = newn(wchar, len + 1);
+    GetWindowTextW(wnd, title, len + 1);
+  }
+
+  delete(cover);
+  cover = text ? cs__utftowcs(text) : 0;
+  if (cover)
+    SetWindowTextW(top_wnd, cover);
+  else {
+    delete(title);
+    title = 0;
+  }
+}
+
+/*
  * Title stack (implemented as fixed-size circular buffer)
  */
 static wstring titles[16];
