@@ -2674,6 +2674,7 @@ static int
 pick_tab_key(uint key, mod_keys mods, uint scancode)
 {
   char letter[2] = {key, 0};
+  char f_key[4];
   string name = null;
   if (('A' <= key && key <= 'Z') || ('0' <= key && key <= '9'))
     name = letter;
@@ -2682,8 +2683,10 @@ pick_tab_key(uint key, mod_keys mods, uint scancode)
       if (key == vktab[i].vkey)
         name = vktab[i].nam;
   }
-  if (VK_F1 <= key && key <= VK_F24)
-    name = asform("F%d", key - VK_F1 + 1);
+  if (VK_F1 <= key && key <= VK_F24) {
+    snprintf(f_key, sizeof f_key, "F%u", key - VK_F1 + 1);
+    name = f_key;
+  }
   if (!name || !(mods & ~MDK_SHIFT))
     return false;
 

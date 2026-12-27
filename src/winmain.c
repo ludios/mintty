@@ -2188,7 +2188,8 @@ choose_background(void)
   if (!*cfg.bg_colours || is_arg_option("BackgroundColour"))
     return;
 
-  char * next = strdup(cfg.bg_colours);
+  char * list = strdup(cfg.bg_colours);
+  char * next = list;
   colour choices[strlen(next) + 1];
   int uses[lengthof(choices)];
   int count = 0;
@@ -2200,6 +2201,7 @@ choose_background(void)
       print_opterror(stderr, _("Ignoring invalid value '%s' for option '%s'"),
                      false, item, "BackgroundColours");
   }
+  free(list);
   if (!count)
     return;
 
