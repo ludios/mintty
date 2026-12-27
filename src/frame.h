@@ -52,6 +52,8 @@ enum {
   WMT_CLOSE,       // posted: end without asking
   WMT_TELL_ORIGIN, // sent: tell how to open such a tab again, with COPY_ORIGIN
   WMT_TRANSPARENCY,// posted: WPARAM: new transparency
+  WMT_SYSTEM,      // posted: handle a message that Windows only sends to
+                   // top-level windows; WPARAM: its number
   WMT_OPTIONS,     // posted by a tab to itself: apply the options it got
 };
 

@@ -375,6 +375,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
     when WMT_TRANSPARENCY:
       cfg.transparency = wp;
       return true;
+    when WMT_SYSTEM:
+      SendMessageW(wnd, wp, 0, 0);
+      return true;
     when WMT_OPTIONS:
       apply_changes(new_options, new_options_size, new_options_saved);
       free(new_options);

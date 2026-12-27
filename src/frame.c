@@ -1135,9 +1135,14 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         }
         return 0;
       }
-    when WM_SETTINGCHANGE:
-      win_dark_mode(hwnd);
-      list_reconfig();
+    when WM_SETTINGCHANGE or WM_SYSCOLORCHANGE or WM_FONTCHANGE or WM_DISPLAYCHANGE:
+      for (int i = 0; i < frame_tab_count; i++) {
+        PostMessageW(frame_tabs[i]->wnd, WMT_SYSTEM, message, 0);
+      }
+      if (message == WM_SETTINGCHANGE) {
+        win_dark_mode(hwnd);
+        list_reconfig();
+      }
   }
   return DefWindowProcW(hwnd, message, wp, lp);
 }
