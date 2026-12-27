@@ -775,6 +775,9 @@ on its left side. For each tab, the list shows its title, and how long ago a
 program wrote something in it, for example 40s, 4h3m or 2d4h. 
 While a tab isn't shown, its title turns red as soon as a program writes 
 something in it, and stays red until the tab is shown. 
+(What it writes in the first half second after the size of its terminal has 
+changed doesn't count, because most programs then only draw again what they 
+show.) 
 A tab can be muted with its menu, or with the function \fBtab\-mute\fP; 
 then its title never turns red.
 
@@ -823,7 +826,9 @@ is shown when \fBCtrl\fP is released.
 \fBCtrl+Shift+Home\fP, \fBCtrl+Shift+End\fP: Move the tab to the top or bottom
 ./ul0
 
-Programs in a tab don't receive these keys.
+Programs in a tab don't receive these keys. 
+While a tab isn't shown, its programs can't move, resize or minimize the window 
+with control sequences.
 
 The window menu (\fBAlt+Space\fP) also has an entry \fBNew Tab\fP. Sessions 
 that are opened with the session launcher (see below) get a new tab, too.
@@ -1433,10 +1438,10 @@ KeyFunctions, TabKeys, SysMenuFunctions, CtxMenuFunctions, UserCommandsPath.
 
 When mintty saves options, it changes only those that the user has changed 
 in this window, and leaves the rest of the configuration file as it is. So 
-several windows can save different options, and the file can be edited 
-manually meanwhile. But older mintty versions (e.g. from cygwin and msys 
-sharing the same home directory) write all options as they were when that 
-mintty was started, and versions before 261 also drop unknown options and 
+several windows can save different options one after the other, and the file 
+can be edited manually in between. But older mintty versions (e.g. from cygwin 
+and msys sharing the same home directory) write all options as they were when 
+that mintty was started, and versions before 261 also drop unknown options and 
 comment lines.
 
 Additional resource files are used for colour schemes (options 
@@ -2962,7 +2967,9 @@ will be continued with the previous printer.
 \fBPrompt about running processes on close\fP (ConfirmExit=yes)
 If enabled, ask for confirmation when the close button or \fIAlt+F4\fP is 
 pressed and the command invoked by mintty still has child processes.
-This is intended to help avoid closing programs accidentally.
+This is intended to help avoid closing programs accidentally. 
+If enabled, mintty also asks before it closes a window with several tabs, even 
+if their commands have no child processes.
 If possible, mintty also displays a list of running child processes, 
 using the procps command if installed, or the ps command.
 
@@ -3222,7 +3229,7 @@ enhanced parts of the Options dialog.
 \fBWindows with tabs\fP (Tabs=no)
 With \fBTabs=yes\fP, each new window has a list of tabs on its left side. 
 See the section on windows with tabs above. This doesn't affect windows that 
-are already open.
+are already open. A window that starts hidden (\fBWindow=hide\fP) has no tabs.
 
 .TQ
 \fBWidth of the list of tabs\fP (TabsWidth=200)
