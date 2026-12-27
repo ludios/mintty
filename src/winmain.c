@@ -2378,6 +2378,8 @@ win_set_chars_zoom(int rows, int cols)
 {
   trace_resize(("--- win_set_chars %d×%d\n", rows, cols));
 
+  if (!tab_may_resize_frame())
+    return;
   if (win_is_fullscreen)
     clear_fullscreen();
 
@@ -8028,8 +8030,11 @@ static int dynfonts = 0;
   // Determine how to show the window.
   go_fullscr_on_max = (cfg.window == -1);
   default_size_token = true;  // prevent font zooming (#708)
-  int show_cmd = (go_fullscr_on_max || run_max) ? SW_SHOWMAXIMIZED : cfg.window;
-  show_cmd = win_fix_taskbar_max(show_cmd);
+  int show_cmd = SW_SHOWNORMAL;
+  if (!tab_is_new) {
+    show_cmd = (go_fullscr_on_max || run_max) ? SW_SHOWMAXIMIZED : cfg.window;
+    show_cmd = win_fix_taskbar_max(show_cmd);
+  }
   // if (run_max == 2) win_maximise(2); // do that later to reduce flickering
 
   // Ensure -w full to cover taskbar also with -B void (~#1114)
@@ -8099,7 +8104,7 @@ static int dynfonts = 0;
 #endif
 
   // Cloning fullscreen window
-  if (run_max == 2)
+  if (run_max == 2 && !tab_is_new)
     win_maximise(2);
 
   // Initialise drag-and-drop into window.

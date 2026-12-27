@@ -14,6 +14,7 @@
 #include "sixel.h"
 #include "winimg.h"
 #include "tek.h"
+#include "frame.h"  // tab_may_resize_frame
 #include "base64.h"
 #include "unicodever.t"
 
@@ -3122,6 +3123,9 @@ do_winop(void)
   int arg1 = term.csi_argv[1], arg2 = term.csi_argv[2];
   if (*cfg.suppress_win && contains(cfg.suppress_win, term.csi_argv[0]))
     // skip suppressed window operation
+    return;
+  if (term.csi_argv[0] <= 10 && !tab_may_resize_frame())
+    // the window belongs to the tab that is shown
     return;
   switch (term.csi_argv[0]) {
     when 1: win_set_iconic(false);
