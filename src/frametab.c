@@ -358,7 +358,10 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       PostMessageW(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
       return true;
     when WM_ACTIVATE:
-      if (!tab_is_shown() && term.report_focus) {
+      if (tab_is_shown()) {
+        taskbar_restore_progress();
+      }
+      else if (term.report_focus) {
         tab_expect_redraw();
       }
     when WMT_PLACE:

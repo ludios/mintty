@@ -123,6 +123,7 @@ extern void win_show_tip(int x, int y, int cols, int rows);
 extern void win_destroy_tip(void);
 
 extern void taskbar_progress(int percent);
+extern void taskbar_restore_progress(void);
 
 extern void win_init_menus(bool with_tabs);
 extern void win_update_menus(bool callback);

@@ -2472,13 +2472,10 @@ win_set_chars(int rows, int cols)
 #endif
 
 
-void
-taskbar_progress(int i)
+static void
+show_progress(int i)
 {
 #if CYGWIN_VERSION_API_MINOR >= 74
-static int last_i = 0;
-  if (i == last_i)
-    return;
   //printf("taskbar_progress %d detect %d\n", i, term.detect_progress);
 
   ITaskbarList3 * tbl;
@@ -2507,12 +2504,42 @@ static int last_i = 0;
   else if (i == -9)
     hres = tbl->lpVtbl->SetProgressState(tbl, top_wnd, TBPF_NOPROGRESS);
 
-  last_i = i;
-
   tbl->lpVtbl->Release(tbl);
 #else
   (void)i;
 #endif
+}
+
+// the last values given to taskbar_progress, below 0 and from 0
+static int progress_state = 0;
+static int progress_percent = -1;
+
+/*
+   Set the progress that the button on the taskbar shows, or its state.
+   In a window with tabs, it is that of the current tab.
+     i: the progress in percent, or a negative state, see show_progress
+ */
+void
+taskbar_progress(int i)
+{
+  if (i == (progress_percent >= 0 ? progress_percent : progress_state))
+    return;
+  if (i < 0)
+    progress_state = i;
+  progress_percent = i;
+  if (tab_is_shown())
+    show_progress(i);
+}
+
+/*
+   Show the progress of this terminal again, after another tab was shown.
+ */
+void
+taskbar_restore_progress(void)
+{
+  show_progress(progress_state ?: -9);
+  if (progress_percent >= 0)
+    show_progress(progress_percent);
 }
 
 

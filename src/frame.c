@@ -650,7 +650,6 @@ remove_tab(HWND tab_wnd)
     frame_current = null;
     // If it ended while it asked something, nobody else will do this.
     EnableWindow(top_wnd, true);
-    taskbar_progress(-9);
     if (frame_tab_count && !closing) {
       frame_show_tab(frame_tabs[min(position, frame_tab_count - 1)]);
     }
