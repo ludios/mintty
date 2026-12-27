@@ -58,6 +58,8 @@ enum {
   WMT_SYSTEM,      // posted: handle a message that Windows only sends to
                    // top-level windows; WPARAM: its number
   WMT_OPTIONS,     // posted by a tab to itself: apply the options it got
+  WMT_REOPEN,      // likewise: open another tab; LPARAM: a copy of the data of
+                   // COPY_REOPEN, to be freed; WPARAM: its length
 };
 
 #define TAB_VISIBLE  0x10000

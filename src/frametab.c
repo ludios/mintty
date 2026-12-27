@@ -441,13 +441,19 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
         win_adapt_term_size(false, false);  // to another font
       }
       return true;
+    when WMT_REOPEN:
+      reopen((char *)lp, wp);
+      free((char *)lp);
+      return true;
     when WM_COPYDATA: {
       COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;
+      // Do it later, so that the frame and the other tabs needn't wait.
       if (data->dwData == COPY_REOPEN) {
-        reopen(data->lpData, data->cbData);
+        char * copy = newn(char, data->cbData);
+        memcpy(copy, data->lpData, data->cbData);
+        PostMessageW(wnd, WMT_REOPEN, data->cbData, (LPARAM)copy);
       }
       else {
-        // later, so that the frame and the other tabs needn't wait
         tab_remember_options(data->lpData, data->cbData);
         argz_append(&new_options, &new_options_size, data->lpData, data->cbData);
         new_options_saved = data->dwData == COPY_SAVED_OPTIONS;
