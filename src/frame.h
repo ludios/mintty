@@ -22,7 +22,7 @@ enum {
   // To the frame. WPARAM is the tab's window.
   WMF_ADD = WM_APP + 0x100,
     // sent: join the frame, without being shown yet;
-    // LPARAM: position in the list, or -1 for the one below the current tab;
+    // LPARAM: position in the list, or TAB_BELOW;
     // returns whether the frame is in full screen
   WMF_SHOW,        // sent: ready to be shown; LPARAM: how to show a new frame
   WMF_COMMAND,     // LPARAM: one of enum tab_command
@@ -30,7 +30,8 @@ enum {
   WMF_OUTPUT,      // posted: a program has written something;
                    // LPARAM: whether that was while the tab was hidden
   WMF_MAXIMISE,    // sent: LPARAM: argument for win_maximise
-  WMF_TRANSPARENCY,// sent: LPARAM: whether to be blurred or have the glass effect
+  WMF_BACKDROP,    // sent: LPARAM: arguments for win_update_backdrop, as bits
+  WMF_TRANSPARENCY,// posted: LPARAM: new transparency for all tabs
   WMF_SIDE_WIDTH,  // sent: returns the width of everything beside the terminal
   WMF_EXITED,      // posted by the frame to itself: the tab's process has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
@@ -41,6 +42,8 @@ enum {
   WMT_DPI,         // posted to hidden tabs: WPARAM: the new resolution
   WMT_CLOSE,       // posted: end without asking
   WMT_TELL_ORIGIN, // sent: tell how to open such a tab again, with COPY_ORIGIN
+  WMT_TRANSPARENCY,// posted: WPARAM: new transparency
+  WMT_OPTIONS,     // posted by a tab to itself: apply the options it got
 };
 
 // What WM_COPYDATA carries (dwData). All are strings that end in a null byte,
@@ -52,6 +55,11 @@ enum {
   COPY_REOPEN,
     // from the frame to a tab: open another tab;
     // its position in the list, as a decimal number, and its origin
+  COPY_OPTIONS,
+    // from a tab to the frame, and from there to all other tabs:
+    // options that the user has changed, each as name=value
+  COPY_SAVED_OPTIONS,
+    // likewise, if they are also in the config file now
 };
 
 // What a tab can ask the frame to do.
@@ -77,12 +85,22 @@ extern bool in_frame;  // whether this process is a tab
 
 extern bool tab_is_new;  // whether this tab joins a frame that has tabs already
 
+// Where a new tab can go in the list, other than at a position (from 0).
+enum {
+  TAB_BELOW = -1,      // below the current one
+  TAB_NOWHERE = -2,    // into a window of its own
+};
+
 extern bool fork_frame(void);
 extern void frame_announce(HWND frame);
 extern bool tab_find_frame(void);
 extern bool tab_is_shown(void);
 extern bool tab_may_resize_frame(void);
-extern char * tab_environment(int at);
+extern void tab_set_environment(int at);
+extern void tab_load_options(void);
+extern void tab_remember_options(string changes, size_t size);
+extern void tab_share_options(string changes, size_t size, bool saved);
+extern void tab_share_transparency(void);
 extern void tab_add(void);
 extern void tab_show(int show_cmd);
 extern void tab_command(enum tab_command command);
@@ -102,8 +120,8 @@ struct frame_tab {
   size_t origin_size;    // null; it starts with the working directory
   ulong last_used;       // when it was last left or shown, as a running number
   uint64_t last_output;  // when a program last wrote something, in ms
-  int position;          // where it wants to be in the list, or -1 for below
-                         // the current tab; only used until it is there
+  int position;          // where it wants to be in the list, or TAB_BELOW;
+                         // only used until it is there
   bool unread;           // whether there is output that hasn't been shown
   bool muted;            // whether to ignore new output
 };

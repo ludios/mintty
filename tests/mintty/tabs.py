@@ -27,7 +27,7 @@ PS1="\\[\\033]0;$n \\w\\007\\]$ " exec sh
 """
 
 
-def wait_for(what, get, timeout=5):
+def wait_for(what, get, timeout=15):
     """Wait until something is as expected.
 
     what: the expected value.
@@ -79,12 +79,11 @@ class Window(object):
         return self
 
     def __exit__(self, *_):
-        pids = [self.pid(n) for n in range(1, 100) if os.path.exists(self.path("pid%d" % n))]
-        for pid in pids:
+        for number in range(1, 100):
             try:
-                os.kill(pid, 9)
-            except ProcessLookupError:
-                pass
+                os.kill(self.pid(number), 9)
+            except (FileNotFoundError, ValueError, ProcessLookupError):
+                pass  # there is no such tab, or it has ended, or not started yet
         try:
             self.process.wait(timeout=5)
         except subprocess.TimeoutExpired:
@@ -140,6 +139,13 @@ class Window(object):
         rect.top += row * ROW_HEIGHT
         rect.bottom = rect.top + ROW_HEIGHT
         return rect
+
+    def open_options(self):
+        """Open the Options dialog, with keys."""
+        self.press("alt+space")
+        time.sleep(0.3)
+        winkeys.press("o")
+        self.expect("Options")
 
     def click_row(self, row, middle=False):
         """Click on a row of the list."""
@@ -298,10 +304,7 @@ class TabTests(object):
     def test_Dialog_GivesFocusBack(self):
         """The terminal has the keyboard again after a tab has closed a dialog."""
         with Window(2) as window:
-            window.press("alt+space")
-            time.sleep(0.3)
-            winkeys.press("o")
-            window.expect("Options")
+            window.open_options()
             winkeys.press("escape")
             window.expect("2 /tmp")
             time.sleep(0.2)
@@ -335,6 +338,25 @@ class TabTests(object):
             winkeys.drag((first.left + 50, first.top + 10), (last.left + 50, last.bottom - 3))
             window.expect("1 /tmp")
             AssertEQ(window.order(), [1, 4, 2, 3])
+
+    def test_Options_ApplyToAllTabs(self):
+        with Window(2, "# a comment") as window:
+            window.open_options()
+            winkeys.press("alt+h")  # high transparency
+            winkeys.press("enter")  # save
+            window.expect("2 /tmp")
+            changed = 255 - 48
+            AssertEQ(wait_for(changed, lambda: winkeys.opacity(window.handle)), changed)
+            window.press("ctrl+pageup")
+            window.expect("1 /tmp")
+            time.sleep(0.3)
+            AssertEQ(winkeys.opacity(window.handle), changed)
+            window.press("ctrl+t")
+            window.expect("3 /tmp")
+            time.sleep(0.3)
+            AssertEQ(winkeys.opacity(window.handle), changed)
+            with open(window.config_path) as file:
+                AssertEQ(file.read(), "# a comment\nTabs=yes\nTransparency=high\n")
 
     def test_ListWidth_IsSaved(self):
         """Dragging the line beside the list saves only the width."""

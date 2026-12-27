@@ -4,6 +4,7 @@
 // Licensed under the terms of the GNU General Public License v3 or later.
 
 #include "winpriv.h"
+#include "frame.h"  // in_frame
 
 #include "ctrls.h"
 #include "winctrls.h"
@@ -798,6 +799,15 @@ win_open_config(void)
 {
   if (config_wnd)
     return;
+
+  // The options are the same for all tabs of a window, so one dialog is enough.
+  HWND other = null;
+  while (in_frame && (other = FindWindowExW(null, other, W(DIALOG_CLASS), null))) {
+    if (GetWindow(other, GW_OWNER) == top_wnd) {
+      SetForegroundWindow(other);
+      return;
+    }
+  }
 
 #ifdef debug_dialog_crash
   signal(SIGSEGV, sigsegv);

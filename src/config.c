@@ -14,7 +14,9 @@
 #include "print.h"
 #include "charset.h"
 #include "win.h"
+#include "frame.h"  // tab_share_options
 #include <fcntl.h>  // open+flags, mkdir
+#include <argz.h>
 
 #include <windows.h>  // registry handling
 #include "winpriv.h"  // support_wsl, load_library_func
@@ -1050,14 +1052,21 @@ parse_colour(string s, colour *cp)
   return true;
 }
 
+/*
+ * Set an option.
+ *
+ *   conf: the configuration to change
+ *   from_file: whether the name and the value are UTF-8, as in config files
+ *   returns the option's index, or -1 if the name or the value is invalid
+ */
 static int
-set_option(string name, string val_str, bool from_file)
+set_option(config * conf, string name, string val_str, bool from_file)
 {
   int i = find_option(from_file, name);
   if (i < 0)
     return i;
 
-  void *val_p = (void *)&cfg + options[i].offset;
+  void *val_p = (void *)conf + options[i].offset;
   if (!(options[i].type & OPT_KEEPCR))
     ((char *)val_str)[strcspn(val_str, "\r")] = 0;
   uint type = options[i].type & OPT_TYPE_MASK;
@@ -1131,8 +1140,11 @@ set_option(string name, string val_str, bool from_file)
   return -1;
 }
 
+/*
+ * Set an option that is written as name=value. See set_option.
+ */
 static int
-parse_option(string option, bool from_file)
+parse_option(config * conf, string option, bool from_file)
 {
   const char *eq = strchr(option, '=');
   if (!eq) {
@@ -1156,7 +1168,7 @@ parse_option(string option, bool from_file)
   while (isspace((uchar)*val))
     val++;
 
-  return set_option(name, val, from_file);
+  return set_option(conf, name, val, from_file);
 }
 
 static void
@@ -1171,13 +1183,13 @@ check_arg_option(int i)
 void
 set_arg_option(string name, string val)
 {
-  check_arg_option(set_option(name, val, false));
+  check_arg_option(set_option(&cfg, name, val, false));
 }
 
 void
 parse_arg_option(string option)
 {
-  check_arg_option(parse_option(option, false));
+  check_arg_option(parse_option(&cfg, option, false));
 }
 
 
@@ -1647,7 +1659,7 @@ load_scheme(string cs)
     else if (*sch == ';') {
       *sch++ = '\0';
       if (value) {
-        set_option(param, value, false);
+        set_option(&cfg, param, value, false);
       }
       param = sch;
       value = null;
@@ -1656,6 +1668,26 @@ load_scheme(string cs)
       sch++;
   }
   free(scheme);
+}
+
+/*
+ * Put the colour scheme or theme that is configured on top of the options.
+ *
+ *   returns whether there is one
+ */
+bool
+load_configured_theme(void)
+{
+  if (*cfg.colour_scheme)
+    // accept previously stored colour scheme for compatibility
+    load_scheme(cfg.colour_scheme);
+  else if (*cfg.dark_theme && is_win_dark_mode())
+    load_theme(cfg.dark_theme);
+  else if (*cfg.theme_file)
+    load_theme(cfg.theme_file);
+  else
+    return false;
+  return true;
 }
 
 static void
@@ -1762,7 +1794,7 @@ load_config(string filename, int to_save)
     char * line;
     while ((line = read_config_line(file))) {
       if (*line && *line != '#')
-        parse_option(line, true);
+        parse_option(&cfg, line, true);
       free(line);
     }
     fclose(file);
@@ -1931,14 +1963,15 @@ finish_config(void)
 /*
  * Write an option as in a config file.
  *
+ *   conf: the configuration to take its value from
  *   returns name=value, to be freed
  */
 static char *
-option_line(uint i)
+option_line(const config * conf, uint i)
 {
   string name = options[i].name;
   opt_type type = options[i].type;
-  void * val_p = (void *)&file_cfg + options[i].offset;
+  void * val_p = (void *)conf + options[i].offset;
   switch (type & OPT_TYPE_MASK) {
     when OPT_STRING:
       return asform("%s=%s", name, *(string *)val_p);
@@ -2015,7 +2048,7 @@ save_config(void)
         free(line);
         if (written[i] || options[i].type & OPT_LEGACY)
           continue;
-        line = option_line(i);
+        line = option_line(&file_cfg, i);
         written[i] = true;
       }
       lines = renewn(lines, count + 1);
@@ -2026,7 +2059,7 @@ save_config(void)
   for (uint i = 0; i < lengthof(options); i++) {
     if (changed_opts[i] && !written[i] && !(options[i].type & OPT_LEGACY)) {
       lines = renewn(lines, count + 1);
-      lines[count++] = option_line(i);
+      lines[count++] = option_line(&file_cfg, i);
     }
   }
 
@@ -2080,37 +2113,36 @@ static control *cols_box, *rows_box, *locale_box, *charset_box;
 static control *transparency_valbox, *transparency_selbox;
 static control *font_sample, *font_list, *font_weights;
 
-void
-apply_config(bool save)
+/*
+ * Return whether an option has different values in two configurations.
+ */
+static bool
+option_differs(uint i, const config * a, const config * b)
 {
-  // Record what's changed
-  for (uint i = 0; i < lengthof(options); i++) {
-    opt_type type = options[i].type;
-    uint offset = options[i].offset;
-    //void *val_p = (void *)&cfg + offset;
-    void *val_p = (void *)&file_cfg + offset;
-    void *new_val_p = (void *)&new_cfg + offset;
-    if (!(type & OPT_LEGACY)) {
-      bool changed;
-      switch (type & OPT_TYPE_MASK) {
-        when OPT_STRING:
-          changed = strcmp(*(string *)val_p, *(string *)new_val_p);
-        when OPT_WSTRING:
-          changed = wcscmp(*(wstring *)val_p, *(wstring *)new_val_p);
-        when OPT_INT:
-          changed = (*(int *)val_p != *(int *)new_val_p);
-        when OPT_COLOUR:
-          changed = (*(colour *)val_p != *(colour *)new_val_p);
-        when OPT_COLOUR_PAIR:
-          changed = memcmp(val_p, new_val_p, sizeof(colour_pair));
-        otherwise:
-          changed = (*(char *)val_p != *(char *)new_val_p);
-      }
-      if (changed)
-        remember_changed_option("apply", i);
-    }
+  const void * val_a = (void *)a + options[i].offset;
+  const void * val_b = (void *)b + options[i].offset;
+  switch (options[i].type & OPT_TYPE_MASK) {
+    when OPT_STRING:
+      return strcmp(*(string *)val_a, *(string *)val_b);
+    when OPT_WSTRING:
+      return wcscmp(*(wstring *)val_a, *(wstring *)val_b);
+    when OPT_INT:
+      return *(int *)val_a != *(int *)val_b;
+    when OPT_COLOUR:
+      return *(colour *)val_a != *(colour *)val_b;
+    when OPT_COLOUR_PAIR:
+      return memcmp(val_a, val_b, sizeof(colour_pair));
   }
+  return *(char *)val_a != *(char *)val_b;
+}
 
+/*
+ * Let the terminal use new_cfg from now on.
+ */
+static void
+use_new_config(void)
+{
+  bool had_theme = !!*cfg.theme_file || !!*cfg.dark_theme;
   copy_config("apply", &file_cfg, &new_cfg);
   if (wcscmp(new_cfg.lang, cfg.lang) != 0
       || (wcscmp(new_cfg.lang, W("=")) == 0 && new_cfg.locale != cfg.locale)
@@ -2118,33 +2150,75 @@ apply_config(bool save)
     load_messages(&new_cfg);
   win_reconfig();  // copy_config(&cfg, &new_cfg);
   fix_config();
-  if (save)
-    save_config();
-  bool had_theme = !!*cfg.theme_file || !!*cfg.dark_theme;
-
-  if (*cfg.colour_scheme) {
-    // accept previously stored colour scheme for compatibility
-    load_scheme(cfg.colour_scheme);
+  if (load_configured_theme() || had_theme) {
     win_reset_colours();
     win_invalidate_all(false);
   }
-  else if (*cfg.dark_theme && is_win_dark_mode()) {
-    load_theme(cfg.dark_theme);
-    win_reset_colours();
-    win_invalidate_all(false);
-  }
-  else if (*cfg.theme_file) {
-    load_theme(cfg.theme_file);
-    win_reset_colours();
-    win_invalidate_all(false);
-  }
-  else if (had_theme) {
-    win_reset_colours();
-    win_invalidate_all(false);
-  }
-  //printf("apply_config %d bd %d\n", save, cfg.bold_as_font);
 
   post_config();
+}
+
+/*
+ * Apply what the user has changed in the Options dialog (in new_cfg), here
+ * and in the other tabs of the window.
+ *
+ *   save: whether to save it, too
+ */
+void
+apply_config(bool save)
+{
+  char * changes = null;
+  size_t size = 0;
+  for (uint i = 0; i < lengthof(options); i++) {
+    if (!(options[i].type & OPT_LEGACY) && option_differs(i, &file_cfg, &new_cfg)) {
+      remember_changed_option("apply", i);
+      char * line = option_line(&new_cfg, i);
+      argz_add(&changes, &size, line);
+      free(line);
+    }
+  }
+
+  use_new_config();
+  if (save)
+    save_config();
+  tab_share_options(changes, size, save);
+  free(changes);
+}
+
+/*
+ * Apply what the user has changed in another tab.
+ *
+ *   changes, size: the options, each written as name=value, as in argz_add
+ *   saved: whether the other tab has saved them
+ */
+void
+apply_changes(char * changes, size_t size, bool saved)
+{
+  copy_config("changes", &new_cfg, &file_cfg);
+  char * line = null;
+  while ((line = argz_next(changes, size, line))) {
+    int i = parse_option(&new_cfg, line, true);
+    if (i >= 0)
+      remember_changed_option("changes", i);
+  }
+  use_new_config();
+  if (saved)
+    memset(changed_opts, 0, sizeof changed_opts);
+}
+
+/*
+ * Change options in a process that doesn't show a terminal (yet). A theme
+ * needs to be loaded again afterwards.
+ *
+ *   changes, size: as for apply_changes
+ */
+void
+preset_changes(char * changes, size_t size)
+{
+  char * line = null;
+  while ((line = argz_next(changes, size, line)))
+    parse_option(&file_cfg, line, true);
+  copy_config("preset", &cfg, &file_cfg);
 }
 
 

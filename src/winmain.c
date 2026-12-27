@@ -2699,7 +2699,7 @@ win_update_backdrop(bool blur, bool glass)
 {
   if (in_frame) {
     // Windows allows this only to the process that owns the window
-    SendMessageW(top_wnd, WMF_TRANSPARENCY, (WPARAM)wnd, blur | glass << 1);
+    SendMessageW(top_wnd, WMF_BACKDROP, (WPARAM)wnd, blur | glass << 1);
   }
   else {
     set_blur(blur);
@@ -2714,6 +2714,7 @@ win_update_blur_and_glass(bool opaque)
   win_update_backdrop(cfg.transparency && cfg.blurred && !win_is_fullscreen && !hide,
                       cfg.transparency == TR_GLASS && !hide);
 }
+
 
 void
 win_dark_mode(HWND w)
@@ -4000,8 +4001,7 @@ win_get_dpi(HWND w)
 }
 
 /*
- * Adapt a hidden tab to the resolution of its frame. The number of rows and
- * columns changes when the tab is shown.
+ * Adapt a hidden tab to the resolution of its frame.
  */
 void
 win_change_dpi(uint new_dpi)
@@ -4009,6 +4009,7 @@ win_change_dpi(uint new_dpi)
   if (new_dpi != dpi) {
     dpi = new_dpi;
     win_init_fonts(cfg.font.size, true);
+    win_adapt_term_size(false, false);
   }
 }
 
@@ -5456,10 +5457,7 @@ static char * IMN[] = {
         win_dark_mode(wnd);  // causes WM_THEMECHANGED sent
 
         // adapt mintty theme (do not apply_config(false); it would crash)
-        if (*cfg.dark_theme && is_win_dark_mode())
-          load_theme(cfg.dark_theme);
-        else if (*cfg.theme_file)
-          load_theme(cfg.theme_file);
+        load_configured_theme();
         // do not win_reset_colours(), in order to
         // keep dynamic OSC colour definitions
         win_invalidate_all(false);
@@ -7916,13 +7914,10 @@ static int dynfonts = 0;
     exit(0);
   }
 
+  tab_find_frame();
   copy_config("main after -o", &file_cfg, &cfg);
-  if (*cfg.colour_scheme)
-    load_scheme(cfg.colour_scheme);
-  else if (*cfg.dark_theme && is_win_dark_mode())
-    load_theme(cfg.dark_theme);
-  else if (*cfg.theme_file)
-    load_theme(cfg.theme_file);
+  tab_load_options();
+  load_configured_theme();
 
   if (!wdpresent) {  // shortcut start directory is empty
     WCHAR cd[MAX_PATH + 1];
@@ -7975,7 +7970,6 @@ static int dynfonts = 0;
     unsetenv("MINTTY_MONITOR");
   }
   int run_max = 0;
-  tab_find_frame();
   if (in_frame) {
     // the window is there already, and it has a size
     monitor = 0;

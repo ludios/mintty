@@ -312,7 +312,10 @@ extern void remember_arg(string);
 extern void finish_config(void);
 extern void copy_config(char * tag, config * dst, const config * src);
 extern void apply_config(bool save);
+extern void apply_changes(char * changes, size_t size, bool saved);
+extern void preset_changes(char * changes, size_t size);
 extern void save_int_option(string name, int value);
+extern bool load_configured_theme(void);
 extern char * save_filename(char * suf);
 // In a configuration parameter list, map tag to value
 extern char * matchconf(char * conf, char * item);

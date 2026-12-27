@@ -1254,6 +1254,7 @@ cycle_transparency(void)
 {
   cfg.transparency = ((cfg.transparency + 16) / 16 * 16) % 128;
   win_update_transparency(cfg.transparency, false);
+  tab_share_transparency();
 }
 
 static void
@@ -1265,6 +1266,7 @@ set_transparency(int t)
     t = 0;
   cfg.transparency = t;
   win_update_transparency(t, false);
+  tab_share_transparency();
 }
 
 static void

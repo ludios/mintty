@@ -23,17 +23,30 @@
 // where in the list: two numbers, for example "263458 3".
 #define FRAME_VARIABLE  "MINTTY_FRAME"
 
+// The environment variable with the options that differ in this window from
+// what a new process finds out itself, each written as name=value.
+#define OPTIONS_VARIABLE   "MINTTY_FRAME_OPTIONS"
+#define OPTIONS_SEPARATOR  '\x1E'
+
 bool in_frame = false;
 bool tab_is_new = false;
 
 static bool was_shown = false;   // whether this tab was the current one already
-static int position = -1;       // where in the list to open; -1: below the current tab
+static int position = TAB_BELOW;  // where in the list to open
 static int announce_pipe = -1;  // where the first tab learns the frame's window,
                                 // or where the frame announces it
 static DWORD output_told = 0;   // when the frame was told last about output
 static bool output_waits = false;   // whether there is more to tell later
 static bool output_unseen = false;  // whether some of that came while hidden
 static DWORD redraw_until = 0;  // when output counts again
+
+// Which options the user has changed since the frame was opened (see
+// COPY_OPTIONS), and those of them that this tab doesn't use yet.
+static char * window_options = null;
+static size_t window_options_size = 0;
+static char * new_options = null;
+static size_t new_options_size = 0;
+static bool new_options_saved;
 
 
 /* Coming together */
@@ -102,15 +115,38 @@ tab_find_frame(void)
 }
 
 /*
- * Return the setting of the environment that makes a new process a tab of
- * the same frame.
+ * Set the environment so that a new process becomes a tab of the same frame,
+ * with the same options.
  *
- *   at: its position in the list, or -1 for below the current tab
+ *   at: its position in the list, or TAB_BELOW
  */
-char *
-tab_environment(int at)
+void
+tab_set_environment(int at)
 {
-  return asform(FRAME_VARIABLE "=%lu %d", (ulong)top_wnd, at);
+  setenv(FRAME_VARIABLE, asform("%lu %d", (ulong)top_wnd, at), true);
+
+  if (cfg.transparency != file_cfg.transparency) {
+    char * line = asform("Transparency=%d", cfg.transparency);
+    argz_add(&window_options, &window_options_size, line);
+  }
+  if (window_options) {
+    argz_stringify(window_options, window_options_size, OPTIONS_SEPARATOR);
+    setenv(OPTIONS_VARIABLE, window_options, true);
+  }
+}
+
+/*
+ * Take over the options from the environment, if this is a new tab.
+ */
+void
+tab_load_options(void)
+{
+  char * variable = getenv(OPTIONS_VARIABLE);
+  if (variable) {
+    argz_create_sep(variable, OPTIONS_SEPARATOR, &window_options, &window_options_size);
+    preset_changes(window_options, window_options_size);
+    unsetenv(OPTIONS_VARIABLE);
+  }
 }
 
 /*
@@ -202,6 +238,45 @@ tab_note_output(void)
 }
 
 /*
+ * Remember changed options for tabs that will be opened from here.
+ *
+ *   changes, size: the options (see COPY_OPTIONS)
+ */
+void
+tab_remember_options(string changes, size_t size)
+{
+  argz_append(&window_options, &window_options_size, changes, size);
+}
+
+/*
+ * Let all tabs of the frame use the options that were changed here.
+ *
+ *   changes, size: the options (see COPY_OPTIONS)
+ *   saved: whether they are in the config file, too
+ */
+void
+tab_share_options(string changes, size_t size, bool saved)
+{
+  if (in_frame) {
+    tab_remember_options(changes, size);
+    SendMessageW(top_wnd, WM_COPYDATA, (WPARAM)wnd,
+                 (LPARAM)&(COPYDATASTRUCT){saved ? COPY_SAVED_OPTIONS : COPY_OPTIONS,
+                                           size, (void *)changes});
+  }
+}
+
+/*
+ * Let all tabs of the frame have this tab's transparency.
+ */
+void
+tab_share_transparency(void)
+{
+  if (in_frame) {
+    PostMessageW(top_wnd, WMF_TRANSPARENCY, (WPARAM)wnd, cfg.transparency);
+  }
+}
+
+/*
  * Tell the frame how to open a tab like this again. If the program has ended
  * already, what the frame knows from before remains.
  */
@@ -278,10 +353,29 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
     when WMT_TELL_ORIGIN:
       tab_tell_origin();
       return true;
+    when WMT_TRANSPARENCY:
+      cfg.transparency = wp;
+      return true;
+    when WMT_OPTIONS:
+      apply_changes(new_options, new_options_size, new_options_saved);
+      free(new_options);
+      new_options = null;
+      new_options_size = 0;
+      if (!tab_is_shown()) {
+        win_adapt_term_size(false, false);  // to another font
+      }
+      return true;
     when WM_COPYDATA: {
       COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;
       if (data->dwData == COPY_REOPEN) {
         reopen(data->lpData, data->cbData);
+      }
+      else {
+        // later, so that the frame and the other tabs needn't wait
+        tab_remember_options(data->lpData, data->cbData);
+        argz_append(&new_options, &new_options_size, data->lpData, data->cbData);
+        new_options_saved = data->dwData == COPY_SAVED_OPTIONS;
+        PostMessageW(wnd, WMT_OPTIONS, 0, 0);
       }
       *result = true;
       return true;

@@ -1656,11 +1656,11 @@ setup_sync(bool in_tabs)
 /*
   Called from Alt+F2 (or session launcher via child_launch).
     dir: the directory to start in, instead of what in_cwd says; or null
-    tab: a setting of the environment that makes the new process a tab,
-      or null for a window of its own
+    tab_position: where to insert it in the list of tabs, or TAB_BELOW or
+      TAB_NOWHERE
  */
 static void
-do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, bool in_cwd, bool cloning, string dir, char * tab)
+do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, bool in_cwd, bool cloning, string dir, int tab_position)
 {
   trace_dir(asform("do_child_fork: %s", getcwd(malloc(MAX_PATH), MAX_PATH)));
 
@@ -1812,13 +1812,13 @@ extern int horsqueeze(void);  // should become horsqueeze_cols in win.h
     if (icon_is_from_shortcut)
       setenv("MINTTY_ICON", cs__wcstoutf(cfg.icon), true);
 
-    if (tab)
-      putenv(tab);
+    if (tab_position != TAB_NOWHERE)
+      tab_set_environment(tab_position);
 
     //setenv("MINTTY_CHILD", "1", true);
 
 #if CYGWIN_VERSION_DLL_MAJOR >= 1005
-    if (cloning && shortcut && !tab) {
+    if (cloning && shortcut && tab_position == TAB_NOWHERE) {
       trace_dir(asform("Starting <%s>", cs__wcstoutf(shortcut)));
       shell_exec(shortcut);
       //show_info("Started");
@@ -1853,7 +1853,7 @@ child_fork(int argc, char *argv[], int moni, bool config_size, bool in_cwd, bool
 {
   setup_sync(in_tabs);
   do_child_fork(argc, argv, moni, false, config_size, in_cwd, true, 0,
-                in_frame && in_tabs ? tab_environment(-1) : 0);
+                in_frame && in_tabs ? TAB_BELOW : TAB_NOWHERE);
   // prevent wrong control of subsequent child_fork
   unsetenv("MINTTY_CLASS");
 }
@@ -1866,7 +1866,7 @@ child_fork(int argc, char *argv[], int moni, bool config_size, bool in_cwd, bool
 void
 child_fork_tab(int argc, char *argv[], string dir, int position)
 {
-  do_child_fork(argc, argv, 0, false, false, true, true, dir, tab_environment(position));
+  do_child_fork(argc, argv, 0, false, false, true, true, dir, position);
 }
 
 /*
@@ -1912,7 +1912,7 @@ child_launch(int n, int argc, char * argv[], int moni)
         }
         new_argv[argc] = 0;
         do_child_fork(argc, new_argv, moni, true, true, false, false, 0,
-                      in_frame ? tab_environment(-1) : 0);
+                      in_frame ? TAB_BELOW : TAB_NOWHERE);
         free(new_argv);
         break;
       }

@@ -70,7 +70,7 @@ user32.FindWindowExW.restype = ctypes.c_void_p
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 user32.mouse_event.argtypes = [ctypes.c_uint] * 4 + [ctypes.c_void_p]
-user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+user32.GetLayeredWindowAttributes.argtypes = [ctypes.c_void_p] * 4
 user32.GetDC.argtypes = [ctypes.c_void_p]
 user32.GetDC.restype = ctypes.c_void_p
 user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
@@ -116,6 +116,13 @@ def window_rect(window):
     rect = RECT()
     user32.GetWindowRect(window, ctypes.byref(rect))
     return rect
+
+
+def opacity(window):
+    """Return how opaque a window is, from 0 to 255."""
+    alpha, flags = ctypes.c_ubyte(255), ctypes.c_uint(0)
+    user32.GetLayeredWindowAttributes(window, None, ctypes.byref(alpha), ctypes.byref(flags))
+    return alpha.value
 
 
 def colours(rect):

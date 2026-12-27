@@ -444,7 +444,7 @@ process_ended(PVOID tab_wnd, BOOLEAN unused(timed_out))
  * Let a tab join the frame. It isn't in the list until it is ready.
  *
  *   tab_wnd: its window, which is a child of the frame already
- *   position: where to put it in the list, or -1 for below the current tab
+ *   position: where to put it in the list, or TAB_BELOW
  */
 static void
 add_tab_window(HWND tab_wnd, int position)
@@ -766,6 +766,18 @@ receive_data(struct frame_tab * tab, COPYDATASTRUCT * data)
     tab->origin = newn(char, data->cbData);
     memcpy(tab->origin, data->lpData, data->cbData);
   }
+  else if (data->dwData == COPY_OPTIONS || data->dwData == COPY_SAVED_OPTIONS) {
+    for (int i = 0; i < frame_tab_count; i++) {
+      if (frame_tabs[i] != tab) {
+        SendMessageTimeoutW(frame_tabs[i]->wnd, WM_COPYDATA, (WPARAM)top_wnd, (LPARAM)data,
+                            SMTO_ABORTIFHUNG, TAB_TIMEOUT, null);
+      }
+    }
+    preset_changes(data->lpData, data->cbData);
+    load_configured_theme();
+    list_reconfig();
+    layout();
+  }
 }
 
 static void
@@ -855,8 +867,13 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       win_maximise(lp);
       announce_fullscreen();
       return 0;
-    when WMF_TRANSPARENCY:
+    when WMF_BACKDROP:
       win_update_backdrop(lp & 1, lp & 2);
+      return 0;
+    when WMF_TRANSPARENCY:
+      for (int i = 0; i < frame_tab_count; i++) {
+        PostMessageW(frame_tabs[i]->wnd, WMT_TRANSPARENCY, lp, 0);
+      }
       return 0;
     when WMF_SIDE_WIDTH: {
       RECT cr;
