@@ -118,6 +118,7 @@ extern void tab_share_transparency(void);
 extern void tab_add(void);
 extern void tab_show(int show_cmd);
 extern void tab_command(enum tab_command command);
+extern void tab_expect_redraw(void);
 extern void tab_note_output(void);
 extern void tab_tell_origin(void);
 extern bool tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result);

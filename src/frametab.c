@@ -15,8 +15,8 @@
 // Tell the frame about output at most once in this time, in ms.
 #define OUTPUT_INTERVAL  250
 
-// A program that is told about the focus may redraw something when its tab is
-// hidden. For this time (in ms), its output doesn't count.
+// For how long the output of a program doesn't count after something that lets
+// it draw again what it shows, in ms.
 #define REDRAW_TIME  500
 
 // The environment variable that tells a new process which frame to join, and
@@ -216,6 +216,15 @@ tell_output(void)
 }
 
 /*
+ * Note that programs may draw again what they show, which isn't new output.
+ */
+void
+tab_expect_redraw(void)
+{
+  redraw_until = GetTickCount() + REDRAW_TIME;
+}
+
+/*
  * Note that a program has written something, and tell the frame about it,
  * now or soon.
  */
@@ -350,7 +359,7 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WM_ACTIVATE:
       if (!tab_is_shown() && term.report_focus) {
-        redraw_until = GetTickCount() + REDRAW_TIME;
+        tab_expect_redraw();
       }
     when WMT_PLACE:
       SetWindowPos(wnd, wp & TAB_VISIBLE ? HWND_TOP : null,

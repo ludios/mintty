@@ -1359,6 +1359,7 @@ child_resize(struct winsize *winp)
   if (pty_fd >= 0 && memcmp(&prev_winsize, winp, sizeof(struct winsize)) != 0) {
     prev_winsize = *winp;
     ioctl(pty_fd, TIOCSWINSZ, winp);
+    tab_expect_redraw();
   }
 }
 
