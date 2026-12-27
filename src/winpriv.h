@@ -20,6 +20,7 @@
 
 extern HINSTANCE inst;  // The all-important instance handle
 extern HWND wnd;        // the main terminal window
+extern HWND top_wnd;    // the top-level window that contains wnd, usually wnd itself
 extern HIMC imc;        // the input method context
 extern HWND config_wnd; // the options window
 extern ATOM class_atom;

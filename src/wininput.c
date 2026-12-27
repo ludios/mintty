@@ -553,7 +553,7 @@ win_update_menus(bool callback)
   );
 
   uint defsize_enabled =
-    IsZoomed(wnd) || term.cols != cfg.cols || term.rows != cfg.rows
+    IsZoomed(top_wnd) || term.cols != cfg.cols || term.rows != cfg.rows
     ? MF_ENABLED : MF_GRAYED;
   //__ Context menu:
   modify_menu(ctxmenu, IDM_DEFSIZE_ZOOM, defsize_enabled, _W("&Default Size"),
@@ -1348,7 +1348,7 @@ window_max()
 static void
 window_toggle_max()
 {
-  if (IsZoomed(wnd))
+  if (IsZoomed(top_wnd))
     win_maximise(0);
   else
     win_maximise(1);
@@ -1657,7 +1657,7 @@ static uint
 mflags_defsize()
 {
   return
-    IsZoomed(wnd) || term.cols != cfg.cols || term.rows != cfg.rows
+    IsZoomed(top_wnd) || term.cols != cfg.cols || term.rows != cfg.rows
     ? MF_ENABLED : MF_GRAYED;
 }
 
@@ -1670,7 +1670,7 @@ mflags_fullscreen()
 static uint
 mflags_zoomed()
 {
-  return IsZoomed(wnd) ? MF_CHECKED: MF_UNCHECKED;
+  return IsZoomed(top_wnd) ? MF_CHECKED: MF_UNCHECKED;
 }
 
 static uint

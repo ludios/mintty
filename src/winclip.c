@@ -1531,7 +1531,7 @@ dt_drop(IDropTarget *this, IDataObject *obj,
 
     if (cfg.drop_focus & 1) {
       // raise window to focus if enabled for terminal window:
-      SetForegroundWindow(wnd);
+      SetForegroundWindow(top_wnd);
       // these do not work: BringWindowToTop SetActiveWindow SetFocus
     }
   }
@@ -1574,7 +1574,7 @@ dt_drop(IDropTarget *this, IDataObject *obj,
 
     if (cfg.drop_focus & 2) {
       // raise window to focus if enabled for Options dialog:
-      SetForegroundWindow(wnd);
+      SetForegroundWindow(top_wnd);
       // these do not work: BringWindowToTop SetActiveWindow SetFocus
     }
   }

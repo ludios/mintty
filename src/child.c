@@ -1794,7 +1794,7 @@ extern int horsqueeze(void);  // should become horsqueeze_cols in win.h
       // provide environment to maximise window
       if (win_is_fullscreen)
         setenvi("MINTTY_MAXIMIZE", 2);
-      else if (IsZoomed(wnd))
+      else if (IsZoomed(top_wnd))
         setenvi("MINTTY_MAXIMIZE", 1);
     }
     // provide environment to select monitor

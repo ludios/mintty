@@ -72,6 +72,7 @@ bool icon_is_from_shortcut = false;
 
 HINSTANCE inst;
 HWND wnd;
+HWND top_wnd;
 HIMC imc;
 ATOM class_atom;
 HICON large_icon = 0;
@@ -1664,23 +1665,23 @@ win_init_position()
 #endif
 
 void
-win_to_top(HWND top_wnd)
+win_to_top(HWND to_top)
 {
   // this would block if target window is blocked:
-  // BringWindowToTop(top_wnd);
+  // BringWindowToTop(to_top);
 
   // this does not work properly (see comments at when WM_USER:)
-  // PostMessage(top_wnd, WM_USER, 0, WIN_TOP);
+  // PostMessage(to_top, WM_USER, 0, WIN_TOP);
 
   // this used to work but fails in multiple tabs:
-  // bool fgok = SetActiveWindow(top_wnd);
+  // bool fgok = SetActiveWindow(to_top);
   // this works:
-  int fgok = SetForegroundWindow(top_wnd);
+  int fgok = SetForegroundWindow(to_top);
 
-  if (IsIconic(top_wnd))
-    ShowWindow(top_wnd, SW_RESTORE);
+  if (IsIconic(to_top))
+    ShowWindow(to_top, SW_RESTORE);
 
-  //printf("[%p] win_to_top %p ok %d\n", wnd, top_wnd, fgok);
+  //printf("[%p] win_to_top %p ok %d\n", wnd, to_top, fgok);
   if (!fgok && cfg.tabbar) {
     // clicked on non-existent tab: clear vanished tab from tabbar
     win_bell(&cfg);
@@ -1898,7 +1899,7 @@ win_launch(int n)
 static void
 get_my_monitor_info(MONITORINFO *mip)
 {
-  HMONITOR mon = MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST);
+  HMONITOR mon = MonitorFromWindow(top_wnd, MONITOR_DEFAULTTONEAREST);
   mip->cbSize = sizeof(MONITORINFO);
   GetMonitorInfo(mon, mip);
 }
@@ -2349,8 +2350,8 @@ horsizing(int cells, bool from_right)
 void
 win_set_iconic(bool iconic)
 {
-  if (iconic ^ IsIconic(wnd))
-    ShowWindow(wnd, iconic ? SW_MINIMIZE : SW_RESTORE);
+  if (iconic ^ IsIconic(top_wnd))
+    ShowWindow(top_wnd, iconic ? SW_MINIMIZE : SW_RESTORE);
   /* possible enhancements:
      - avoid force-to-top on restore - implementation attempt failed
        - using SW_HIDE/SW_SHOWNA instead seems to work initially
@@ -2367,8 +2368,8 @@ void
 win_set_pos(int x, int y)
 {
   trace_resize(("--- win_set_pos %d %d\n", x, y));
-  if (!IsZoomed(wnd))
-    SetWindowPos(wnd, null, x, y, 0, 0,
+  if (!IsZoomed(top_wnd))
+    SetWindowPos(top_wnd, null, x, y, 0, 0,
                  SWP_NOACTIVATE |
                  SWP_NOSIZE | SWP_NOZORDER);
 }
@@ -2381,10 +2382,10 @@ void
 win_set_zorder(bool top)
 {
   // ensure window to pop up:
-  SetWindowPos(wnd, top ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+  SetWindowPos(top_wnd, top ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE);
   // but do not stick it to the top:
-  SetWindowPos(wnd, top ? HWND_NOTOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+  SetWindowPos(top_wnd, top ? HWND_NOTOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE);
 }
 
@@ -2392,21 +2393,21 @@ void
 win_toggle_on_top(void)
 {
   win_is_always_on_top = !win_is_always_on_top;
-  SetWindowPos(wnd, win_is_always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+  SetWindowPos(top_wnd, win_is_always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
                0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 }
 
 bool
 win_is_iconic(void)
 {
-  return IsIconic(wnd);
+  return IsIconic(top_wnd);
 }
 
 static void
 win_get_pos(int *xp, int *yp)
 {
   RECT r;
-  GetWindowRect(wnd, &r);
+  GetWindowRect(top_wnd, &r);
   *xp = r.left;
   *yp = r.top;
 }
@@ -2415,7 +2416,7 @@ void
 win_get_scrpos(int *xp, int *yp, bool with_borders)
 {
   RECT r;
-  GetWindowRect(wnd, &r);
+  GetWindowRect(top_wnd, &r);
   *xp = r.left;
   *yp = r.top;
   MONITORINFO mi;
@@ -2452,7 +2453,7 @@ win_get_pixels(int *height_p, int *width_p, bool with_borders)
   RECT r;
   //printf("win_get_pixels: width %d win_has_scrollbar %d\n", r.right - r.left, win_has_scrollbar());
   if (with_borders) {
-    GetWindowRect(wnd, &r);
+    GetWindowRect(top_wnd, &r);
     *height_p = r.bottom - r.top;
     *width_p = r.right - r.left + horsqueeze();
   }
@@ -2521,7 +2522,7 @@ win_fix_position(bool scrollbar)
     return;
 
   RECT wr;
-  GetWindowRect(wnd, &wr);
+  GetWindowRect(top_wnd, &wr);
   MONITORINFO mi;
   get_my_monitor_info(&mi);
   RECT ar = mi.rcWork;
@@ -2542,11 +2543,11 @@ win_fix_position(bool scrollbar)
   // attempt to workaround left gap (#629); does not seem to work anymore
   WINDOWINFO winfo;
   winfo.cbSize = sizeof(WINDOWINFO);
-  GetWindowInfo(wnd, &winfo);
+  GetWindowInfo(top_wnd, &winfo);
   wr.left = max(wr.left, (int)(ar.left - winfo.cxWindowBorders));
 #endif
 
-  SetWindowPos(wnd, 0, wr.left, wr.top, 0, 0,
+  SetWindowPos(top_wnd, 0, wr.left, wr.top, 0, 0,
                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
@@ -2561,7 +2562,7 @@ win_set_pixels_zoom(int height, int width)
   int sy = win_search_visible() ? SEARCHBAR_HEIGHT : 0;
   // set window size
   // horex() included in extra_height here
-  SetWindowPos(wnd, null, 0, 0,
+  SetWindowPos(top_wnd, null, 0, 0,
                width + extra_width + 2 * PADDING - horsqueeze(),
                height + extra_height + OFFSET + 2 * PADDING + sy,
                SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOMOVE | SWP_NOZORDER);
@@ -2741,13 +2742,13 @@ show_win_status(char * tag, HWND wnd)
 static void
 make_fullscreen(void)
 {
-  show_win_status("make_full", wnd);
+  show_win_status("make_full", top_wnd);
   win_is_fullscreen = true;
 
  /* Remove the window furniture. */
-  LONG style = GetWindowLong(wnd, GWL_STYLE);
+  LONG style = GetWindowLong(top_wnd, GWL_STYLE);
   style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
-  SetWindowLong(wnd, GWL_STYLE, style);
+  SetWindowLong(top_wnd, GWL_STYLE, style);
 
  /* The glass effect doesn't work for fullscreen windows */
   win_update_glass(cfg.opaque_when_focused);
@@ -2757,7 +2758,7 @@ make_fullscreen(void)
   get_my_monitor_info(&mi);
   RECT fr = mi.rcMonitor;
   // set window size
-  SetWindowPos(wnd, HWND_TOP, fr.left, fr.top,
+  SetWindowPos(top_wnd, HWND_TOP, fr.left, fr.top,
                fr.right - fr.left, fr.bottom - fr.top,
                SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER);
 }
@@ -2768,12 +2769,12 @@ make_fullscreen(void)
 static void
 clear_fullscreen(void)
 {
-  show_win_status("clear_full", wnd);
+  show_win_status("clear_full", top_wnd);
   win_is_fullscreen = false;
   win_update_glass(cfg.opaque_when_focused);
 
  /* Reinstate the window furniture. */
-  LONG style = GetWindowLong(wnd, GWL_STYLE);
+  LONG style = GetWindowLong(top_wnd, GWL_STYLE);
   if (cfg.border_style != BORDER_NORMAL) {
     if (cfg.border_style == BORDER_VOID) {
       style |= WS_THICKFRAME;
@@ -2782,8 +2783,8 @@ clear_fullscreen(void)
   else {
     style |= WS_CAPTION | WS_BORDER | WS_THICKFRAME;
   }
-  SetWindowLong(wnd, GWL_STYLE, style);
-  SetWindowPos(wnd, null, 0, 0, 0, 0,
+  SetWindowLong(top_wnd, GWL_STYLE, style);
+  SetWindowPos(top_wnd, null, 0, 0, 0, 0,
                SWP_NOACTIVATE |
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 }
@@ -2806,7 +2807,7 @@ win_set_geom(int y, int x, int height, int width)
   int scr_height = ar.bottom - ar.top, scr_width = ar.right - ar.left;
 
   RECT r;
-  GetWindowRect(wnd, &r);
+  GetWindowRect(top_wnd, &r);
   int term_height = r.bottom - r.top, term_width = r.right - r.left;
 
   int term_x, term_y;
@@ -2827,7 +2828,7 @@ win_set_geom(int y, int x, int height, int width)
 
   // set window size
   // don't adjust by horsqueeze()/horex() after GetWindowRect
-  SetWindowPos(wnd, null, term_x, term_y,
+  SetWindowPos(top_wnd, null, term_x, term_y,
                term_width, term_height,
                SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
 }
@@ -2912,17 +2913,17 @@ static int last_i = 0;
   }
 
   if (i >= 0)
-    hres = tbl->lpVtbl->SetProgressValue(tbl, wnd, i, 100);
+    hres = tbl->lpVtbl->SetProgressValue(tbl, top_wnd, i, 100);
   else if (i == -1)
-    hres = tbl->lpVtbl->SetProgressState(tbl, wnd, TBPF_NORMAL);
+    hres = tbl->lpVtbl->SetProgressState(tbl, top_wnd, TBPF_NORMAL);
   else if (i == -2)
-    hres = tbl->lpVtbl->SetProgressState(tbl, wnd, TBPF_PAUSED);
+    hres = tbl->lpVtbl->SetProgressState(tbl, top_wnd, TBPF_PAUSED);
   else if (i == -3)
-    hres = tbl->lpVtbl->SetProgressState(tbl, wnd, TBPF_ERROR);
+    hres = tbl->lpVtbl->SetProgressState(tbl, top_wnd, TBPF_ERROR);
   else if (i == -8)
-    hres = tbl->lpVtbl->SetProgressState(tbl, wnd, TBPF_INDETERMINATE);
+    hres = tbl->lpVtbl->SetProgressState(tbl, top_wnd, TBPF_INDETERMINATE);
   else if (i == -9)
-    hres = tbl->lpVtbl->SetProgressState(tbl, wnd, TBPF_NOPROGRESS);
+    hres = tbl->lpVtbl->SetProgressState(tbl, top_wnd, TBPF_NOPROGRESS);
 
   last_i = i;
 
@@ -2944,7 +2945,7 @@ flash_taskbar(bool enable)
   if (enable != enabled) {
     FlashWindowEx(&(FLASHWINFO){
       .cbSize = sizeof(FLASHWINFO),
-      .hwnd = wnd,
+      .hwnd = top_wnd,
       .dwFlags = enable ? FLASHW_TRAY | FLASHW_TIMER : FLASHW_STOP,
       .uCount = 1,
       .dwTimeout = 0
@@ -2956,10 +2957,10 @@ flash_taskbar(bool enable)
 static void
 flash_border()
 {
-  //FlashWindow(wnd, 1);
+  //FlashWindow(top_wnd, 1);
   FlashWindowEx(&(FLASHWINFO){
     .cbSize = sizeof(FLASHWINFO),
-    .hwnd = wnd,
+    .hwnd = top_wnd,
     .dwFlags = FLASHW_CAPTION,
     .uCount = 1,
     .dwTimeout = 0
@@ -3478,8 +3479,8 @@ win_adjust_borders(int t_width, int t_height)
 static void
 fix_zoomed()
 {
-  //printf("<fix_zoomed %d\n", IsZoomed(wnd));
-  if (IsZoomed(wnd)) {
+  //printf("<fix_zoomed %d\n", IsZoomed(top_wnd));
+  if (IsZoomed(top_wnd)) {
     // ensure window will be maximised after changed monitor dimensions, e.g.
     // - after changing DPI/zoom factor
     // - after moving window to other monitor (git-for-windows/git#6085)
@@ -3491,18 +3492,18 @@ fix_zoomed()
     get_my_monitor_info(&mi);
     RECT fr = mi.rcMonitor;
     // set window size
-    SetWindowPos(wnd, HWND_TOP, fr.left, fr.top,
+    SetWindowPos(top_wnd, HWND_TOP, fr.left, fr.top,
                  fr.right - fr.left, fr.bottom - fr.top,
                  SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER);
   }
-  //printf(">fix_zoomed %d\n", IsZoomed(wnd));
+  //printf(">fix_zoomed %d\n", IsZoomed(top_wnd));
 }
 
 static void
 do_win_adapt_term_size(bool sync_size_with_font, bool scale_font_with_size, bool quick_reflow)
 {
-  trace_resize(("--- win_adapt_term_size sync_size %d scale_font %d (full %d Zoomed %d)\n", sync_size_with_font, scale_font_with_size, win_is_fullscreen, IsZoomed(wnd)));
-  if (IsIconic(wnd))
+  trace_resize(("--- win_adapt_term_size sync_size %d scale_font %d (full %d Zoomed %d)\n", sync_size_with_font, scale_font_with_size, win_is_fullscreen, IsZoomed(top_wnd)));
+  if (IsIconic(top_wnd))
     return;
 
 #ifdef debug_dpi
@@ -3548,7 +3549,7 @@ do_win_adapt_term_size(bool sync_size_with_font, bool scale_font_with_size, bool
  /* Current window sizes ... */
   RECT cr, wr;
   GetClientRect(wnd, &cr);
-  GetWindowRect(wnd, &wr);
+  GetWindowRect(top_wnd, &wr);
   int client_width = cr.right - cr.left;
   int client_height = cr.bottom - cr.top;
   extra_width = wr.right - wr.left - client_width;
@@ -3644,20 +3645,20 @@ do_win_adapt_term_size(bool sync_size_with_font, bool scale_font_with_size, bool
       SetWindowLong(wnd, GWL_STYLE, newstyle);
 
       RECT wr;
-      GetWindowRect(wnd, &wr);
+      GetWindowRect(top_wnd, &wr);
       if (newstyle & WS_HSCROLL)
         wr.bottom += GetSystemMetrics(SM_CXHSCROLL);
       else
         wr.bottom -= GetSystemMetrics(SM_CXHSCROLL);
 
       // set window size and scrollbar
-      SetWindowPos(wnd, null, 
+      SetWindowPos(top_wnd, null, 
                    0, 0, wr.right - wr.left, wr.bottom - wr.top,
                    SWP_NOACTIVATE | SWP_NOMOVE |
                    SWP_NOZORDER | SWP_FRAMECHANGED);
 
       // confine to screen borders, except in full size (#1126)
-      if (!(win_is_fullscreen || IsZoomed(wnd)))
+      if (!(win_is_fullscreen || IsZoomed(top_wnd)))
         if (is_init)  // don't spoil negative position (#1123)
           win_fix_position(false);
     }
@@ -3684,7 +3685,7 @@ win_fix_taskbar_max(int show_cmd)
     if (mr.top != ar.top || mr.bottom != ar.bottom || mr.left != ar.left || mr.right != ar.right) {
       show_cmd = SW_RESTORE;
       // set window size
-      SetWindowPos(wnd, null, 
+      SetWindowPos(top_wnd, null, 
                    ar.left, ar.top, 
                    ar.right - ar.left - horsqueeze(), 
                    ar.bottom - ar.top,
@@ -3702,8 +3703,8 @@ win_fix_taskbar_max(int show_cmd)
 void
 win_maximise(int max)
 {
-  //printf("win_max %d is_full %d IsZoomed %d dpi %d\n", max, win_is_fullscreen, IsZoomed(wnd), dpi);
-  show_win_status("win_max", wnd);
+  //printf("win_max %d is_full %d IsZoomed %d dpi %d\n", max, win_is_fullscreen, IsZoomed(top_wnd), dpi);
+  show_win_status("win_max", top_wnd);
 
   if (max == -2) // toggle full screen
     max = win_is_fullscreen ? 0 : 2;
@@ -3730,13 +3731,13 @@ static uint normal_dpi;
   if (max) {
     WINDOWPLACEMENT pl;
     pl.length = sizeof(WINDOWPLACEMENT);
-    GetWindowPlacement(wnd, &pl);
+    GetWindowPlacement(top_wnd, &pl);
   }
 
   /* avoid ShowWindow (or SetWindowPlacement) esp. with SW_MAXIMIZE
      so we can prevent the window from also being activated
    */
-  if (IsZoomed(wnd)) {
+  if (IsZoomed(top_wnd)) {
     if (!max) {  // restore max/fullscreen -> normal
      /* Resize to normal position; order is important:
         1. determine old "normal position" as it may get forgotton 
@@ -3750,11 +3751,11 @@ static uint normal_dpi;
      /* Retrieve the previous unmaximised "normal" size */
       WINDOWPLACEMENT pl;
       pl.length = sizeof(WINDOWPLACEMENT);
-      GetWindowPlacement(wnd, &pl);
+      GetWindowPlacement(top_wnd, &pl);
       RECT fr = pl.rcNormalPosition;
 
      /* Reinstate the window furniture. */
-      LONG style = GetWindowLong(wnd, GWL_STYLE);
+      LONG style = GetWindowLong(top_wnd, GWL_STYLE);
       if (cfg.border_style != BORDER_NORMAL) {
         if (cfg.border_style == BORDER_VOID) {
           style |= WS_THICKFRAME;
@@ -3764,10 +3765,10 @@ static uint normal_dpi;
         style |= WS_CAPTION | WS_BORDER | WS_THICKFRAME;
       }
       style &= ~(WS_MINIMIZE | WS_MAXIMIZE);
-      SetWindowLong(wnd, GWL_STYLE, style);
+      SetWindowLong(top_wnd, GWL_STYLE, style);
 
      /* Restore to normal size and position */
-      SetWindowPos(wnd, null, fr.left, fr.top,
+      SetWindowPos(top_wnd, null, fr.left, fr.top,
                    fr.right - fr.left, fr.bottom - fr.top,
                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER);
 #ifdef broken_fix_for_normal_position_resilience
@@ -3795,10 +3796,10 @@ static uint normal_dpi;
     save_win_pos();
 
 #if 0
-    LONG style = GetWindowLong(wnd, GWL_STYLE);
+    LONG style = GetWindowLong(top_wnd, GWL_STYLE);
     style |= WS_MAXIMIZE;
     style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
-    SetWindowLong(wnd, GWL_STYLE, style);
+    SetWindowLong(top_wnd, GWL_STYLE, style);
 
     win_update_glass(cfg.opaque_when_focused);
 
@@ -3807,17 +3808,17 @@ static uint normal_dpi;
     get_my_monitor_info(&mi);
     RECT fr = mi.rcMonitor;
     // set window size
-    SetWindowPos(wnd, HWND_TOP, fr.left, fr.top,
+    SetWindowPos(top_wnd, HWND_TOP, fr.left, fr.top,
                  fr.right - fr.left, fr.bottom - fr.top,
                  SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER);
 
     win_is_fullscreen = true;
 #else
-    LONG style = GetWindowLong(wnd, GWL_STYLE);
+    LONG style = GetWindowLong(top_wnd, GWL_STYLE);
     style |= WS_MAXIMIZE;
-    SetWindowLong(wnd, GWL_STYLE, style);
+    SetWindowLong(top_wnd, GWL_STYLE, style);
 
-    SetWindowPos(wnd, null, 0, 0, 0, 0,
+    SetWindowPos(top_wnd, null, 0, 0, 0, 0,
                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
                | SWP_FRAMECHANGED);
 
@@ -3827,16 +3828,16 @@ static uint normal_dpi;
   else if (max == 1) {  // normal -> max
     save_win_pos();
 
-    LONG style = GetWindowLong(wnd, GWL_STYLE);
+    LONG style = GetWindowLong(top_wnd, GWL_STYLE);
     style |= WS_MAXIMIZE;
     //style &= ~WS_MINIMIZE;  // ??
-    SetWindowLong(wnd, GWL_STYLE, style);
+    SetWindowLong(top_wnd, GWL_STYLE, style);
    /* Resize ourselves to exactly cover the nearest monitor. */
     MONITORINFO mi;
     get_my_monitor_info(&mi);
     RECT fr = mi.rcMonitor;
     // set window size
-    SetWindowPos(wnd, HWND_TOP, fr.left, fr.top,
+    SetWindowPos(top_wnd, HWND_TOP, fr.left, fr.top,
                  fr.right - fr.left, fr.bottom - fr.top,
                  SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER);
   }
@@ -3848,8 +3849,8 @@ static uint normal_dpi;
 static void
 default_size(void)
 {
-  if (IsZoomed(wnd))
-    ShowWindow(wnd, SW_RESTORE);
+  if (IsZoomed(top_wnd))
+    ShowWindow(top_wnd, SW_RESTORE);
   win_set_chars(cfg.rows, cfg.cols);
 }
 
@@ -3860,22 +3861,22 @@ win_update_transparency(int trans, bool opaque)
   if (trans == TR_GLASS)
     trans = 0;
 
-  LONG style = GetWindowLong(wnd, GWL_EXSTYLE);
+  LONG style = GetWindowLong(top_wnd, GWL_EXSTYLE);
 
   // check whether this is actually a background tab that should be hidden
 #ifdef fix1242b
   if (style & WS_EX_TOOLWINDOW) {
-    //printf("[%p] SetLayeredWindowAttributes\n", wnd);
+    //printf("[%p] SetLayeredWindowAttributes\n", top_wnd);
     // for virtual hiding, set max transparency
-    SetWindowLong(wnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
-    SetLayeredWindowAttributes(wnd, 0, 0, LWA_ALPHA);
+    SetWindowLong(top_wnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    SetLayeredWindowAttributes(top_wnd, 0, 0, LWA_ALPHA);
   }
   else
 #endif
   {
     // otherwise, set actual transparency
     style = trans ? style | WS_EX_LAYERED : style & ~WS_EX_LAYERED;
-    SetWindowLong(wnd, GWL_EXSTYLE, style);
+    SetWindowLong(top_wnd, GWL_EXSTYLE, style);
     if (trans) {
       if (opaque && term.has_focus)
         trans = 0;
@@ -3891,8 +3892,8 @@ win_update_transparency(int trans, bool opaque)
       // this workaround at least recovers the configured mintty setting 
       // after the window gets focus again; it is, however, not called 
       // immediately during this resize
-      SetLayeredWindowAttributes(wnd, 0, 255, LWA_ALPHA);
-      SetLayeredWindowAttributes(wnd, 0, 255 - (uchar)trans, LWA_ALPHA);
+      SetLayeredWindowAttributes(top_wnd, 0, 255, LWA_ALPHA);
+      SetLayeredWindowAttributes(top_wnd, 0, 255 - (uchar)trans, LWA_ALPHA);
     }
   }
 
@@ -3935,27 +3936,27 @@ win_update_scrollbar(bool inner)
                               : exstyle & ~WS_EX_LEFTSCROLLBAR);
 
   default_size_token = true;  // prevent font zooming after Ctrl+Shift+O
-  if (inner || IsZoomed(wnd))
+  if (inner || IsZoomed(top_wnd))
     SetWindowPos(wnd, null, 0, 0, 0, 0,
                  SWP_NOACTIVATE | SWP_NOMOVE |
                  SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
   else {
     RECT wr;
-    GetWindowRect(wnd, &wr);
+    GetWindowRect(top_wnd, &wr);
     if (scrollbar && !(style & WS_VSCROLL))
       wr.right += GetSystemMetrics(SM_CXVSCROLL);
     else if (!scrollbar && (style & WS_VSCROLL))
       wr.right -= GetSystemMetrics(SM_CXVSCROLL);
     // set window size
     // don't adjust by horsqueeze()/horex() after GetWindowRect
-    SetWindowPos(wnd, null, 
+    SetWindowPos(top_wnd, null, 
                  0, 0, wr.right - wr.left, wr.bottom - wr.top,
                  SWP_NOACTIVATE | SWP_NOMOVE |
                  SWP_NOZORDER | SWP_FRAMECHANGED);
   }
 
   // confine to screen borders, except in full size (#1126)
-  if (!(win_is_fullscreen || IsZoomed(wnd)))
+  if (!(win_is_fullscreen || IsZoomed(top_wnd)))
     if (is_init)  // don't spoil negative position (#1123)
       if (!inner)  // only adjust if switching outer scrollbar
         if (scrollbar && !had_scrollbar)  // only if adding outer scrollbar
@@ -6297,7 +6298,7 @@ report_pos(void)
     //win_get_pos(&x, &y);  // would not consider maximised/minimised
     WINDOWPLACEMENT placement;
     placement.length = sizeof(WINDOWPLACEMENT);
-    GetWindowPlacement(wnd, &placement);
+    GetWindowPlacement(top_wnd, &placement);
     x = placement.rcNormalPosition.left;
     y = placement.rcNormalPosition.top;
     int cols = term.cols;
@@ -6311,9 +6312,9 @@ report_pos(void)
     char * winstate = 0;
     if (win_is_fullscreen)
       winstate = "full";
-    else if (IsZoomed(wnd))
+    else if (IsZoomed(top_wnd))
       winstate = "max";
-    else if (IsIconic(wnd))
+    else if (IsIconic(top_wnd))
       winstate = "min";
     if (winstate)
       printf(*report_geom == 'o' ? " -o Window=%s" : " -w %s", winstate);
@@ -8349,6 +8350,7 @@ static int dynfonts = 0;
                         window_style | (cfg.scrollbar ? WS_VSCROLL : 0),
                         x, y, width - horsqueeze(), height + horex('w'),
                         null, null, inst, null);
+  top_wnd = wnd;
   trace_winsize("createwindow");
   if (horbar) {
     // fix broken height
@@ -8426,7 +8428,7 @@ static int dynfonts = 0;
     printpos("fin", x, y, ar);
 
     // set window size
-    SetWindowPos(wnd, NULL, x, y, width - horsqueeze(), height + horex('x'),
+    SetWindowPos(top_wnd, NULL, x, y, width - horsqueeze(), height + horex('x'),
                  SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
     trace_winsize("-p");
   }
@@ -8435,11 +8437,11 @@ static int dynfonts = 0;
     if (cfg.x != (int)CW_USEDEFAULT) {
       // The first SetWindowPos actually set x and y;
       // set window size
-      SetWindowPos(wnd, NULL, x, y, width - horsqueeze(), height + horex('m'),
+      SetWindowPos(top_wnd, NULL, x, y, width - horsqueeze(), height + horex('m'),
                    SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
       // Then, we have placed the window on the correct monitor
       // and we can now interpret width/height in correct DPI.
-      SetWindowPos(wnd, NULL, x, y, width - horsqueeze(), height + horex('n'),
+      SetWindowPos(top_wnd, NULL, x, y, width - horsqueeze(), height + horex('n'),
                    SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
     }
     // retrieve initial monitor DPI
@@ -8484,7 +8486,7 @@ static int dynfonts = 0;
           {
             // workaround for caption-less window exceeding borders (#733)
             RECT wr;
-            GetWindowRect(wnd, &wr);
+            GetWindowRect(top_wnd, &wr);
             int w = wr.right - wr.left;
             int h = wr.bottom - wr.top;
             MONITORINFO mi;
@@ -8496,7 +8498,7 @@ static int dynfonts = 0;
               h = ar.bottom - ar.top;
 
             // don't adjust by horsqueeze()/horex() after GetWindowRect
-            SetWindowPos(wnd, null, 0, 0, w, h,
+            SetWindowPos(top_wnd, null, 0, 0, w, h,
                          SWP_NOCOPYBITS | SWP_NOMOVE | SWP_NOZORDER
                          | SWP_NOACTIVATE);
           }
@@ -8573,22 +8575,22 @@ static int dynfonts = 0;
       height += cell_height * 3 / 4;
 
     // set window size
-    SetWindowPos(wnd, NULL, x, y, width - horsqueeze(), height + horex('o'),
+    SetWindowPos(top_wnd, NULL, x, y, width - horsqueeze(), height + horex('o'),
                  SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
     trace_winsize("-p");
   }
 
 
   if (cfg.border_style != BORDER_NORMAL) {
-    LONG style = GetWindowLong(wnd, GWL_STYLE);
+    LONG style = GetWindowLong(top_wnd, GWL_STYLE);
     if (cfg.border_style == BORDER_VOID) {
       style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
     }
     else {
       style &= ~(WS_CAPTION | WS_BORDER);
     }
-    SetWindowLong(wnd, GWL_STYLE, style);
-    SetWindowPos(wnd, null, 0, 0, 0, 0,
+    SetWindowLong(top_wnd, GWL_STYLE, style);
+    SetWindowPos(top_wnd, null, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
                  | SWP_NOACTIVATE);
     trace_winsize("border_style");
