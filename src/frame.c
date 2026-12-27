@@ -589,6 +589,10 @@ tab_ready(struct frame_tab * tab, int show_cmd)
   insert_tab(&frame_tabs, &frame_tab_count, tab, min(position, frame_tab_count));
   update_title(tab);
   tab->last_output = GetTickCount64();
+  if (closing) {
+    PostMessageW(tab->wnd, WMT_CLOSE, 0, 0);
+    return;
+  }
   if (first) {
     layout();
   }
@@ -690,6 +694,9 @@ closing_failed(void)
 static void
 close_all(void)
 {
+  if (closing) {
+    return;
+  }
   if (frame_tab_count == 1) {
     frame_close_tab(frame_current);
     return;
