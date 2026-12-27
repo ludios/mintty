@@ -598,7 +598,7 @@ add_tab_window(HWND tab_wnd, int position)
 }
 
 /*
- * Put a new tab into the list and show it.
+ * Put a new tab into the list and show it, unless all tabs were told to end.
  *
  *   show_cmd: how to show the frame if this is its first tab
  */
@@ -608,7 +608,7 @@ tab_ready(struct frame_tab * tab, int show_cmd)
   if (take_tab(new_tabs, &new_tab_count, tab) < 0) {
     return;
   }
-  bool first = !frame_tab_count;
+  bool first = !IsWindowVisible(top_wnd);
   int position = tab->position >= 0 ? tab->position : frame_position_of(frame_current) + 1;
   insert_tab(&frame_tabs, &frame_tab_count, tab, min(position, frame_tab_count));
   update_title(tab);
@@ -621,7 +621,7 @@ tab_ready(struct frame_tab * tab, int show_cmd)
     layout();
   }
   frame_show_tab(tab);
-  if (first && show_cmd != SW_HIDE) {
+  if (first) {
     ShowWindow(top_wnd, show_cmd);
     SetForegroundWindow(top_wnd);
   }
