@@ -7115,10 +7115,8 @@ static int dynfonts = 0;
     else
       printf("Failed to add font %ls\n", fn);
   }
-  handle_file_resources(W("fonts/*"), add_font);
-  //printf("Added %d fonts\n", dynfonts);
-
   if (report_fonts) {
+    handle_file_resources(W("fonts/*"), add_font);
     if (dynfonts)
       printf(" - Added %d fonts\n", dynfonts);
     printf("Available monospace fonts:\n");
@@ -7212,6 +7210,10 @@ static int dynfonts = 0;
 
   // with tabs, this process owns the window, and a new one is the first tab
   bool is_frame = cfg.tabs && !in_frame && cfg.window && fork_frame();
+
+  // A process doesn't inherit these fonts from the one that it was forked from.
+  if (!is_frame)
+    handle_file_resources(W("fonts/*"), add_font);
 
   load_dwm_funcs();  // must be called after the fork() above!
 
