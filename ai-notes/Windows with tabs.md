@@ -33,6 +33,8 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - The button on the taskbar shows the progress (OSC 9;4) of the current tab only.
 - While the current tab hangs, no tab can be opened, because a tab opens the next one. A tab that hangs while options are changed in another tab keeps the old ones.
 - `-w hide` opens a window without tabs.
+- A Ctrl+Alt+click in a terminal makes the window follow the pointer until the next click, if the frame's process only gets to it after the button was released (it waits up to 0.5 s for a tab that is slow). The frame could check the button, but only for this case, because `SC_MOVE` can also come from touch.
+- A tab that hasn't joined the frame yet, up to about 80 ms after Ctrl+T, gets a window of its own if the frame's last tab ends meanwhile.
 - After the frame's process has died, the tabs' new windows can lie exactly on top of each other.
 - Output within 500 ms after a terminal got a new size, or after a program with focus events was told that its tab is hidden, doesn't count as new: the program usually only draws again what it shows. If that takes it longer, e.g. through a slow ssh connection, the tab turns red.
 
