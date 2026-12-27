@@ -810,11 +810,13 @@ command, in the same directory, at the same place in the list
 .en
 \fBCtrl+N\fP: Open a new window, running the command that mintty was started with
 .en
-\fBCtrl+PgDn\fP, \fBCtrl+PgUp\fP: Go to the tab below or above
+\fBCtrl+PgDn\fP, \fBCtrl+PgUp\fP: Go to the tab below or above, and from one 
+end of the list to the other
 .en
 \fBCtrl+Tab\fP, \fBCtrl+Shift+Tab\fP: Go through the tabs in the order of 
-their last use, while \fBCtrl\fP is held. The list highlights a tab, which is 
-shown when \fBCtrl\fP is released.
+their last use, while \fBCtrl\fP is held. \fBCtrl+Tab\fP begins with the 
+tab that was used last before the current one. The list highlights a tab, which 
+is shown when \fBCtrl\fP is released.
 .en
 \fBCtrl+Shift+PgDn\fP, \fBCtrl+Shift+PgUp\fP: Move the tab down or up
 .en
@@ -822,6 +824,9 @@ shown when \fBCtrl\fP is released.
 ./ul0
 
 Programs in a tab don't receive these keys.
+
+The window menu (\fBAlt+Space\fP) also has an entry \fBNew Tab\fP. Sessions 
+that are opened with the session launcher (see below) get a new tab, too.
 
 Changes in the Options dialog apply to all tabs of the window.
 Each window can get a background colour of its own, which all of its tabs 
@@ -1129,6 +1134,9 @@ Once keyboard selecting mode is entered, the following keys are applied:
 .en
 \fBCtrl+Alt+mouse-click/drag\fP: Move window
 ./ul
+
+In a window with tabs, the key combinations with \fBCtrl\fP and \fBTab\fP 
+go to another tab instead; see the section on windows with tabs above.
 
 Multi-monitor selection support: Alt+F2 (or user-defined "new" key 
 as defined with option \fBKeyFunctions\fP) will only spawn a new window 
@@ -2353,7 +2361,9 @@ showing the window menu and toggling full screen mode.
 .TQ
 \fBSwitch window shortcuts\fP (SwitchShortcuts=yes)
 Checkbox for enabling the \fBCtrl+Tab\fP shortcuts 
-for switching between mintty windows cyclically.
+for switching between mintty windows cyclically. 
+In a window with tabs, \fBCtrl+Tab\fP goes to another tab, even if this is 
+switched off; see the setting \fBTabKeys\fP.
 
 .TQ
 \fBZoom shortcuts\fP (ZoomShortcuts=yes)
@@ -4016,8 +4026,8 @@ Ctrl+_ assignment already
 KeyFunctions=C+F2:new\-tab\-cwd;AC+F2:new\-window\-cwd
 .ee
 will open 
-a new tab in same directory as current process on Control+F2, or as a 
-new window on Alt+Control+F2
+a new tab in same directory as current process on Control+F2 (if the window 
+has tabs), or as a new window on Alt+Control+F2
 .en
 .ex
 KeyFunctions=Alt:^[
@@ -4833,7 +4843,7 @@ Menu contents can be configured by a sequence of characters with the following m
 ./ul
 
 \fINote:\fP With empty values for \fBMenuTitleCtrlLeft\fP/\fBRight\fP 
-the default session launcher for Ctrl+left/right-click on title bar can be disabled.
+the default menu for Ctrl+left/right-click on title bar can be disabled.
 
 \fINote:\fP In multi-column layout (using a \fB|\fP vertical separator), 
 a Windows bug causes fallback to a default theme, affecting colours and icons.

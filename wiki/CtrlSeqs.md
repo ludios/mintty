@@ -730,7 +730,8 @@ set the window title (alternatively to OSC 2):
 ## Window icon ##
 
 The following _OSC_ ("operating system command") sequence can be used to 
-set the window icon from the given file and optional icon index:
+set the window icon from the given file and optional icon index 
+(but not that of a window with tabs):
 
 > `^[]I;` _icon_file_ [ `,` _index_ ] `^G`
 

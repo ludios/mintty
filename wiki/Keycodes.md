@@ -97,7 +97,7 @@ Note that Ctrl+Shift+letter assignments can also be redefined with option `KeyFu
 
 The keys here send the usual control characters, but there are a few mintty-specific additions that make combinations with modifier keys available as separate keycodes.
 
-The Ctrl+Tab assignments are overridden by the `SwitchShortcuts` setting (Switch window in Options menu, Keys section).
+The Ctrl+Tab assignments are overridden by the `SwitchShortcuts` setting (Switch window in Options menu, Keys section), and in a window with tabs by the setting `TabKeys`.
 
 The former Ctrl assignments for the Enter key are dropped with mintty 3.2.1.
 

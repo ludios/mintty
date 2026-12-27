@@ -47,7 +47,7 @@ Semi-bugs:
 
 "Tricky" unsure wishes:
   * [drag-drop](http://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/drag-drop.html): Text, URLs, and files can be dropped into the mintty window. Files are inserted as POSIX paths.
-  * [multiple-connections](http://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/multiple-connections.html): PuTTY's version of [issue 8](http://code.google.com/p/mintty/issues/detail?id=8): tabs. Mintty doesn't have those either, but it has the Ctrl+Tab shortcut for switching among mintty windows.
+  * [multiple-connections](http://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/multiple-connections.html): PuTTY's version of [issue 8](http://code.google.com/p/mintty/issues/detail?id=8): tabs. Mintty has windows with a list of tabs (setting `Tabs`), and the Ctrl+Tab shortcut for switching among them, or among mintty windows.
   * [scrollbar-left](http://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/scrollbar-left.html): The scrollbar can be put on the left-hand side. This seems to work on all Windows versions since at least XP, inspite of what MSDN says.
   * [selection-pause](http://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/selection-pause.html): Output is correctly paused and buffered during a selection.
   * [unicode-normalisation](http://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/unicode-normalisation.html): Where possible, combining characters are folded with their cell's base character on arrival. This relies on Windows support. Precomposed glyphs usually look a lot better than ad-hoc combinations.

@@ -159,7 +159,7 @@ Mintty provides flexible configuration to set up either of them, see manual.
 ## Window icons ##
 
 The icons (taskbar icon and title bar icon) can be changed dynamically 
-with an OSC I escape sequence. Example:
+with an OSC I escape sequence (but not in a window with tabs). Example:
 
 ```
 echo -e "\e]I;`printenv 'ProgramFiles(x86)'`/Mozilla Firefox/firefox.exe,4\a"
@@ -210,8 +210,8 @@ for WSL interaction:
 Mintty adjusts its icon (including in the session launcher) according 
 to the selected WSL distribution.
 
-Mintty can adjust taskbar grouping as well as tab set grouping to 
-your preferences, for example:
+Mintty can adjust taskbar grouping, and which windows the session switcher 
+lists together, to your preferences, for example:
 * `Class=wsl-class-%5$s` to group sessions of each WSL distribution
 
 or
@@ -697,6 +697,8 @@ switch windows/panes/tabs in a terminal multiplexer session.
 In order to do so, their use as shortcuts for switching mintty windows 
 needs to be disabled on the _Keys_ page of the options, 
 and their keycodes need to be mapped as shown below.
+In a window with tabs, the keys go to another tab, unless the config file 
+says `TabKeys=C+Tab:;CS+Tab:`.
 
 ### Switch window in GNU Screen ###
 
