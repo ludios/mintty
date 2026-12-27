@@ -361,6 +361,11 @@ win_update_menus(bool callback)
   // label: if null, use current label
   // key: shortcut description; localize "Ctrl+Alt+Shift+"
   {
+    if (!menu) {
+      // a tab has no system menu
+      return;
+    }
+
     bool sysentry = item >= 0xF000;
 #ifdef debug_modify_menu
     if (sysentry)
