@@ -1163,6 +1163,7 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
                                   WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                   CW_USEDEFAULT, 0, 0, 0,
                                   null, null, inst, null);
+  win_note_opening();
   win_publish_background();
   dpi = win_get_dpi(top_wnd);
   list_create(top_wnd);
@@ -1173,7 +1174,7 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
                              0, 0, 0, 0, top_wnd, null, inst, null);
   list_set_dpi(dpi);
   win_dark_mode(top_wnd);
-  win_init_menus();
+  win_init_menus(true);
   configure_taskbar(app_id);
 
   signal(SIGHUP, SIG_IGN);

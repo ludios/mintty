@@ -123,9 +123,9 @@ Launch commands from the taskbar icon and its menu can be configured
 with settings `AppName`, `AppLaunchCmd` and `TaskCommands` ("jump list").
 This can be made persistent with command line setting `--store-taskbar-properties`.
 
-#### Tab sessions ####
+#### Session launcher ####
 
-See also the section on [Virtual Tabs and Tabbar](#virtual-tabs-and-tabbar) 
+See also the section on the [session switcher and launcher](#session-switcher-and-launcher) 
 for configuration of session invocations from the context menu 
 with setting `SessionCommands`.
 
@@ -151,7 +151,7 @@ To enable progress indication e.g. for the MSYS2 package manager pacman:
 
 For grouping of window icons in the taskbar, Windows uses the intricate 
 AppID concept as explained above. For grouping of desktop windows, as used by 
-the mintty session switcher or tabbar, or external window manipulation tools, 
+the mintty session switcher, or external window manipulation tools, 
 Windows uses the distinct but likewise intricate Class concept.
 Mintty provides flexible configuration to set up either of them, see manual.
 
@@ -1695,57 +1695,20 @@ a login shell), Alt+F2 starts again a login terminal, whose login shell
 is likely to reset the working directory to the home directory.
 
 
-## Virtual Tabs and Tabbar ##
+## Session switcher and launcher ##
 
-The Virtual Tabs feature provides a list of all running mintty sessions 
-as well as configurable launch parameters for new sessions.
-The session list is shown when right-clicking the title bar (if 
-virtual tabs mode is configured or with Ctrl) or ctrl+left-clicking it.
+Mintty provides a list of all of its windows (session switcher) 
+as well as configurable launch parameters for new sessions (session launcher).
+The list is shown when right-clicking or left-clicking the title bar 
+while Ctrl is held.
 By default, the list is also shown in the extended context menu (Ctrl+right-click), 
 the mouse button 5 menu, and the menus opened with the Ctrl+Menu key 
 and the Ctrl+Shift+I shortcut (if enabled).
 (Menu contents for the various context menu invocations is configurable.)
-For configuration, see settings `SessionCommands`, `Menu*`, 
-and `SessionGeomSync`.
+For configuration, see settings `SessionCommands` and `Menu*`.
 Distinct sets of sessions can be set up with the setting `-o Class=...`.
 For flexible window grouping, this setting supports the same placeholders 
 as the `AppID` option.
-
-### Tabbar ###
-
-Tabs can also be switched from a tabbar, activated with setting `Tabbar` to 
-a recommended value of 2 or more (use 4 or 9 for maximal tab synchronization).
-
-### Tab ordering ###
-
-Tabs can be reordered with user-definable functions tab-left, tab-right.
-For example to use keys Alt+Win+Left/Right:
-```
-KeyFunctions=AW+Left:tab-left;AW+Right:tab-right
-```
-
-### Tab session management ###
-
-To start a tabbed terminal session, simply add command-line parameter 
-`--tabbar`. 
-You may also add that parameter to your desktop or start menu 
-shortcuts to make tabbed experience the default, or achieve the same 
-effect with two settings in the config file:
-```
-TabBar=yes
-SessionGeomSync=2
-```
-
-The shortcut Alt+F2, if invoked within a tab set, will implicitly 
-start the new session within that tab set. (To spawn a new tab set, 
-you can use Alt+Shift+Shift+F2 instead, with both Shift keys held.) 
-The system menu (top-left corner on title bar) gets an additional item 
-New Tab within a tab set. Session invocations from the session 
-launcher in the extended context menu (see manual) are also targeted 
-to the tab set.
-
-Note that hotkey or other software may have remapped some of the 
-function key combinations for other purposes, hiding them from mintty.
 
 
 ## Multi-monitor support ##

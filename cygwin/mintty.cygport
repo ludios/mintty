@@ -49,7 +49,7 @@ Window handling features and desktop integration
 * Thoughtfully designed default colour schme (theme helmholtz, by Andy Koppe).
 * Background texture and image support.
 * Virtual Tabs / session switcher and launcher.
-* Tabbar to switch virtual tabs (with interactive tab arrangement) for a tabbed window experience.
+* Windows with a list of tabs on the left side.
 * Dynamic tab reordering with visual feedback.
 * Taskbar tasks (“jump list”) configuration. Task grouping configuration.
 * Flexible fullscreen, fullsize and border options.

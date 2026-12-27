@@ -35,37 +35,6 @@ extern uint getregval(HKEY key, wstring subkey, wstring attribute, uint def);
 
 extern void clear_tabs(void);
 extern void add_tab(uint tabi, HWND wndi);
-extern void win_tab_left(void);
-extern void win_tab_right(void);
-extern void win_tab_move(int n);
-// Inter-window actions
-enum {
-  WIN_MINIMIZE = 0,
-  WIN_MAXIMIZE = -1,
-  WIN_FULLSCREEN = -2,
-#ifdef sanitize_min_restore_via_sync
-  WIN_RESTORE = -3,
-#endif
-#ifdef async_horflush
-  WIN_HORFLUSH = -4,
-#endif
-  WIN_TOP = 1,
-  WIN_TITLE = 4,
-  WIN_INIT_POS = 5,
-#ifdef sanitize_min_restore_via_hide
-  WIN_HIDE = 8,
-#endif
-};
-// support tabbar
-extern void win_to_top(HWND top_wnd);
-extern void win_post_sync_msg(HWND target, int level);
-struct tabinfo {
-  unsigned long tag;
-  HWND wnd;
-  wchar * title;
-};
-extern struct tabinfo * tabinfo;
-extern int ntabinfo;
 
 extern COLORREF colours[COLOUR_NUM];
 extern colour brighten(colour c, colour against, bool monotone);
@@ -155,7 +124,7 @@ extern void win_destroy_tip(void);
 
 extern void taskbar_progress(int percent);
 
-extern void win_init_menus(void);
+extern void win_init_menus(bool with_tabs);
 extern void win_update_menus(bool callback);
 extern void user_function(wstring commands, int n);
 
@@ -192,8 +161,8 @@ extern wstring wslicon(wchar * params);
 
 extern void toggle_status_line(void);
 
+extern void win_note_opening(void);
 extern void win_switch(bool back, bool alternate);
-extern int sync_level(void);
 
 extern int search_monitors(int * minx, int * miny, HMONITOR lookup_mon, int get_primary, MONITORINFO *mip);
 

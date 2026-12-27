@@ -16,7 +16,6 @@ char * mintty_debug;
 #include "winsearch.h"
 #include "winimg.h"
 #include "jumplist.h"
-#include "wintab.h"
 #include "frame.h"
 
 #include "term.h"
@@ -64,7 +63,6 @@ typedef UINT_PTR uintptr_t;
 #ifndef GWL_USERDATA
 #define GWL_USERDATA -21
 #endif
-#define GWL_TIMEMASK ~1
 
 
 char * home;
@@ -103,10 +101,7 @@ bool win_is_fullscreen;
 static bool is_init = false;
 static bool go_fullscr_on_max;
 static bool resizing;
-static bool moving = false;
-static bool wm_user = false;
 static bool disable_poschange = true;
-static bool poschanging = false;
 static int zoom_token = 0;  // for heuristic handling of Shift zoom (#467, #476)
 static bool default_size_token = false;
 bool clipboard_token = false;
@@ -116,12 +111,6 @@ bool force_opaque = false;
 static bool open_IME = false;
 static bool msIME = false;
 static uint ime_focus_token = 0;
-#ifdef sanitize_min_restore_via_sync
-// multi-tab minimise/restore management:
-static bool restoring = false;
-static bool focus_here = false;
-static bool focus_inhibit = false;
-#endif
 // cleared when changing primary monitor:
 bool checked_desktop_config = false;
 
@@ -924,210 +913,6 @@ win_keep_screen_on(bool on)
 }
 
 
-/*
-  Session management: maintain list of window titles.
- */
-
-#define dont_debug_tabbar
-
-struct tabinfo * tabinfo = 0;
-int ntabinfo = 0;
-
-static HWND
-get_prev_tab(bool all)
-{
-  HWND prev = 0;
-  for (int w = 0; w < ntabinfo; w++)
-    if (tabinfo[w].wnd != wnd) {
-      if (all || !IsIconic(tabinfo[w].wnd))
-        prev = tabinfo[w].wnd;
-    }
-    else if (prev)
-      return prev;
-  return prev;
-}
-
-static HWND
-get_next_tab(bool all)
-{
-  HWND next = 0;
-  for (int w = ntabinfo - 1; w >= 0; w--)
-    if (tabinfo[w].wnd != wnd) {
-      if (all || !IsIconic(tabinfo[w].wnd)) {
-        next = tabinfo[w].wnd;
-      }
-    }
-    else if (next)
-      return next;
-  return next;
-}
-
-static void
-clear_tabinfo()
-{
-  for (int i = 0; i < ntabinfo; i++) {
-    free(tabinfo[i].title);
-  }
-  if (tabinfo) {
-    free(tabinfo);
-    tabinfo = 0;
-    ntabinfo = 0;
-  }
-}
-
-static void
-add_tabinfo(unsigned long tag, HWND wnd, wchar * title)
-{
-  struct tabinfo * newtabinfo = renewn(tabinfo, ntabinfo + 1);
-  if (newtabinfo) {
-    tabinfo = newtabinfo;
-    tabinfo[ntabinfo].tag = tag;
-    tabinfo[ntabinfo].wnd = wnd;
-    tabinfo[ntabinfo].title = wcsdup(title);
-    ntabinfo++;
-  }
-}
-
-static void
-sort_tabinfo()
-{
-  int comp_tabinfo(const void * t1, const void * t2)
-  {
-    if (((struct tabinfo *)t1)->tag < ((struct tabinfo *)t2)->tag)
-      return -1;
-    if (((struct tabinfo *)t1)->tag > ((struct tabinfo *)t2)->tag)
-      return 1;
-    else
-      return 0;
-  }
-  qsort(tabinfo, ntabinfo, sizeof(struct tabinfo), comp_tabinfo);
-}
-
-static void
-win_hide_other_tabs(HWND to_top)
-{
-  //printf("[%p] win_hide_other_tabs\n", wnd);
-  BOOL CALLBACK wnd_hide_tab(HWND curr_wnd, LPARAM lp)
-  {
-    HWND to_top = (HWND)lp;
-    WINDOWINFO curr_wnd_info;
-    curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-    GetWindowInfo(curr_wnd, &curr_wnd_info);
-    if (class_atom == curr_wnd_info.atomWindowType) {
-      //printf("[%p] hiding %p (unless top %p)\n", wnd, curr_wnd, to_top);
-      if (curr_wnd != to_top && !IsIconic(curr_wnd)) {
-#ifdef debug_hiding
-        int len = GetWindowTextLengthW(curr_wnd);
-        wchar t[len + 1];
-        GetWindowTextW(curr_wnd, t, len + 1);
-        printf("hiding <%ls>\n", t);
-#endif
-        // do not use either of 
-        // ShowWindow(SW_HIDE) or SetWindowPos(SWP_HIDEWINDOW);
-        // it is hard to restore from those states and window handling 
-        // interferes with them in a number of unpleasant ways;
-        // esp. killing such a tab window will leave the others invisible
-
-        // we could PostMessage(curr_wnd, WM_USER, 0, WIN_HIDE)
-        // and handle that; currently synchronous handling seems sufficient
-
-        // pseudo-hide background tabs by max transparency
-        LONG style = GetWindowLong(curr_wnd, GWL_EXSTYLE);
-        style |= WS_EX_LAYERED;
-        // improve hiding other tab, also hide it from taskbar:
-        style |= WS_EX_TOOLWINDOW;
-        SetWindowLong(curr_wnd, GWL_EXSTYLE, style);
-        SetLayeredWindowAttributes(curr_wnd, 0, 0, LWA_ALPHA);
-      }
-    }
-    return true;
-  }
-
-  EnumWindows(wnd_hide_tab, (LPARAM)to_top);
-}
-
-// support tabbar
-int
-sync_level(void)
-{
-  if (!cfg.window)
-    return 0;  // avoid trouble if hidden
-  return max(cfg.geom_sync, cfg.tabbar);
-}
-
-static bool
-manage_tab_hiding(void)
-{
-  /* Trigger the mechanism of hiding non-foreground tabs in order to support
-     transparency for tabbed windows.
-     It was previously disabled because it did not work properly 
-     and caused inconsistent and buggy behaviour in various
-     window management situations, e.g. switching the tab on maximising
-     or even looping tab switching when restoring from fullscreen.
-   */
-  return sync_level() > 1;
-}
-
-/*
-  Fix instable tab set behaviour (#1242). There are 3 changes below;
-  a weird set of 4 combinations of them fixes the issue while the others don't.
-  Def. fix1242 chooses among the set of working fixes, 
-  0 (none, default), 1 (a and b), 2 (b), 3 (c)
-  As they might interfere with future changes related to tabs, these options 
-  are kept in the source for documentation.
- */
-#ifndef fix1242
-#define fix1242 0
-#endif
-#if fix1242 == 1
-#define fix1242a
-#define fix1242b
-#endif
-#if fix1242 == 2
-#define fix1242b
-#endif
-#if fix1242 == 3
-#define fix1242c
-#endif
-
-/*
-  Notify tab focus. Manage hidden tab status.
- */
-static void
-win_set_tab_focus(char tag)
-{
-  (void)tag;
-  //printf("win_set_tab_focus %d %d\n", is_init, manage_tab_hiding());
-
-  // guard by is_init to avoid hiding background tabs by early WM_ACTIVATE
-  if (is_init && manage_tab_hiding()) {
-    // hide background tabs; rather here than below?
-#ifdef fix1242a
-    if (cfg.window)  // not hidden explicitly
-      // attempt to suppresses initial Ctrl+TAB
-      win_hide_other_tabs(wnd);
-#endif
-
-    //printf("[%p] set_tab_focus %c focus %d\n", wnd, tag, GetFocus() == wnd);
-    // don't need to unhide as we don't hide above
-    //ShowWindow(wnd, SW_SHOW);  // in case it was a hidden tab
-
-    // restore by clearing pseudo-hidden state
-    win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
-
-    // unhide this tab from tool window mode, propagate it to taskbar
-    LONG style = GetWindowLong(wnd, GWL_EXSTYLE);
-    style &= ~WS_EX_TOOLWINDOW;
-    SetWindowLong(wnd, GWL_EXSTYLE, style);
-
-#ifndef fix1242a
-    // hide background tabs
-    if (cfg.window)  // not hidden explicitly
-      win_hide_other_tabs(wnd);
-#endif
-  }
-}
-
 void
 strip_title(wchar * title)
 {
@@ -1135,185 +920,6 @@ strip_title(wchar * title)
   while (tp > title && *tp == L'\u00A0')
     *tp-- = 0;
 }
-
-/*
-  Enumerate all windows of the mintty class.
-  ///TODO: Maintain a local list of them.
-  To be used for tab bar display.
- */
-static void
-refresh_tabinfo(bool trace)
-{
-  BOOL CALLBACK wnd_enum_tabs(HWND curr_wnd, LPARAM lp)
-  {
-    bool trace = (bool)lp;
-    (void)trace;
-
-    WINDOWINFO curr_wnd_info;
-    curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-    GetWindowInfo(curr_wnd, &curr_wnd_info);
-    if (class_atom == curr_wnd_info.atomWindowType) {
-      int len = GetWindowTextLengthW(curr_wnd);
-      if (!len) {
-        // check whether already terminating
-        LONG fini = GetWindowLong(curr_wnd, GWL_USERDATA) & 1;
-        if (fini) {
-#ifdef debug_tabbar
-          printf("[%8p] get tab %8p: fini\n", wnd, curr_wnd);
-#endif
-          return true;
-        }
-      }
-      wchar title[len + 1];
-      GetWindowTextW(curr_wnd, title, len + 1);
-      strip_title(title);
-#ifdef debug_tabbar
-      printf("[%8p] get tab %8p: <%ls>\n", wnd, curr_wnd, title);
-#endif
-
-      // tag tab with mark stored in userdata, for sorting the tabbar order
-      LONG crtime = GetWindowLong(curr_wnd, GWL_USERDATA) & GWL_TIMEMASK;
-      add_tabinfo(crtime, curr_wnd, title);
-    }
-    return true;
-  }
-
-  clear_tabinfo();
-  EnumWindows(wnd_enum_tabs, (LPARAM)trace);
-  sort_tabinfo();
-#if defined(debug_tabbar) || defined(debug_win_switch)
-  for (int w = 0; w < ntabinfo; w++)
-    printf("[%d] %p eq %d iconic %d <%ls>\n", w, tabinfo[w].wnd, tabinfo[w].wnd == wnd, IsIconic(tabinfo[w].wnd), tabinfo[w].title);
-#endif
-}
-
-/*
-  Update list of windows in all windows of the mintty class.
- */
-static void
-update_tab_titles()
-{
-  BOOL CALLBACK wnd_enum_tabs(HWND curr_wnd, LPARAM lp)
-  {
-    (void)lp;
-    WINDOWINFO curr_wnd_info;
-    curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-    GetWindowInfo(curr_wnd, &curr_wnd_info);
-    if (class_atom == curr_wnd_info.atomWindowType) {
-      if (curr_wnd != wnd) {
-        PostMessage(curr_wnd, WM_USER, 0, WIN_TITLE);
-#ifdef debug_tabbar
-        printf("[%8p] notified %8p to update tabbar\n", wnd, curr_wnd);
-#endif
-      }
-    }
-    return true;
-  }
-  if (sync_level() || win_tabbar_visible()) {
-    // update my own list
-    refresh_tabinfo(true);
-    // support tabbar
-    win_update_tabbar();
-    // tell the others to update theirs
-    EnumWindows(wnd_enum_tabs, 0);
-  }
-}
-
-static bool
-win_tabinfo_left(void)
-{
-  for (int w = ntabinfo - 1; w > 0; w--)
-    if (tabinfo[w].wnd == wnd) {
-      HWND wnd1 = tabinfo[w - 1].wnd;
-      // prepare exchange of the two timestamps
-      LONG ud0 = GetWindowLong(wnd, GWL_USERDATA);
-      LONG cr0 = ud0 & GWL_TIMEMASK;
-      LONG _ud0 = ud0 & ~GWL_TIMEMASK;
-      LONG ud1 = GetWindowLong(wnd1, GWL_USERDATA);
-      LONG cr1 = ud1 & GWL_TIMEMASK;
-      LONG _ud1 = ud1 & ~GWL_TIMEMASK;
-      // exchange the two timestamps
-      LONG __ud0 = cr1 | _ud0;
-      LONG __ud1 = cr0 | _ud1;
-      SetWindowLong(wnd, GWL_USERDATA, __ud0);
-      SetWindowLong(wnd1, GWL_USERDATA, __ud1);
-
-      // refresh every time to make win_tab_move(n) work
-      refresh_tabinfo(false);
-
-      return true;
-    }
-  return false;
-}
-
-static bool
-win_tabinfo_right(void)
-{
-  for (int w = 0; w < ntabinfo - 1; w++)
-    if (tabinfo[w].wnd == wnd) {
-      HWND wnd1 = tabinfo[w + 1].wnd;
-      // prepare exchange of the two timestamps
-      LONG ud0 = GetWindowLong(wnd, GWL_USERDATA);
-      LONG cr0 = ud0 & GWL_TIMEMASK;
-      LONG _ud0 = ud0 & ~GWL_TIMEMASK;
-      LONG ud1 = GetWindowLong(wnd1, GWL_USERDATA);
-      LONG cr1 = ud1 & GWL_TIMEMASK;
-      LONG _ud1 = ud1 & ~GWL_TIMEMASK;
-      // exchange the two timestamps
-      LONG __ud0 = cr1 | _ud0;
-      LONG __ud1 = cr0 | _ud1;
-      SetWindowLong(wnd, GWL_USERDATA, __ud0);
-      SetWindowLong(wnd1, GWL_USERDATA, __ud1);
-
-      refresh_tabinfo(false);
-      return true;
-    }
-  return false;
-}
-
-static void
-win_update_tabset()
-{
-  // update tabbar of current window
-  //refresh_tabinfo(false);  // already done in win_tabinfo_*
-  win_update_tabbar();
-
-  // update tabbar of other windows of tabset
-  for (int w = 0; w < ntabinfo; w++)
-    if (tabinfo[w].wnd != wnd)
-      PostMessage(tabinfo[w].wnd, WM_USER, 0, WIN_TITLE);
-}
-
-void
-win_tab_left(void)
-{
-  if (win_tabinfo_left())
-    win_update_tabset();
-}
-
-void
-win_tab_right(void)
-{
-  if (win_tabinfo_right())
-    win_update_tabset();
-}
-
-void
-win_tab_move(int n)
-{
-  bool moved = false;
-  while (n < 0) {
-    moved |= win_tabinfo_left();
-    n ++;
-  }
-  while (n > 0) {
-    moved |= win_tabinfo_right();
-    n --;
-  }
-  if (moved)
-    win_update_tabset();
-}
-
 
 /*
    Window system colour configuration.
@@ -1499,7 +1105,6 @@ static int padlen = -1;
   if (title_settable) {
     wchar wtitle[strlen(title) + 1 + padlen];
     if (cs_mbstowcs(wtitle, title, lengthof(wtitle)) >= 0) {
-      // check current title to suppress unnecessary update_tab_titles()
       int len = GetWindowTextLengthW(wnd);
       wchar oldtitle[len + 1];
       GetWindowTextW(wnd, oldtitle, len + 1);
@@ -1509,8 +1114,6 @@ static int padlen = -1;
           // Windows 11: pad title with trailing non-break space
           wcscat(wtitle, iconlabelpad);
         SetWindowTextW(wnd, wtitle);
-        usleep(1000);
-        update_tab_titles();
       }
     }
   }
@@ -1546,8 +1149,6 @@ win_prefix_title(const wstring prefix)
   wchar * title = & ptitle[plen];
   len = GetWindowTextW(wnd, title, len + 1);
   SetWindowTextW(wnd, ptitle);
-  // "[Printing...] " or "TERMINATED"
-  update_tab_titles();
 }
 
 void
@@ -1560,8 +1161,6 @@ win_unprefix_title(const wstring prefix)
   if (!wcsncmp(ptitle, prefix, plen)) {
     wchar * title = & ptitle[plen];
     SetWindowTextW(wnd, title);
-    // "[Printing...] "
-    update_tab_titles();
   }
 }
 
@@ -1593,209 +1192,82 @@ win_restore_title(void)
   if (title) {
     // don't pad title; stack is filled transparently, with the padding
     SetWindowTextW(wnd, title);
-    update_tab_titles();
     delete(title);
     titles[titles_i] = 0;
   }
 }
 
 /*
- *  Switch to next or previous application window in z-order
+ *  Switch to other windows
  */
 
-void
-win_post_sync_msg(HWND target, int level)
-{
-  if (sync_level()) {
-    if (win_is_fullscreen)
-      PostMessage(target, WM_USER, 0, WIN_FULLSCREEN);
-    else if (IsZoomed(wnd))
-      PostMessage(target, WM_USER, 0, WIN_MAXIMIZE);
-    else if (level >= 3 && IsIconic(wnd))
-      PostMessage(target, WM_USER, 0, WIN_MINIMIZE);
-#ifdef sanitize_min_restore_via_sync
-    else if (level >= 3 && restoring) {
-      //printf("[%p] sending RESTORE -> %p; focus_here %d\n", wnd, target, focus_here);
-      // set token to focus on this window after restoring other 
-      // windows of the tab set
-      focus_here = true;
-      if (focus_here) {
-        //ShowWindow(target, SW_RESTORE);
-        //SendMessage(target, WM_USER, 0, WIN_RESTORE);
-        SendMessage(target, WM_SYSCOMMAND, IDM_RESTORE, ' ');
-      }
-    }
-#endif
-    else {
-      RECT r;
-      GetWindowRect(wnd, &r);
-#ifdef debug_tabs
-      printf("switcher %d,%d %d,%d\n", (int)r.left, (int)r.top, (int)(r.right - r.left), (int)(r.bottom - r.top));
-#endif
-      PostMessage(target, WM_USER,
-                  MAKEWPARAM(r.right - r.left, r.bottom - r.top),
-                  MAKELPARAM(r.left, r.top));
-    }
-  }
-}
-
-#ifdef use_init_position
 static void
-win_init_position()
-{
-  BOOL CALLBACK wnd_call_sync(HWND curr_wnd, LPARAM lp)
-  {
-    (void)lp;
-    WINDOWINFO curr_wnd_info;
-    curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-    GetWindowInfo(curr_wnd, &curr_wnd_info);
-    if (class_atom == curr_wnd_info.atomWindowType) {
-      if (curr_wnd != wnd && !IsIconic(curr_wnd)) {
-        PostMessage(curr_wnd, WM_USER, 0, WIN_INIT_POS);
-        return false;
-      }
-    }
-    return true;
-  }
-
-  if (EnumWindows(wnd_call_sync, (LPARAM)4)) {
-    // all callbacks succeeded
-    win_synctabs(4);
-  }
-}
-#endif
-
-void
 win_to_top(HWND to_top)
 {
   // this would block if target window is blocked:
   // BringWindowToTop(to_top);
 
-  // this does not work properly (see comments at when WM_USER:)
-  // PostMessage(to_top, WM_USER, 0, WIN_TOP);
-
-  // this used to work but fails in multiple tabs:
-  // bool fgok = SetActiveWindow(to_top);
-  // this works:
-  int fgok = SetForegroundWindow(to_top);
+  SetForegroundWindow(to_top);
 
   if (IsIconic(to_top))
     ShowWindow(to_top, SW_RESTORE);
-
-  //printf("[%p] win_to_top %p ok %d\n", wnd, to_top, fgok);
-  if (!fgok && cfg.tabbar) {
-    // clicked on non-existent tab: clear vanished tab from tabbar
-    win_bell(&cfg);
-    update_tab_titles();
-  }
 }
-
-#define dont_debug_sessions 1
-
-#ifdef old_win_switch
-static HWND first_wnd, last_wnd;
-static HWND prev_wnd, next_wnd;
-static bool wnd_passed;
-
-static BOOL CALLBACK
-wnd_enum_proc(HWND curr_wnd, LPARAM unused(lp))
-{
-#ifdef debug_sessions
-  WINDOWINFO curr_wnd_info;
-  curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-  GetWindowInfo(curr_wnd, &curr_wnd_info);
-  if (class_atom == curr_wnd_info.atomWindowType) {
-    int len = GetWindowTextLengthW(curr_wnd);
-    wchar title[len + 1];
-    GetWindowTextW(curr_wnd, title, len + 1);
-    strip_title(title);
-    printf("[%8p.%d]%1s %2s %8p %ls\n", wnd, (int)unused_lp,
-           curr_wnd == wnd ? "=" : IsIconic(curr_wnd) ? "i" : "",
-           !first_wnd && curr_wnd != wnd && !IsIconic(curr_wnd) ? "->" : "",
-           curr_wnd, title);
-  }
-#endif
-  if (curr_wnd == wnd)
-    wnd_passed = true;
-  else if (!IsIconic(curr_wnd)) {
-    WINDOWINFO curr_wnd_info;
-    curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-    GetWindowInfo(curr_wnd, &curr_wnd_info);
-    if (class_atom == curr_wnd_info.atomWindowType) {
-      first_wnd = first_wnd ?: curr_wnd;
-      last_wnd = curr_wnd;
-      if (!wnd_passed)
-        prev_wnd = curr_wnd;
-      else
-        if (!next_wnd)
-          next_wnd = curr_wnd;
-    }
-  }
-  return true;
-}
-#endif
 
 /*
-   Cycle mintty windows. Skip iconized windows, unless second parameter true.
+   Note the time when the top-level window was opened, for win_switch.
+ */
+void
+win_note_opening(void)
+{
+  SetWindowLong(top_wnd, GWL_USERDATA, mtime());
+}
+
+/*
+   Cycle mintty windows, in the order in which they were opened.
+     back: go to the previous window rather than to the next one
+     alternate: include minimized windows
  */
 void
 win_switch(bool back, bool alternate)
 {
-  //printf("[%p] win_switch %d %d\n", wnd, back, alternate);
+  HWND * windows = 0;
+  int n = 0;
 
-  // avoid being pushed behind other windows (#652)
-  // but do it below, not here (wsltty#47)
-  //SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-
-#ifdef old_win_switch
-  (void)get_next_tab; (void)get_prev_tab;
-
-#if defined(debug_sessions) && debug_sessions > 1
-  first_wnd = 0, last_wnd = 0, prev_wnd = 0, next_wnd = 0, wnd_passed = false;
-  EnumChildWindows(0, wnd_enum_proc, 1);
-  first_wnd = 0, last_wnd = 0, prev_wnd = 0, next_wnd = 0, wnd_passed = false;
-  EnumDesktopWindows(0, wnd_enum_proc, 8);
-#endif
-
-  first_wnd = 0, last_wnd = 0, prev_wnd = 0, next_wnd = 0, wnd_passed = false;
-  EnumWindows(wnd_enum_proc, 0);
-  if (!prev_wnd)
-    prev_wnd = last_wnd;
-  if (!next_wnd)
-    next_wnd = first_wnd;
-
-  if (first_wnd) {
-    if (back)
-      first_wnd = prev_wnd;
-    else if (true)
-      first_wnd = next_wnd;
-    else if (back)
-      first_wnd = last_wnd;
-    else {
-      // avoid being pushed behind other windows (#652)
-      SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-      SetWindowPos(wnd, last_wnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE
-                       | (alternate ? SWP_NOZORDER : SWP_NOREPOSITION));
+  BOOL CALLBACK collect(HWND curr_wnd, LPARAM unused(lp))
+  {
+    WINDOWINFO info;
+    info.cbSize = sizeof(WINDOWINFO);
+    GetWindowInfo(curr_wnd, &info);
+    if (class_atom == info.atomWindowType
+        && (alternate || curr_wnd == top_wnd || !IsIconic(curr_wnd)))
+    {
+      windows = renewn(windows, n + 1);
+      windows[n++] = curr_wnd;
     }
-    win_to_top(first_wnd);
+    return true;
   }
-#else
-  refresh_tabinfo(false);
 
-  win_to_top(back ? get_prev_tab(alternate) : get_next_tab(alternate));
-  // support tabbar
-  if (sync_level())
-    win_post_sync_msg(back ? get_prev_tab(alternate) : get_next_tab(alternate), sync_level());
-  win_update_tabbar();
-#endif
+  int compare(const void * a, const void * b)
+  {
+    uint opened_a = GetWindowLong(*(HWND *)a, GWL_USERDATA);
+    uint opened_b = GetWindowLong(*(HWND *)b, GWL_USERDATA);
+    return opened_a < opened_b ? -1 : opened_a > opened_b;
+  }
+
+  EnumWindows(collect, 0);
+  qsort(windows, n, sizeof *windows, compare);
+  for (int i = 0; i < n; i++)
+    if (windows[i] == top_wnd) {
+      win_to_top(windows[(i + (back ? n - 1 : 1)) % n]);
+      break;
+    }
+  free(windows);
 }
 
 
 /*
- *  Virtual Tabs
+ *  Windows in the session switcher
  */
-
-#define dont_debug_tabs
 
 static uint tabn = 0;
 static HWND * tabs = 0;
@@ -1826,60 +1298,6 @@ get_tab(uint tabi)
     return tabs[tabi];
   else
     return 0;
-}
-
-
-static void
-win_gotab(uint n)
-{
-  HWND tab = get_tab(n);
-  //printf("[%p] win_gotab %d %p\n", wnd, n, tab);
-
-  // apparently, we don't have to fiddle with SetWindowPos as in win_switch
-
-  win_to_top(tab);
-
-  // reposition / resize
-  if (sync_level()) {
-    win_post_sync_msg(tab, 0);  // 0: don't minimize
-  }
-
-#ifdef hide_myself
-#warning hiding and unhiding tabs is implemented elsewhere
-  if (tab == wnd)
-    // avoid hiding when switching to myself
-    return;
-#endif
-}
-
-static void
-win_synctabs(int level)
-{
-  BOOL CALLBACK wnd_enum_tabs(HWND curr_wnd, LPARAM lp)
-  {
-    int level = (int)lp;
-
-    WINDOWINFO curr_wnd_info;
-    curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-    GetWindowInfo(curr_wnd, &curr_wnd_info);
-    if (class_atom == curr_wnd_info.atomWindowType) {
-      if (curr_wnd != wnd) {
-        win_post_sync_msg(curr_wnd, level);
-      }
-    }
-    return true;
-  }
-
-#ifdef debug_tabs
-  printf("[%8p] win_synctabs\n", wnd);
-#endif
-  if (wm_user)
-    return;
-  if (sync_level() >= level)
-    EnumWindows(wnd_enum_tabs, (LPARAM)level);
-#ifdef debug_tabs
-  printf("[%8p] win_synctabs end\n", wnd);
-#endif
 }
 
 
@@ -2164,10 +1582,6 @@ horsqueeze(void)
   if (!horbar)
     return 0;
 
-  // disable horizontal scrollbar in virtual tabs mode as it does not sync
-  if (cfg.tabbar)
-    return 0;
-
 #ifdef disable_horscrollbar_on_alt_screen
 #warning adapting alt screen size to view size (and back) is not implemented
   if (term.on_alt_screen)
@@ -2191,45 +1605,6 @@ horex(char tag)
     return 0;
 }
 
-#ifdef async_horflush
-
-static void
-do_horflush(void)
-{
-  force_imgs = true;  // override suppression of repetitive image painting
-
-  // could limit this to newly visible columns
-  term_invalidate(0, 0, term.cols - 1, term.rows - 1);
-  win_schedule_update();
-
-  SCROLLINFO si = {
-    .cbSize = sizeof si,
-    .fMask = SIF_ALL | SIF_DISABLENOSCROLL,
-    .nMin = 0,
-    .nMax = term.cols - 1,
-#ifdef resize_view_via_horizontal_scrollbar
-    .nPage = term.cols - max(_horcols, 1),
-    .nPos = max(_horclip, 1)
-#else
-    .nPage = term.cols - _horcols,
-    .nPos = _horclip
-#endif
-  };
-  SetScrollInfo(wnd, SB_HORZ, &si, true);
-  //printf("bar %d..%d %d@%d\n", si.nMin, si.nMax, si.nPage, si.nPos);
-
-  // update scrollbar display
-  SendMessage(wnd, WM_NCACTIVATE, GetActiveWindow() == wnd, 0);
-}
-
-static void
-horflush(void)
-{
-  SendMessage(wnd, WM_USER, 0, WIN_HORFLUSH);
-}
-
-#else
-
 static void
 horflush(void)
 {
@@ -2258,8 +1633,6 @@ horflush(void)
   // update scrollbar display
   SendMessage(wnd, WM_NCACTIVATE, GetActiveWindow() == wnd, 0);
 }
-
-#endif
 
 void
 horscroll(int cells)
@@ -3704,7 +3077,7 @@ do_win_adapt_term_size(bool sync_size_with_font, bool scale_font_with_size, bool
   }
   int term_width = client_width - 2 * PADDING;
   int term_height = client_height - 2 * PADDING;
-  if (!sync_size_with_font /*&& win_tabbar_visible()*/) {
+  if (!sync_size_with_font) {
     // apparently insignificant if sync_size_with_font && win_is_fullscreen
     term_height -= OFFSET;
   }
@@ -3775,8 +3148,6 @@ do_win_adapt_term_size(bool sync_size_with_font, bool scale_font_with_size, bool
   win_invalidate_all(false);
 
   win_update_search();
-  // support tabbar
-  win_update_tabbar();
 
   term_schedule_search_update();
   win_schedule_update();
@@ -4017,15 +3388,6 @@ win_update_transparency(int trans, bool opaque)
   LONG style = GetWindowLong(top_wnd, GWL_EXSTYLE);
 
   // check whether this is actually a background tab that should be hidden
-#ifdef fix1242b
-  if (style & WS_EX_TOOLWINDOW) {
-    //printf("[%p] SetLayeredWindowAttributes\n", top_wnd);
-    // for virtual hiding, set max transparency
-    SetWindowLong(top_wnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
-    SetLayeredWindowAttributes(top_wnd, 0, 0, LWA_ALPHA);
-  }
-  else
-#endif
   {
     // otherwise, set actual transparency
     style = trans ? style | WS_EX_LAYERED : style & ~WS_EX_LAYERED;
@@ -4747,97 +4109,6 @@ static struct {
     }
 #endif
 
-    when WM_USER:  // reposition and resize
-#ifdef debug_tabs
-      printf("[%8p] WM_USER %d,%d %d,%d\n", wnd, (INT16)LOWORD(lp), (INT16)HIWORD(lp), LOWORD(wp), HIWORD(wp));
-#endif
-      wm_user = true;
-#ifdef async_horflush
-      if (!wp && lp == WIN_HORFLUSH) {
-        do_horflush();
-      }
-      else
-#endif
-      if (!wp && lp == WIN_TOP) { // Ctrl+Alt or session switcher
-        // these do not work:
-        // BringWindowToTop(wnd);
-        // SetForegroundWindow(wnd);
-        // SetActiveWindow(wnd);
-
-        // this would work, kind of, 
-        // but blocks previous window from raising on next click:
-        SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-        SetWindowPos(wnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-
-        ShowWindow(wnd, SW_RESTORE);
-      }
-#ifdef sanitize_min_restore_via_sync
-      else if (!wp && lp == WIN_RESTORE) {
-        //printf("[%p] WIN_RESTORE\n", wnd);
-        //ShowWindow(wnd, SW_RESTORE);  // only if we used SW_MINIMIZE
-        ShowWindow(wnd, SW_SHOWNA);
-      }
-#endif
-      else if (!wp && lp == WIN_TITLE) {
-        if (sync_level() || win_tabbar_visible()) {
-          refresh_tabinfo(false);
-          // support tabbar
-          win_update_tabbar();
-        }
-      }
-      else if (sync_level()) {
-#ifdef debug_tabs
-        printf("[%8p] switched %d,%d %d,%d\n", wnd, (INT16)LOWORD(lp), (INT16)HIWORD(lp), LOWORD(wp), HIWORD(wp));
-#endif
-#ifdef use_init_position
-        if (win_tabbar_visible()) {
-          // support tabbar; however, the purpose of this handling is unclear
-          if (!wp && lp == WIN_INIT_POS)
-            win_synctabs(4);
-          else
-            win_handle_sync_msg(wp, lp);
-        }
-        else
-#endif
-        if (!wp) {
-          if (lp == WIN_MINIMIZE && sync_level() >= 3)
-            ShowWindow(wnd, SW_MINIMIZE);
-          else if (lp == WIN_FULLSCREEN && sync_level())
-            win_maximise(2);
-          else if (lp == WIN_MAXIMIZE && sync_level())
-            win_maximise(1);
-        }
-        else if (sync_level()) {
-          if (win_is_fullscreen)
-            clear_fullscreen();
-          if (IsZoomed(wnd))
-            win_maximise(0);
-#ifdef attempt_to_restore_tabset_consistently
-          // if a set of synchronized windows (tab set) is minimized, 
-          // one window restored and closed, the others remain minimized;
-          // this is a failed attempt to fix that inconsistency
-          //printf("WM_USER sync iconic %d\n", IsIconic(wnd));
-          if (IsIconic(wnd))
-            ShowWindow(wnd, SW_RESTORE);
-#endif
-
-          // (INT16) to handle multi-monitor negative coordinates properly
-          // set window size
-          // Likely don't adjust HIWORD(wp) + horex() when cloning tab size,
-          // adjustment by horsqueeze() is questionable;
-          // combination of --horbar and --tabbar currently disabled
-          SetWindowPos(wnd, null,
-                       //GET_X_LPARAM(lp), GET_Y_LPARAM(lp),
-                       (INT16)LOWORD(lp), (INT16)HIWORD(lp),
-                       LOWORD(wp) - horsqueeze(), HIWORD(wp),
-                       SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
-        }
-      }
-#ifdef debug_tabs
-      printf("[%8p] WM_USER end\n", wnd);
-#endif
-      wm_user = false;
-
     when WM_COMMAND or WM_SYSCOMMAND: {
 # if defined(debug_messages) || defined(debug_tabs)
       static struct {
@@ -4858,7 +4129,7 @@ static struct {
       if ((wp & ~0xF) >= 0xF000)
         ; // skip WM_SYSCOMMAND from Windows here (but process own ones)
       else if ((wp & ~0xF) >= IDM_GOTAB)
-        win_gotab(wp - IDM_GOTAB);
+        win_to_top(get_tab(wp - IDM_GOTAB));
       else if ((wp & ~0xF) >= IDM_CTXMENUFUNCTION)
         user_function(cfg.ctx_user_commands, wp - IDM_CTXMENUFUNCTION);
       else if ((wp & ~0xF) >= IDM_SYSMENUFUNCTION)
@@ -4940,8 +4211,6 @@ static struct {
 
           term_schedule_search_update();
           win_update_search();
-          // support tabbar
-          win_update_tabbar();
         }
         when IDM_SCROLLBAR:
           term.show_scrollbar = !term.show_scrollbar;
@@ -4985,28 +4254,6 @@ static struct {
           //printf("IDM_KEY_DOWN_UP -> do_win_key_toggle %02X\n", vk);
           do_win_key_toggle(vk, on);
         }
-#ifdef sanitize_min_restore_via_sync
-#ifdef IDM_RESTORE
-        when IDM_RESTORE: {
-          focus_inhibit = true;
-          //printf("[%p] IDM_RESTORE restoring %d focus_here %d\n", wnd, restoring, focus_here);
-          //ShowWindow(wnd, SW_RESTORE);  // only if we used SW_MINIMIZE
-          ShowWindow(wnd, SW_SHOWNA);
-          //printf("[%p] IDM_RESTORE >restore focus_here %d\n", wnd, focus_here);
-        }
-#endif
-#ifdef IDM_FOCUS
-        when IDM_FOCUS: {
-          //printf("[%p] IDM_FOCUS restoring %d focus_here %d\n", wnd, restoring, focus_here);
-          // set focus to raised tab 
-          // after having restored other tab windows of a tab set
-          //BringWindowToTop(wnd);
-          //SetForegroundWindow(wnd);
-          SetActiveWindow(wnd);
-          SetFocus(wnd);
-        }
-#endif
-#endif
       }
     }
 
@@ -5309,7 +4556,7 @@ static struct {
           return 0;
       }
       else
-      if (wp == HTCAPTION && (sync_level() > 0 || get_mods() == MDK_CTRL)) {
+      if (wp == HTCAPTION && get_mods() == MDK_CTRL) {
         if (win_title_menu(false))
           return 0;
       }
@@ -5515,8 +4762,6 @@ static char * IMN[] = {
                    RDW_FRAME | RDW_INVALIDATE |
                    RDW_UPDATENOW | RDW_ALLCHILDREN);
       win_update_search();
-      // support tabbar
-      win_update_tabbar();
       // update dark mode
       if (message == WM_WININICHANGE) {
         // adapt window frame colours
@@ -5571,26 +4816,16 @@ static char * IMN[] = {
       // for the IMEs checked, no difference was noticed though
       //setup_ime_focus_glitch_workaround();
 
-      //printf("[%p] WM_ACTIVATE act %d focus %d posch %d\n", wnd, (wp & 0xF) != WA_INACTIVE, GetFocus() == wnd, poschanging);
+      //printf("[%p] WM_ACTIVATE act %d focus %d\n", wnd, (wp & 0xF) != WA_INACTIVE, GetFocus() == wnd);
       if ((wp & 0xF) != WA_INACTIVE) {
         flash_taskbar(false);  /* stop */
         term_set_focus(true, true);
-
-        // tab management: unhide this tab and hide others
-        if (!poschanging)  // skip while moving; may cause tab switching
-          win_set_tab_focus('A');
       } else {
         term_set_focus(false, true);
       }
 
       win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
       win_key_reset();
-#ifdef adapt_term_size_on_activate
-      // support tabbar?
-      // this was included in the original patch but its purpose is unclear
-      // and it causes some flickering
-      win_adapt_term_size(false, false);
-#endif
 
     when WM_UNINITMENUPOPUP or WM_EXITMENULOOP:
       win_key_reset();
@@ -5607,9 +4842,6 @@ static char * IMN[] = {
       // and setup IMN messages to trigger the workaround
       // see comment under WM_ACTIVATE above about where to do this
       setup_ime_focus_glitch_workaround();
-
-      // tab management: do not repeat here; may cause tab switching
-      //win_set_tab_focus('F');  // unhide this tab and hide others
 
       win_sys_style(true);
       CreateCaret(wnd, caretbm, 0, 0);
@@ -5639,7 +4871,6 @@ static char * IMN[] = {
       trace_resize(("# WM_MOVING VK_SHIFT %02X\n", (uchar)GetKeyState(VK_SHIFT)));
       win_destroy_tip();
       zoom_token = -4;
-      moving = true;
 
     when WM_ENTERSIZEMOVE:
       trace_resize(("# WM_ENTERSIZEMOVE VK_SHIFT %02X\n", (uchar)GetKeyState(VK_SHIFT)));
@@ -5709,100 +4940,11 @@ static int olddelta;
         return 0;
 #endif
 
-    /*
-      When restoring a window from minimized/iconized which is part 
-      of a virtual tabs tabset, there were some problems:
-      • Tabsets did not support transparency as opacity used to cumulate 
-        (handled since 3.6.5).
-      • Every tab had its own taskbar icon (grouped since 3.6.5).
-      • After taskbar grouping of the tabset, window switching behaved 
-        eratically (fixed in f1712).
-      • After taskbar grouping of the tabset, restoring the tab shown there 
-        did not restore the background tabs, so they were not accessible 
-        as usual; while they could be activated on the mintty tabbar, 
-        a noticeable delay exposed that they were just being restored; also 
-        it was not possible to switch to them with Ctrl+TAB (#1242 step 5).
-        To fix this, 4 strategies have been considered:
-        1. when restoring, also restore all background tabs 
-           (selected via #ifdef sanitize_min_restore_via_sync);
-           however, after the procedure, either the wrong tab was brought 
-           to the foreground, or the right foreground tab did not get 
-           the keyboard focus; all attempts to sort this out are still 
-           documented in the code but the approach was finally given up;
-           one problem appeared to be mutual restoring taking place, 
-           which was tried to be inhibited by sending the background 
-           tabs inhibit tokens (see IDM_RESTORE handling) but when that 
-           worked tabs still did not get restored properly
-        2. the current foreground tab could be marked using GWL_USERDATA 
-           and thus maintained while minimized, and a distributed 
-           procedure could use that information to focus the proper tab -
-           (not implemented)
-        3. given that background tabs are hidden anyway (using full 
-           transparency), they are not minimized in the first place;
-           this is enabled below by #ifndef sanitize_min_restore_via_sync 
-           and appears to be working; background tabs are kept hidden 
-           in order to simulate minimized state
-        4. monitor all tabs for being hidden or minimized 
-           and ensure at least one tab is accessible in case the 
-           actual foreground tab gets killed 
-           (selected via #ifdef sanitize_min_restore_via_monitoring, 
-           concept outlined but not fully implemented)
-     */
-#ifdef sanitize_min_restore_via_sync
-      if (wp == SIZE_RESTORED && manage_tab_hiding()) {
-        // sync tab set by spreading RESTORED to all background tabs
-        // to restore all windows of a tab set (see Ctrl+TAB issue above)
-
-        if (!focus_inhibit) {
-          restoring = true;
-          //printf("[%p=%s] restoring/sync focus_here %d focus_inhibit %d\n", wnd, foreground_cwd(), focus_here, focus_inhibit);
-          win_synctabs(3);
-          restoring = false;
-        }
-
-        // after restoring a tab set, the focus must be set to the 
-        // actually restored foreground window;
-        // to distinguish it from the other (hidden) tabs, it was 
-        // marked with the flag focus_here
-        if (focus_here && !focus_inhibit) {
-          // after restoring the tab set, (try to) make sure we get the 
-          // focus into the primary restored window;
-#ifdef IDM_FOCUS
-          // set focus asynchronously
-          //printf("[%p] sending IDM_FOCUS restoring %d focus_here %d\n", wnd, restoring, focus_here);
-          PostMessage(wnd, WM_SYSCOMMAND, IDM_FOCUS, ' ');
-#else
-          // set focus now
-          //BringWindowToTop(wnd);	// prepare SetFocus? doesn't work...
-          //SetForegroundWindow(wnd);	// prepare SetFocus? doesn't work...
-          //SetActiveWindow(wnd);	// prepare SetFocus? doesn't work...
-          SetFocus(wnd);
-#endif
-        }
-
-        focus_here = false;
-        focus_inhibit = false;
-      }
-      else
-#endif
       if (wp == SIZE_RESTORED && win_is_fullscreen && !in_frame)
         clear_fullscreen();
       else if (wp == SIZE_MAXIMIZED && go_fullscr_on_max) {
         go_fullscr_on_max = false;
         make_fullscreen();
-      }
-      else if (wp == SIZE_MINIMIZED
-#ifndef sanitize_min_restore_via_sync
-               // in multi-tab mode, do not minimise background tabs;
-               // this seems to work also in single-tab mode, but 
-               // keep it anyway ("never change a running system");
-               // side effects of this change are still possible...
-               && !manage_tab_hiding()
-#endif
-              )
-      {
-        // sync tab set by spreading MINIMIZED to all background tabs
-        win_synctabs(3);
       }
 
       if (!resizing) {
@@ -5887,27 +5029,7 @@ static int olddelta;
         }
 #endif
       }
-
-      win_synctabs(2);
     }
-
-    when WM_MOVE:
-      //trace_winsize("WM_MOVE");
-
-      // enable coupled moving of window tabs on Win+Shift moving;
-      // (#600#issuecomment-366643426, if SessionGeomSync ≥ 2);
-      // avoid mutual repositioning (endless flickering);
-      // as an additional condition, position synchronization shall 
-      // only be done if the window has the focus; otherwise this 
-      // has bad impact when a window is (tried to be) restored 
-      // after the window set was minimized; the taskbar icons 
-      // would inconsistently be disabled except one, and after closing 
-      // windows, remaining ones would not be restored at all anymore, 
-      // also the window title sometimes appeared mysteriously corrupted
-      //printf("WM_MOVE moving %d focus %d\n", moving, GetFocus() == wnd);
-      if (!moving && GetFocus() == wnd)
-        win_synctabs(2);
-      moving = false;
 
 #define WP ((WINDOWPOS *) lp)
 
@@ -5935,7 +5057,6 @@ static int olddelta;
 #endif
 
     when WM_WINDOWPOSCHANGING:
-      poschanging = true;
       trace_resize(("# WM_WINDOWPOSCHANGING %3X (resizing %d) %d %d @ %d %d\n", WP->flags, resizing, WP->cy, WP->cx, WP->y, WP->x));
       trace_winsize("WM_WINDOWPOSCHANGING");
 
@@ -5947,7 +5068,6 @@ static int olddelta;
       //?return 0;
 
     when WM_WINDOWPOSCHANGED: {
-      poschanging = false;
       //trace_winsize("WM_WINDOWPOSCHANGED");
 
       if (disable_poschange)
@@ -6514,14 +5634,6 @@ exit_mintty(void)
 
   report_pos();
 
-  // bring next window to top
-  if (sync_level()) {
-    HWND wnd_other = FindWindowExW(NULL, wnd,
-        (LPCWSTR)(uintptr_t)class_atom, NULL);
-    if (wnd_other)
-      win_to_top(wnd_other);
-  }
-
   // restore ScrollLock LED
   term_set_focus(false, false);
 
@@ -6530,24 +5642,6 @@ exit_mintty(void)
     DestroyWindow(wnd);  // let the frame show another tab without delay
     exit(0);
   }
-
-  // could there be a lag until the window is actually destroyed?
-  // so we'd have to add a safeguard here...
-  SetWindowTextA(wnd, "");
-  // indicate "terminating"
-  LONG ud = GetWindowLong(wnd, GWL_USERDATA);
-  SetWindowLong(wnd, GWL_USERDATA, ud | 1);
-  // flush properties cache
-  SetWindowPos(wnd, null, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
-               | SWP_NOREPOSITION | SWP_NOACTIVATE | SWP_NOCOPYBITS);
-  update_tab_titles();
-
-#ifdef activate_other_tab_at_exit
-  // tab management: ensure other tab gets on top when exiting; not needed
-  if (sync_level())
-    win_switch(true, false);
-#endif
 
   exit(0);
 }
@@ -7404,8 +6498,10 @@ set_up_window(void)
       pAddClipboardFormatListener(wnd);
   }
 
-  if (!in_frame)
-    win_init_menus();
+  if (!in_frame) {
+    win_init_menus(false);
+    win_note_opening();
+  }
 }
 
 /*
@@ -7496,9 +6592,7 @@ opts[] = {
   {"size",       required_argument, 0, 's'},
   {"title",      required_argument, 0, 't'},
   {"Title",      required_argument, 0, 'T'},
-  {"tabbar",     optional_argument, 0, ''},
   {"horbar",     optional_argument, 0, ''},
-  {"newtabs",    no_argument,       0, ''},
   {"Border",     required_argument, 0, 'B'},
   {"Report",     required_argument, 0, 'R'},
   {"Reportpos",  required_argument, 0, 'R'},  // compatibility variant
@@ -7813,9 +6907,6 @@ main(int argc, char *argv[])
       when 'T':
         set_arg_option("Title", optarg);
         title_settable = false;
-      when '':
-        set_arg_option("TabBar", strdup("1"));
-        set_arg_option("SessionGeomSync", optarg ?: strdup("2"));
       when '':
         if (optarg) {
           int hb = atoi(optarg);
@@ -7824,11 +6915,6 @@ main(int argc, char *argv[])
         }
         else
           horbar = 3;  // enable persistent horizontal scrollbar
-      when '':
-        cfg.new_tabs = 2;
-        // -newtabs implies -tabbar
-        set_arg_option("TabBar", strdup("1"));
-        set_arg_option("SessionGeomSync", optarg ?: strdup("2"));
       when 'B':
         set_arg_option("BorderStyle", strdup(optarg));
       when 'R':
@@ -8089,14 +7175,6 @@ static int dynfonts = 0;
       term_cols = cfg.cols;
     unsetenv("MINTTY_COLS");
   }
-#ifdef support_horizontal_scrollbar_with_tabbar
-  if (getenv("MINTTY_SQUEEZE")) {
-    // this does not work, so horizontal scrollbar is disabled with tabbar
-    _horcols = min(max(atoi(getenv("MINTTY_SQUEEZE")), 0), term_cols - 10);
-    unsetenv("MINTTY_SQUEEZE");
-    horbar = 3;
-  }
-#endif
   if (getenv("MINTTY_MONITOR")) {
     monitor = atoi(getenv("MINTTY_MONITOR"));
     unsetenv("MINTTY_MONITOR");
@@ -8113,18 +7191,6 @@ static int dynfonts = 0;
     run_max = atoi(getenv("MINTTY_MAXIMIZE"));
     unsetenv("MINTTY_MAXIMIZE");
   }
-  if (getenv("MINTTY_TABBAR")) {
-    cfg.tabbar = max(cfg.tabbar, atoi(getenv("MINTTY_TABBAR")));
-    unsetenv("MINTTY_TABBAR");
-  }
-  if (getenv("MINTTY_SYNC")) {
-    cfg.geom_sync = max(cfg.geom_sync, atoi(getenv("MINTTY_SYNC")));
-    unsetenv("MINTTY_SYNC");
-  }
-#ifndef support_horizontal_scrollbar_with_tabbar
-  if (cfg.tabbar)
-    horbar = false;
-#endif
 
   // if started from console, try to detach from caller's terminal (~daemonizing)
   // in order to not suppress signals
@@ -8456,37 +7522,6 @@ static int dynfonts = 0;
   wstring wclass = W(APPNAME);
   if (*cfg.class)
     wclass = group_id(cfg.class);
-  if (cfg.geom_sync > 1) {
-    char * class = cs__wcstoutf(wclass);
-    char * syncclass = asform("%s_%d", class, cfg.geom_sync);
-    free(class);
-    set_arg_option("Class", syncclass);
-    wclass = cs__utftowcs(syncclass);
-    free(syncclass);
-  }
-
-#ifdef prevent_grouping_hidden_tabs
-  // should an explicitly hidden window not be grouped with a "class" of tabs?
-  if (!cfg.window)
-    wclass = cs__utftowcs(asform("%d", getpid()));
-#endif
-
-  char * tabclass = getenv("MINTTY_CLASS");
-  if (tabclass) {
-    unsetenv("MINTTY_CLASS");
-    if (0 == strcmp(tabclass, "+"))
-      cfg.new_tabs = 2;
-    else {
-      set_arg_option("Class", tabclass);
-      wclass = cs__utftowcs(tabclass);
-      cfg.new_tabs = 0;
-    }
-  }
-  if (cfg.new_tabs > 1 || (cfg.new_tabs && invoked_from_shortcut)) {
-    tabclass = asform(APPNAME "-%d", getpid());
-    set_arg_option("Class", tabclass);
-    wclass = cs__utftowcs(tabclass);
-  }
 
   // Put child command line into window title if we haven't got one already.
   wstring wtitle = cfg.title;
@@ -8566,7 +7601,6 @@ static int dynfonts = 0;
   cs_reconfig();
 
   // Determine window sizes.
-  win_prepare_tabbar();
   win_adjust_borders(cell_width * term_cols, cell_height * (term_rows + term.st_rows));
 
   // Having x == CW_USEDEFAULT but not y still triggers default positioning,
@@ -8592,6 +7626,9 @@ static int dynfonts = 0;
   }
 
   // Figure out whether to setup window with horizontal scrollbar
+  if (in_frame)
+    horbar = false;  // not supported there
+
   int _horbar = horbar;
   if (horbar == 1) {
     horbar = 3;  // temporary setting for initial display
@@ -8760,7 +7797,6 @@ static int dynfonts = 0;
       */
       {
         font_cs_reconfig(true);  // calls win_init_fonts(cfg.font.size, true);
-        win_prepare_tabbar();
         trace_winsize("dpi > font_cs_reconfig");
         if (maxwidth || maxheight) {
           // changed terminal size not yet recorded, 
@@ -8882,70 +7918,6 @@ static int dynfonts = 0;
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
                  | SWP_NOACTIVATE);
     trace_winsize("border_style");
-  }
-
-  if (cfg.tabbar && !getenv("MINTTY_DX") && !getenv("MINTTY_DY")) {
-    HWND wnd_other = FindWindowExW(NULL, wnd,
-        (LPCWSTR)(uintptr_t)class_atom, NULL);
-    if (wnd_other && FindWindowExA(wnd_other, NULL, TABBARCLASS, NULL)) {
-      if (IsZoomed(wnd_other)) {
-        if ((GetWindowLong(wnd_other, GWL_STYLE) & WS_THICKFRAME) == 0) {
-          setenvi("MINTTY_DX", 0);
-          setenvi("MINTTY_DY", 0);
-        }
-        else {
-          run_max = 1;
-        }
-      }
-      else {
-        RECT r;
-        GetWindowRect(wnd_other, &r);
-        setenvi("MINTTY_X", r.left);
-        setenvi("MINTTY_Y", r.top);
-        setenvi("MINTTY_DX", r.right - r.left);
-        setenvi("MINTTY_DY", r.bottom - r.top);
-      }
-    }
-  }
-
-  {
-    // INT16 to handle multi-monitor negative coordinates properly
-    INT16 sx = 0, sy = 0, sdx = 1, sdy = 1;
-    short si = 0;
-    if (getenv("MINTTY_X")) {
-      sx = atoi(getenv("MINTTY_X"));
-      unsetenv("MINTTY_X");
-      si++;
-    }
-    if (getenv("MINTTY_Y")) {
-      sy = atoi(getenv("MINTTY_Y"));
-      unsetenv("MINTTY_Y");
-      si++;
-    }
-    if (getenv("MINTTY_DX")) {
-      sdx = atoi(getenv("MINTTY_DX"));
-      unsetenv("MINTTY_DX");
-      si++;
-    }
-    if (getenv("MINTTY_DY")) {
-      sdy = atoi(getenv("MINTTY_DY"));
-      unsetenv("MINTTY_DY");
-      si++;
-    }
-    if (sync_level()) {
-#ifdef debug_tabs
-      printf("[%8p] launched %d,%d %d,%d\n", wnd, sx, sy, sdx, sdy);
-#endif
-      if (si >= 2 && !sdx && !sdy) {
-        win_maximise(2);
-      }
-      else if (si == 4) {
-        // set window size
-        SetWindowPos(wnd, null, sx, sy, sdx - horsqueeze(), sdy + horex('y'),
-                     SWP_NOZORDER | SWP_NOACTIVATE);
-      }
-      trace_winsize("launch");
-    }
   }
 
   set_up_window();
@@ -9087,11 +8059,6 @@ static int dynfonts = 0;
   if (run_max == 2)
     win_maximise(2);
 
-  // Set up tabbar
-  if (cfg.tabbar) {
-    win_open_tabbar();
-  }
-
   // Initialise drag-and-drop into window.
   win_init_drop_target();
 
@@ -9099,20 +8066,6 @@ static int dynfonts = 0;
   term.rows0 = term_rows;
   term.cols0 = term_cols;
 
-#ifdef use_init_position
-  if (cfg.tabbar)
-    // support tabbar; however, the purpose of this handling is unclear
-    win_init_position();
-  else
-    win_synctabs(4);
-#else
-  win_synctabs(4);
-#endif
-
-  // mark userdata with timestamp, for initial tabbar ordering
-  SetWindowLong(wnd, GWL_USERDATA, mtime() & GWL_TIMEMASK);
-
-  update_tab_titles();
 
 #ifdef always_hook_keyboard
   // Install keyboard hook if we configure an explicit startup hotkey...
@@ -9134,147 +8087,10 @@ static int dynfonts = 0;
     fflush(stdout);
   }
 
-#ifdef do_check_unhide_tab_via_enumwindows
-  void check_unhide_tab(void)
-  {
-    bool all_hidden = true;
-
-    BOOL CALLBACK
-    wnd_enum_proc(HWND curr_wnd, LPARAM unused(lp))
-    {
-      WINDOWINFO curr_wnd_info;
-      curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-      GetWindowInfo(curr_wnd, &curr_wnd_info);
-      if (class_atom == curr_wnd_info.atomWindowType && pGetLayeredWindowAttributes) {
-        bool layered = GetWindowLong(curr_wnd, GWL_EXSTYLE) & WS_EX_LAYERED;
-        BYTE b;
-        pGetLayeredWindowAttributes(curr_wnd, 0, &b, 0);
-        bool hidden = layered && !b;
-        if (!hidden) {
-          all_hidden = false;
-          return false;
-        }
-      }
-      return true;
-    }
-
-    if (GetFocus() != wnd && manage_tab_hiding()) {
-      EnumWindows(wnd_enum_proc, 0);
-      if (all_hidden) {
-        //printf("[%p] win_update_transparency %d %d\n", wnd, cfg.transparency, cfg.opaque_when_focused);
-        win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
-      }
-    }
-  }
-#else
-  void check_unhide_or_clear_tab(void)
-  {
-    bool all_hidden = true;
-    bool vanished = false;
-#ifdef sanitize_min_restore_via_monitoring
-    bool allmin = true;
-#endif
-
-    for (int w = 0; w < ntabinfo; w++) {
-      HWND curr_wnd = tabinfo[w].wnd;
-
-#ifdef sanitize_min_restore_via_monitoring
-      LONG style = GetWindowLong(curr_wnd, GWL_STYLE);
-      bool currmin = style & WS_MINIMIZE;
-      if (!currmin)
-        allmin = false;
-#endif
-
-      WINDOWINFO curr_wnd_info;
-      curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-      if (!GetWindowInfo(curr_wnd, &curr_wnd_info)) {
-        //printf("check [%p] min %d %p vanished %d\n", wnd, currmin, curr_wnd, vanished);
-        vanished = true;
-        if (!manage_tab_hiding())
-          break;
-      }
-      else if (manage_tab_hiding()
-               && class_atom == curr_wnd_info.atomWindowType
-               && pGetLayeredWindowAttributes
-              )
-      {
-        bool layered = GetWindowLong(curr_wnd, GWL_EXSTYLE) & WS_EX_LAYERED;
-        BYTE b;
-        pGetLayeredWindowAttributes(curr_wnd, 0, &b, 0);
-        bool hidden = layered && !b;
-        //printf("check [%p] min %d %p hidden %d\n", wnd, currmin, curr_wnd, hidden);
-        //printf("[%p] layered %d attr %d hidden %d\n", wnd, layered, b, hidden);
-
-        if (!hidden) {
-          all_hidden = false;
-          // don't break; continue to check for vanished
-        }
-      }
-    }
-#ifdef sanitize_min_restore_via_monitoring
-    if (allmin) {
-      //TODO: ensure a background tab is accessible;
-      // maybe also check for WS_EX_LAYERED-hidden background tabs...
-    }
-#endif
-
-#ifdef monitor_focussed_tab_on_top
-    // tab management: ensure focussed tab on top
-    if (manage_tab_hiding() && term.has_focus && !poschanging) {
-      win_set_tab_focus('G');
-      return;
-    }
-#endif
-
-    //printf("check all_hidden %d vanished %d\n", all_hidden, vanished);
-    if (manage_tab_hiding() && all_hidden) {
-#ifdef fix1242c
-      // unhide myself, hide other tabs:
-      win_set_tab_focus('U');
-#endif
-      // maybe not necessary to repeat this:
-      win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
-    }
-    if (vanished)
-      update_tab_titles();
-  }
-#endif
-
-#ifdef debug_hidden_tabs
-  void check_hidden_tabs(void)
-  {
-    BOOL CALLBACK
-    wnd_enum_proc(HWND curr_wnd, LPARAM unused(lp))
-    {
-        WINDOWINFO curr_wnd_info;
-        curr_wnd_info.cbSize = sizeof(WINDOWINFO);
-        GetWindowInfo(curr_wnd, &curr_wnd_info);
-        if (class_atom == curr_wnd_info.atomWindowType) {
-          bool vis1 = GetWindowLong(curr_wnd, GWL_STYLE) & WS_VISIBLE;
-          bool vis2 = curr_wnd_info.dwStyle & WS_VISIBLE;
-          bool layered = GetWindowLong(curr_wnd, GWL_EXSTYLE) & WS_EX_LAYERED;
-          BYTE b;
-          GetLayeredWindowAttributes(curr_wnd, 0, &b, 0);
-          bool hidden = layered && !b;
-          printf("[%p] enum %p focus %d icon %d vis %d/%d/%d lay %d α %d hidden %d\n", wnd, curr_wnd, 
-                 GetFocus() == curr_wnd, IsIconic(curr_wnd), 
-                 IsWindowVisible(curr_wnd), vis1, vis2, layered, b, hidden);
-        }
-      return true;
-    }
-    EnumWindows(wnd_enum_proc, 0);
-
-    win_set_timer(check_hidden_tabs, 999);
-  }
-  if (manage_tab_hiding())
-    win_set_timer(check_hidden_tabs, 999);
-#endif
-
   show_win_status("init", wnd);
 
   // Finally show the window.
-  // This is now aligned with hiding other windows (if tabbed); 
-  // also to reduce initial white flickering (#1284), 
+  // To reduce initial white flickering (#1284), 
   // we run an initial contents update before showing the window.
   win_paint();
   // Finally show the window.
@@ -9291,21 +8107,11 @@ static int dynfonts = 0;
   show_win_status("show", wnd);
 
   is_init = true;
-  // tab management: secure transparency appearance by hiding other tabs
-  win_set_tab_focus('I');  // hide other tabs
 
   // Message loop.
   for (;;) {
     MSG msg;
     while (PeekMessage(&msg, null, 0, 0, PM_REMOVE)) {
-      // stale tab management; does this have performance impact?
-      // should we do it only every n-the time, or timer-driven?
-#ifdef do_check_unhide_tab_via_enumwindows
-      check_unhide_tab();
-#else
-      check_unhide_or_clear_tab();
-#endif
-
       if (msg.message == WM_QUIT)
         return msg.wParam;
       if (!IsDialogMessage(config_wnd, &msg)) {

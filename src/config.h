@@ -57,7 +57,6 @@ typedef struct {
   colour fg_colour, bold_colour, blink_colour, bg_colour, cursor_colour;
   colour tek_fg_colour, tek_bg_colour, tek_cursor_colour;
   colour tek_write_thru_colour, tek_defocused_colour;
-  colour tab_fg_colour, tab_bg_colour;
   int tek_glow;
   int tek_strap;
   colour underl_colour, hover_colour;
@@ -96,7 +95,6 @@ typedef struct {
   int fontmenu;
   wstring regis_font;
   wstring tek_font;
-  wstring tab_font;
   // Keys
   bool backspace_sends_bs;
   bool delete_sends_del;
@@ -258,9 +256,6 @@ typedef struct {
   bool tabs;
   int tabs_width;
   wstring tab_keys;
-  int geom_sync;
-  char tabbar;
-  int new_tabs;
   int col_spacing, row_spacing;
   int auto_leading;
   int padding;

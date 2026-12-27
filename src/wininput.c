@@ -4,7 +4,6 @@
 
 #include "winpriv.h"
 #include "winsearch.h"
-#include "wintab.h"
 #include "frame.h"
 
 #include "charset.h"
@@ -305,7 +304,7 @@ add_switcher(HMENU menu, bool vsep, bool hsep, bool use_win_icons)
   uint bar = vsep ? MF_MENUBARBREAK : 0;
   if (hsep)
     AppendMenuW(menu, MF_SEPARATOR, 0, 0);
-  //__ Context menu, session switcher ("virtual tabs") menu label
+  //__ Context menu, session switcher menu label
   AppendMenuW(menu, MF_DISABLED | bar, 0, _W("Session switcher"));
   AppendMenuW(menu, MF_SEPARATOR, 0, 0);
   struct data_add_switcher data = {
@@ -325,7 +324,7 @@ add_launcher(HMENU menu, bool vsep, bool hsep)
     uint bar = vsep ? MF_MENUBARBREAK : 0;
     if (hsep)
       AppendMenuW(menu, MF_SEPARATOR, 0, 0);
-    //__ Context menu, session launcher ("virtual tabs") menu label
+    //__ Context menu, session launcher menu label
     AppendMenuW(menu, MF_DISABLED | bar, 0, _W("Session launcher"));
     AppendMenuW(menu, MF_SEPARATOR, 0, 0);
     append_commands(menu, cfg.session_commands, IDM_SESSIONCOMMAND, true, false);
@@ -486,15 +485,15 @@ win_update_menus(bool callback)
   //__ System menu:
   modify_menu(sysmenu, IDM_NEW, 0, _W("New &Window"),
     new_key && *new_key ? new_key
-    : alt_fn ? (cfg.tabbar ? W("Sh+Sh+Alt+F2") : W("Alt+F2"))
-             : ct_sh ? W("Ctrl+Shift+N") : null
+    : alt_fn ? W("Alt+F2") : ct_sh ? W("Ctrl+Shift+N") : null
   );
   delete(new_key);
-  if (cfg.tabbar)
+  if (frame_tab_count) {
+    wchar * tab_key = tab_key_label("new-tab-cwd");
     //__ System menu:
-    modify_menu(sysmenu, IDM_TAB, 0, _W("New &Tab"),
-      alt_fn ? W("Alt+F2") : ct_sh ? /*W("Ctrl+Shift+T")*/ null : null
-    );
+    modify_menu(sysmenu, IDM_TAB_CWD, 0, _W("New &Tab"), *tab_key ? tab_key : null);
+    free(tab_key);
+  }
 
   uint sel_enabled = term.selected ? MF_ENABLED : MF_GRAYED;
   EnableMenuItem(ctxmenu, IDM_OPEN, sel_enabled);
@@ -763,8 +762,12 @@ win_init_ctxmenu(bool extended_menu, bool with_user_commands)
   AppendMenuW(ctxmenu, MF_ENABLED, IDM_OPTIONS, _W("&Options..."));
 }
 
+/*
+  Extend the system menu of the top-level window.
+    with_tabs: whether it has a list of tabs
+ */
 void
-win_init_menus(void)
+win_init_menus(bool with_tabs)
 {
 #ifdef debug_modify_menu
   printf("win_init_menus\n");
@@ -779,9 +782,9 @@ win_init_menus(void)
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_COPYTITLE, _W("Copy &Title"));
     //__ System menu:
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_OPTIONS, _W("&Options..."));
+    if (with_tabs)
+      InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_TAB_CWD, 0);
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_NEW, 0);
-    if (cfg.tabbar)
-      InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_TAB, 0);
   }
 
   InsertMenuW(sysmenu, SC_CLOSE, MF_SEPARATOR, 0, 0);
@@ -1850,22 +1853,6 @@ mflags_tek_mode()
   return tek_mode ? MF_ENABLED : MF_GRAYED;
 }
 
-static uint
-mflags_tabbar()
-{
-  return win_tabbar_visible() ? MF_CHECKED : MF_UNCHECKED;
-}
-
-static void
-toggle_tabbar()
-{
-  cfg.tabbar = !cfg.tabbar;
-  if (cfg.tabbar)
-    win_open_tabbar();
-  else
-    win_close_tabbar();
-}
-
 static void
 toggle_reverse_video()
 {
@@ -1939,9 +1926,6 @@ static struct function_def cmd_defs[] = {
   {"tab-move-top", {.fct = tab_move_top}, 0},
   {"tab-move-bottom", {.fct = tab_move_bottom}, 0},
   {"tab-mute", {.fct = tab_mute}, 0},
-  {"toggle-tabbar", {.fct = toggle_tabbar}, mflags_tabbar},
-  {"tab-left", {.fct = win_tab_left}, 0},
-  {"tab-right", {.fct = win_tab_right}, 0},
 
   {"hor-left-1", {.fct = hor_left_1}, 0},
   {"hor-right-1", {.fct = hor_right_1}, 0},
@@ -3413,7 +3397,7 @@ C	M	+C	+A	"	"
       if (!ctrl) {
         switch (key) {
           when VK_F2:
-            // defer send_syscommand(IDM_NEW/IDM_TAB) until key released
+            // defer opening a window until key released
             // monitor cursor keys to collect parameters meanwhile
             newwin_key = key;
             newwin_pending = true;
@@ -3442,7 +3426,7 @@ C	M	+C	+A	"	"
         when 'C': term_copy();
         when 'V': win_paste();
         when 'I': open_popup_menu(true, "ls", mods);
-        when 'N': send_syscommand(IDM_TAB);  // deprecated default assignment
+        when 'N': send_syscommand(IDM_NEW);  // deprecated default assignment
         when 'W': send_syscommand(SC_CLOSE);
         when 'R': send_syscommand(IDM_RESET_NOASK);
         when 'D': send_syscommand(IDM_DEFSIZE);
@@ -4452,13 +4436,7 @@ win_key_up(WPARAM wp, LPARAM lp)
 #ifdef debug_multi_monitors
       printf("NEW @ %d,%d @ monitor %d\n", pt.x, pt.y, moni);
 #endif
-      if (newwin_monix || newwin_moniy ||
-          (is_key_down(VK_LSHIFT) && is_key_down(VK_RSHIFT))
-         )
-        // enforce new window, not tab
-        send_syscommand2(IDM_NEW_MONI, moni);
-      else
-        send_syscommand(IDM_TAB);
+      send_syscommand2(IDM_NEW_MONI, moni);
     }
   }
   if (transparency_pending) {

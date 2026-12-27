@@ -242,18 +242,6 @@ The system menu can still be opened with Alt+space.
 A window move can still be done with Ctrl+Alt+click-drag.
 
 .TQ
-\fB\-\-tabbar\fP[\fB=\fP\fIlevel\fP]
-Activate tabbar for tab-based session switching among virtual tabs.
-This sets \fBTabBar=1\fP and \fBSessionGeomSync=\fP\fIlevel\fP.
-Without given value the default window synchronization level is 2.
-See section \fBVirtual Tabs\fP below for further features.
-
-.TQ
-\fB\-\-newtabs\fP
-Create a new window even if virtual tabs are enabled, so running a new 
-tab group. Implies \fB\-\-tabbar\fP (equivalent to \fB\-\-tabbar \-o NewTabs=2\fP).
-
-.TQ
 \fB\-\-horbar\fP[\fB=\fP\fImode\fP]
 Support horizontal scrolling. Values are 3 to enable a permanent 
 horizontal scrollbar, or 2 to display a horizontal scrollbar only while 
@@ -786,58 +774,21 @@ The \fBCtrl+Tab\fP and \fBCtrl+Shift+Tab\fP shortcuts can be used to
 cycle through mintty windows.
 Minimized windows are skipped unless both \fBCtrl\fP keys are used.
 
-.SS Virtual Tabs
+.SS Session switcher and launcher
 
-The Virtual Tabs feature provides a list of all running mintty sessions (session switcher) 
+Mintty provides a list of all of its windows (session switcher) 
 as well as configurable launch parameters for new sessions (session launcher).
-The session list is shown when right-clicking the title bar (if 
-virtual tabs mode is configured or with Ctrl) or ctrl+left-clicking it.
+The list is shown when right-clicking or left-clicking the title bar 
+while Ctrl is held.
 By default, the list is also shown in the extended context menu (Ctrl+right-click), 
 the mouse button 5 menu, and the menus opened with the Ctrl+Menu key 
 and the Ctrl+Shift+I shortcut (if enabled).
 (Menu contents for the various context menu invocations is configurable.)
-For configuration, see settings \fBSessionCommands\fP, \fBMenu*\fP, 
-and \fBSessionGeomSync\fP.
+For configuration, see settings \fBSessionCommands\fP and \fBMenu*\fP.
 Distinct sets of sessions can be set up with the setting \fB\-o Class=...\fP.
 
-Virtual Tabs can be switched quickly with user-defined key assignments, 
+Windows can be switched quickly with user-defined key assignments, 
 using user-definable functions switch\-[visible\-](prev|next).
-
-Mintty manages tabs in order to hide background tabs from appearing 
-while moving the window, and (since 3.6.5) to support transparency 
-(avoiding cumulation of opaqueness), and keep the tabbar consistent 
-in case a tab gets terminated irregularly.
-
-.TQ
-.B Tabbar	
-With setting \fBTabBar\fP, an interactive tabbar complements the 
-virtual tabs mechanism. (It works like the session switcher available 
-via extended context menu or title bar menu.)
-It is recommended to also set \fBSessionGeomSync=3\fP or higher to 
-achieve a tabbed window behaviour.
-
-The tabbar can be reordered with user-definable functions tab\-(left|right) 
-or interactively via drag-and-drop on the tabs.
-
-.TQ
-.B Tab session management
-Mintty can be launched with tab experience using command-line option 
-\fB\-\-tabbar\fP which can also be added in desktop shortcuts, or the 
-following two settings can be added to the config file to set up 
-tabbed invocation by default:
-.ex
-.br
-TabBar=yes
-.br
-SessionGeomSync=2
-.ee
-
-Within a tab set, \fBAlt+F2\fP will launch the new terminal session 
-in the same tab set.
-See wiki page
-.br
-\fIhttps://github.com/mintty/mintty/wiki/Tips#tab\-session\-management\fP 
-for more details.
 
 .SS WSL support
 
@@ -888,7 +839,7 @@ see there for an example.
 
 \fINote:\fP This is an experimental feature.
 
-\fINote:\fP Horizontal scrolling is not supported with virtual tabs mode.
+\fINote:\fP Horizontal scrolling is not supported in windows with tabs.
 
 .SS Closing a session
 
@@ -1078,11 +1029,9 @@ Once keyboard selecting mode is entered, the following keys are applied:
 .B Window commands
 .ul
 .en
-\fBAlt+F2\fP: New (clone window/tab at current size); see notes below
+\fBAlt+F2\fP: New (clone window at current size); see notes below
 .en
 \fBShift+Alt+F2\fP: New (clone at configured size); see notes below
-.en
-\fBShift+Shift+Alt+F2\fP: New window; see notes below
 .en
 \fBAlt+F3\fP: Search (in scrollback buffer)
 .en
@@ -1132,14 +1081,10 @@ the Ins key (0) or Del resets the focus to the current monitor.
 .RS
 These navigation controls can be applied repeatedly to select a monitor further away.
 
-In virtual tabs mode (with tabbar), Alt+F2 spawns a new tab; with both 
-Shift keys held, it enforces a new tabbar group.
-
 Note that a heuristic algorithm is used, based on the size of the smallest 
 monitor attached to the system, so the target may not always be selected 
 as expected if multiple monitors of different size are available or 
 monitors are not arranged in a regular grid.
-Note also that this feature is overridden by option \fBSessionGeomSync\fP.
 .RE
 
 .TQ
@@ -1170,7 +1115,7 @@ Keys pane of the Options dialog.
 .en
 \fBCtrl+Shift+V\fP: Paste
 .en
-\fBCtrl+Shift+N\fP: [DEPRECATED] New Window/Tab
+\fBCtrl+Shift+N\fP: [DEPRECATED] New Window
 .en
 \fBCtrl+Shift+H\fP: Search scrollback buffer
 .en
@@ -1538,9 +1483,6 @@ files or on the command line.  (Values below 4 are multiplied by 16, for
 backward compatibility reasons.)
 The Options dialog also offers a numeric input option with slider buttons. 
 Use Shift or Control to adjust their step width.
-
-Since 3.6.5, when overlaying multiple tabs (SessionGeomSync modes), 
-mintty manages tab window transparency to avoid cumulation of opaqueness.
 
 .TQ
 \fBOpaque when focused\fP (OpaqueWhenFocused=no)
@@ -3704,12 +3646,6 @@ Supported actions are described as follows:
 .en
 \fBnew\-tab\-cwd\fP: opens a new terminal tab in working directory of current foreground process
 .en
-\fBtab\-left\fP: moves current tab left in tabbar order
-.en
-\fBtab\-right\fP: moves current tab right in tabbar order
-.en
-\fBtoggle\-tabbar\fP: toggles the tabbar
-.en
 \fBoptions\fP: opens the Options dialog
 .en
 \fBmenu\-text\fP (*): opens the context menu at the cursor position
@@ -4736,7 +4672,7 @@ Menu contents can be configured by a sequence of characters with the following m
 .en
 \fBl\fP: session launcher
 .en
-\fBs\fP: session switcher (Virtual Tabs)
+\fBs\fP: session switcher
 .en
 \fB|\fP: vertical separator, adding a new column
 .en
@@ -4752,63 +4688,6 @@ the default session launcher for Ctrl+left/right-click on title bar can be disab
 
 \fINote:\fP In multi-column layout (using a \fB|\fP vertical separator), 
 a Windows bug causes fallback to a default theme, affecting colours and icons.
-
-.TQ
-\fBSession geometry synchronization / Virtual tabs\fP (SessionGeomSync=0)
-This setting defines the level of approximation of "tabbed" window 
-operation within the Virtual Tabs feature:
-.ul
-.en
-\fB0\fP: no geometry handling; terminal session windows are separate
-.en
-\fB1\fP: sync. position/size when switching/launching/closing a session
-.en
-\fB2\fP: sync. also when window is moved or resized
-.en
-\fB3\fP: sync. also when window is minimized
-.en
-\fB4\fP: sync. also when window is started separately
-./ul
-
-.TQ
-\fBTabbar and tab synchronization\fP (TabBar=0)
-Setting \fBTabBar=\fP\fIlevel\fP enables an interactive tabbar as 
-an alternative session switcher. It raises the effective window position 
-synchronization to the given level as if also setting 
-\fBSessionGeomSync=\fP\fIlevel\fP. It is recommended to use level 3 or higher.
-
-\fINote:\fP The tabbar can also be switched dynamically 
-with the user-definable function toggle-tabbar assigned to a hotkey or 
-configured into the context menu.
-
-.TQ
-\fBTabbar font\fP (TabFont=)
-This setting selects a font for the tabbar. 
-If empty, the default terminal font is used.
-
-.TQ
-\fBTabbar grouping\fP (NewTabs=0)
-Setting \fBNewTabs=1\fP is applicable to mintty if started from a 
-desktop shortcut.
-It will start a new window, i.e. a new tab group (if tabbar is enabled) 
-in this case. (Adding command-line option \fB\-\-newtabs\fP in the 
-shortcut command line would achieve the same effect.)
-Setting \fBNewTabs=2\fP would enforce a new tab group and is 
-discouraged as a configuration setting; command-line option 
-\fB\-\-newtabs\fP does the same per invocation.
-
-.TQ
-.B Tabbar highlighting
-With these settings, colour highlighting of the active tab in the tabbar 
-can be configured.
-.ul
-.en
-\fBTabForegroundColour\fP=\fI\fP
-.en
-\fBTabBackgroundColour\fP=\fI\fP
-.# add space between ./ul and .SH
-
-./ul
 
 .SH ENVIRONMENT
 
@@ -4846,8 +4725,7 @@ MINTTY_TITLE, MINTTY_PID, MINTTY_PROG, MINTTY_CWD
 Variables that pass placement information when launching new terminal 
 sessions, for example with Alt+F2:
 MINTTY_MONITOR, MINTTY_ROWS, MINTTY_COLS, MINTTY_MAXIMIZE, 
-MINTTY_X, MINTTY_Y, MINTTY_DX, MINTTY_DY, 
-MINTTY_ICON, MINTTY_TABBAR, MINTTY_CLASS, MINTTY_PWD
+MINTTY_ICON, MINTTY_PWD
 
 .TQ
 .B Terminal type information

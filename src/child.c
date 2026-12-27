@@ -1622,37 +1622,6 @@ setenvi(char * env, int val)
   setenv(env, valbuf, true);
 }
 
-static void
-setup_sync(bool in_tabs)
-{
-  if (sync_level()) {
-    if (win_is_fullscreen) {
-      setenvi("MINTTY_DX", 0);
-      setenvi("MINTTY_DY", 0);
-    }
-    else if (!IsZoomed(wnd)) {
-      RECT r;
-      GetWindowRect(wnd, &r);
-      setenvi("MINTTY_X", r.left);
-      setenvi("MINTTY_Y", r.top);
-      setenvi("MINTTY_DX", r.right - r.left);
-      setenvi("MINTTY_DY", r.bottom - r.top);
-    }
-    if (cfg.tabbar) {
-      setenvi("MINTTY_TABBAR", cfg.tabbar);
-      setenvi("MINTTY_SYNC", cfg.geom_sync);
-      // enforce proper grouping, i.e. either new tab or window, as requested
-      if (in_tabs && *cfg.class) {
-        char * class = cs__wcstoutf(cfg.class);
-        setenv("MINTTY_CLASS", class, true);
-        free(class);
-      }
-      else if (!in_tabs)
-        setenv("MINTTY_CLASS", "+", true);
-    }
-  }
-}
-
 /*
   Called from Alt+F2 (or session launcher via child_launch).
     dir: the directory to start in, instead of what in_cwd says; or null
@@ -1794,11 +1763,6 @@ do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, b
     if (!config_size) {
       setenvi("MINTTY_ROWS", term.rows0);
       setenvi("MINTTY_COLS", term.cols0);
-#ifdef support_horizontal_scrollbar_with_tabbar
-      // this does not work, so horizontal scrollbar is disabled with tabbar
-extern int horsqueeze(void);  // should become horsqueeze_cols in win.h
-      setenvi("MINTTY_SQUEEZE", horsqueeze() / cell_width);
-#endif
       // provide environment to maximise window
       if (win_is_fullscreen)
         setenvi("MINTTY_MAXIMIZE", 2);
@@ -1851,11 +1815,8 @@ extern int horsqueeze(void);  // should become horsqueeze_cols in win.h
 void
 child_fork(int argc, char *argv[], int moni, bool config_size, bool in_cwd, bool in_tabs)
 {
-  setup_sync(in_tabs);
   do_child_fork(argc, argv, moni, false, config_size, in_cwd, true, 0,
                 in_frame && in_tabs ? TAB_BELOW : TAB_NOWHERE);
-  // prevent wrong control of subsequent child_fork
-  unsetenv("MINTTY_CLASS");
 }
 
 /*
@@ -1875,8 +1836,6 @@ child_fork_tab(int argc, char *argv[], string dir, int position)
 void
 child_launch(int n, int argc, char * argv[], int moni)
 {
-  setup_sync(true);
-
   if (*cfg.session_commands) {
     char * cmds = cs__wcstombs(cfg.session_commands);
     char * cmdp = cmds;
@@ -1892,7 +1851,6 @@ child_launch(int n, int argc, char * argv[], int moni)
         *sepp = '\0';
 
       if (n == 0) {
-        //setup_sync(false);
         argc = 1;
         char ** new_argv = newn(char *, argc + 1);
         new_argv[0] = argv[0];
