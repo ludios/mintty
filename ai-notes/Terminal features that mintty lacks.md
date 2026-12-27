@@ -6,7 +6,7 @@ Specifications: https://sw.kovidgoyal.net/kitty/protocol-extensions/ unless ther
 
 ## Worth doing, in this order
 
-- **Program status, OSC 7501** (https://www.superlogical.com/rex/docs/build/program-status): a program reports `idle`, `working`, `blocked`, `done` or `error`. kitty 0.50 can show it in the tab bar, if `tab_title_template` is changed; Ghostty 1.4 only parses it. Claude Code 2.1.355 contains a probe for it.
+- **Program status, OSC 7501** (https://www.superlogical.com/rex/docs/build/program-status): a program reports `idle`, `working`, `blocked`, `done` or `error`. kitty 0.50 can show it in the tab bar, if `tab_title_template` is changed; Ghostty 1.4 only parses it. Claude Code uses it since 2.1.295 if the terminal answers its query, and then leaves its status symbol out of the title; Codex has it, too.
 	- The display is easy (`taskbar_progress`, `FlashWindowEx`), but `set_taskbar_progress` also changes `term.detect_progress`, and OSC 9;4 uses the same icon.
 	- The rest is most of the work: the reply to `OSC 7501 ; ?`, one record per id, `clear`, limits, and lifetimes. `working` and `blocked` end when the child exits or at the next prompt (OSC 133 A, which mintty ignores, too); `done` and `error` don't.
 - **Kitty graphics, `ESC _ G`**: mintty ignores all APC strings (`IGNORE_STRING`). OSC 1337 already shows PNG with 24-bit colour and alpha. New would be images that stay in the terminal under an id, replacing or moving a placement without sending the pixels again, raw pixels, and the programs that only speak this protocol.
