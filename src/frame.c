@@ -74,6 +74,15 @@ static void cover_terminal(bool cover);
 /* Talking to tabs */
 
 /*
+ * Tell the current tab whether the window is active.
+ */
+static void
+tell_activation(void)
+{
+  PostMessageW(frame_current->wnd, WM_ACTIVATE, active ? WA_ACTIVE : WA_INACTIVE, 0);
+}
+
+/*
  * Send a message to a tab, and wait until it is handled, but not for long if
  * the tab hangs. The frame must not use any functions that wait for a tab
  * without a limit, such as SendMessage, and SetWindowPos for a tab's window.
@@ -99,7 +108,10 @@ tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
       }
     }
     else if (tab == frame_current) {
-      place_tab(tab);  // it may have missed something
+      // It may have missed something, and was perhaps still hidden when it
+      // learnt that it is the current tab.
+      place_tab(tab);
+      tell_activation();
       cover_terminal(false);
     }
     frame_focus_terminal();
@@ -390,7 +402,7 @@ frame_show_tab(struct frame_tab * tab)
     SendNotifyMessageW(old->wnd, WMT_HIDE, 0, 0);
     PostMessageW(old->wnd, WM_ACTIVATE, WA_INACTIVE, 0);
   }
-  PostMessageW(tab->wnd, WM_ACTIVATE, active ? WA_ACTIVE : WA_INACTIVE, 0);
+  tell_activation();
 
   show_title();
   list_scroll_to(tab);
@@ -1050,7 +1062,7 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         cancel_highlight();
       }
       if (frame_current) {
-        PostMessageW(frame_current->wnd, WM_ACTIVATE, LOWORD(wp), 0);
+        tell_activation();
       }
     when WM_SETFOCUS:
       // later, because Windows may be about to close a dialog of the tab
