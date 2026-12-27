@@ -11,6 +11,7 @@
 #include "tek.h"      /* tek_mode for log filtering */
 #include "appinfo.h"  /* APPNAME, VERSION */
 #include "ptypipe.h"
+#include "frame.h"
 
 #include <pwd.h>
 #include <fcntl.h>
@@ -1040,8 +1041,10 @@ child_proc(void)
 #endif
         {
           int ret = pty_read(buf, sizeof buf);
-          if (ret > 0)
+          if (ret > 0) {
             len = ret;
+            tab_note_output();
+          }
           else if (!ret || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
             pty_closed = true;
         }
@@ -1652,9 +1655,12 @@ setup_sync(bool in_tabs)
 
 /*
   Called from Alt+F2 (or session launcher via child_launch).
+    dir: the directory to start in, instead of what in_cwd says; or null
+    tab: a setting of the environment that makes the new process a tab,
+      or null for a window of its own
  */
 static void
-do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, bool in_cwd, bool cloning)
+do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, bool in_cwd, bool cloning, string dir, char * tab)
 {
   trace_dir(asform("do_child_fork: %s", getcwd(malloc(MAX_PATH), MAX_PATH)));
 
@@ -1691,7 +1697,9 @@ do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, b
 
   if (clone == 0) {  // prepare child process to spawn new terminal
     string set_dir = 0;
-    if (in_cwd) {
+    if (dir && *dir)
+      set_dir = strdup(dir);
+    else if (in_cwd) {
       if (support_wsl) {
         if (child_dir && *child_dir)
           set_dir = strdup(child_dir);
@@ -1804,10 +1812,13 @@ extern int horsqueeze(void);  // should become horsqueeze_cols in win.h
     if (icon_is_from_shortcut)
       setenv("MINTTY_ICON", cs__wcstoutf(cfg.icon), true);
 
+    if (tab)
+      putenv(tab);
+
     //setenv("MINTTY_CHILD", "1", true);
 
 #if CYGWIN_VERSION_DLL_MAJOR >= 1005
-    if (cloning && shortcut) {
+    if (cloning && shortcut && !tab) {
       trace_dir(asform("Starting <%s>", cs__wcstoutf(shortcut)));
       shell_exec(shortcut);
       //show_info("Started");
@@ -1841,9 +1852,21 @@ void
 child_fork(int argc, char *argv[], int moni, bool config_size, bool in_cwd, bool in_tabs)
 {
   setup_sync(in_tabs);
-  do_child_fork(argc, argv, moni, false, config_size, in_cwd, true);
+  do_child_fork(argc, argv, moni, false, config_size, in_cwd, true, 0,
+                in_frame && in_tabs ? tab_environment(-1) : 0);
   // prevent wrong control of subsequent child_fork
   unsetenv("MINTTY_CLASS");
+}
+
+/*
+  Open another tab in the frame that this one belongs to.
+    dir: the directory to start in; if empty, that of the foreground process
+    position: where to insert the tab in the list
+ */
+void
+child_fork_tab(int argc, char *argv[], string dir, int position)
+{
+  do_child_fork(argc, argv, 0, false, false, true, true, dir, tab_environment(position));
 }
 
 /*
@@ -1888,7 +1911,8 @@ child_launch(int n, int argc, char * argv[], int moni)
           }
         }
         new_argv[argc] = 0;
-        do_child_fork(argc, new_argv, moni, true, true, false, false);
+        do_child_fork(argc, new_argv, moni, true, true, false, false, 0,
+                      in_frame ? tab_environment(-1) : 0);
         free(new_argv);
         break;
       }

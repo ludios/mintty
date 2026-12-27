@@ -264,6 +264,9 @@ const config default_cfg = {
   .menu_ctrlmenu = "e|ls",
   .menu_title_ctrl_l = "Ws",
   .menu_title_ctrl_r = "Ws",
+  .tabs = false,
+  .tabs_width = 200,
+  .tab_keys = W(""),
   .geom_sync = 0,
   .tabbar = 0,
   .new_tabs = 0,
@@ -624,6 +627,9 @@ options[] = {
   {"MenuTitleCtrlLeft", OPT_STRING, offcfg(menu_title_ctrl_l)},
   {"MenuTitleCtrlRight", OPT_STRING, offcfg(menu_title_ctrl_r)},
 
+  {"Tabs", OPT_BOOL, offcfg(tabs)},
+  {"TabsWidth", OPT_INT, offcfg(tabs_width)},
+  {"TabKeys", OPT_WSTRING | OPT_KEEPCR, offcfg(tab_keys)},
   {"SessionGeomSync", OPT_INT, offcfg(geom_sync)},
   {"TabBar", OPT_BOOL, offcfg(tabbar)},
   {"NewTabs", OPT_INT, offcfg(new_tabs)},
@@ -2052,6 +2058,21 @@ save_config(void)
     free(lines[n]);
   free(lines);
   delete(filename);
+}
+
+
+/*
+ * Change one numeric option and save it, without a dialog.
+ */
+void
+save_int_option(string name, int value)
+{
+  int i = find_option(true, name);
+  assert(i >= 0 && (options[i].type & OPT_TYPE_MASK) == OPT_INT);
+  *(int *)((void *)&cfg      + options[i].offset) = value;
+  *(int *)((void *)&file_cfg + options[i].offset) = value;
+  remember_changed_option("save", i);
+  save_config();
 }
 
 

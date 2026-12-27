@@ -5,6 +5,7 @@
 #include "winpriv.h"
 #include "winsearch.h"
 #include "wintab.h"
+#include "frame.h"
 
 #include "charset.h"
 #include "child.h"
@@ -229,7 +230,7 @@ wnd_enum_tabs(HWND curr_wnd, LPARAM lParam)
     mi.cbSize = sizeof(MENUITEMINFOW);
     mi.fMask = MIIM_STATE;
     mi.fState = // (IsIconic(curr_wnd) ? MFS_DISABLED : 0) |
-                (curr_wnd == wnd ? MFS_DEFAULT : 0);
+                (curr_wnd == top_wnd ? MFS_DEFAULT : 0);
       /*
          MFS_DEFAULT: "A menu can contain only one default menu item, 
                       which is displayed in bold."
@@ -481,11 +482,14 @@ win_update_menus(bool callback)
     alt_fn ? W("Alt+F4") : ct_sh ? W("Ctrl+Shift+W") : null
   );
 
+  wchar * new_key = frame_tab_count ? tab_key_label("new-window") : null;
   //__ System menu:
   modify_menu(sysmenu, IDM_NEW, 0, _W("New &Window"),
-    alt_fn ? (cfg.tabbar ? W("Sh+Sh+Alt+F2") : W("Alt+F2"))
-           : ct_sh ? W("Ctrl+Shift+N") : null
+    new_key && *new_key ? new_key
+    : alt_fn ? (cfg.tabbar ? W("Sh+Sh+Alt+F2") : W("Alt+F2"))
+             : ct_sh ? W("Ctrl+Shift+N") : null
   );
+  delete(new_key);
   if (cfg.tabbar)
     //__ System menu:
     modify_menu(sysmenu, IDM_TAB, 0, _W("New &Tab"),
@@ -1449,6 +1453,38 @@ static void switch_visible_NEXT()
 static void switch_visible_PREV()
   { win_switch(true, false); }
 
+// Functions for tabs. In a window without a list of tabs, they do nothing.
+#define tab_function(name, command)	static void name(void) \
+	{ if (in_frame) tab_command(command); }
+
+tab_function(tab_next,        TAB_NEXT)
+tab_function(tab_prev,        TAB_PREV)
+tab_function(tab_move_up,     TAB_MOVE_UP)
+tab_function(tab_move_down,   TAB_MOVE_DOWN)
+tab_function(tab_move_top,    TAB_MOVE_TOP)
+tab_function(tab_move_bottom, TAB_MOVE_BOTTOM)
+tab_function(tab_mute,        TAB_MUTE)
+tab_function(tab_reopen,      TAB_REOPEN)
+
+// The modifier keys that are held while the user chooses a tab with Ctrl+Tab.
+static mod_keys recent_mods = 0;
+
+static void
+tab_recent(mod_keys mods, enum tab_command command)
+{
+  if (!in_frame)
+    return;
+  tab_command(command);
+  recent_mods = mods & (MDK_CTRL | MDK_ALT | MDK_WIN);
+  if (!recent_mods)
+    tab_command(TAB_RECENT_DONE);
+}
+
+static void tab_recent_next(uint unused(key), mod_keys mods)
+  { tab_recent(mods, TAB_RECENT_NEXT); }
+static void tab_recent_prev(uint unused(key), mod_keys mods)
+  { tab_recent(mods, TAB_RECENT_PREV); }
+
 static void
 nop()
 {
@@ -1676,7 +1712,7 @@ mflags_zoomed()
 static uint
 mflags_always_top()
 {
-  return win_is_always_on_top ? MF_CHECKED: MF_UNCHECKED;
+  return win_is_always_on_top() ? MF_CHECKED: MF_UNCHECKED;
 }
 
 static uint
@@ -1879,6 +1915,17 @@ static struct function_def cmd_defs[] = {
   {"new-window-cwd", {IDM_NEW_CWD}, 0},
   {"new-tab", {IDM_TAB}, 0},
   {"new-tab-cwd", {IDM_TAB_CWD}, 0},
+  {"reopen-tab", {.fct = tab_reopen}, 0},
+  {"close-tab", {.fct = win_close}, 0},
+  {"tab-next", {.fct = tab_next}, 0},
+  {"tab-prev", {.fct = tab_prev}, 0},
+  {"tab-recent-next", {.fct_key = tab_recent_next}, 0},
+  {"tab-recent-prev", {.fct_key = tab_recent_prev}, 0},
+  {"tab-move-up", {.fct = tab_move_up}, 0},
+  {"tab-move-down", {.fct = tab_move_down}, 0},
+  {"tab-move-top", {.fct = tab_move_top}, 0},
+  {"tab-move-bottom", {.fct = tab_move_bottom}, 0},
+  {"tab-mute", {.fct = tab_mute}, 0},
   {"toggle-tabbar", {.fct = toggle_tabbar}, mflags_tabbar},
   {"tab-left", {.fct = win_tab_left}, 0},
   {"tab-right", {.fct = win_tab_right}, 0},
@@ -2009,16 +2056,20 @@ function_def(char * cmd)
 
 /* Keyboard handling */
 
+/*
+  Invoke a menu item: one of our own (IDM_*), or one that Windows handles
+  for the whole window (SC_*).
+ */
 static void
 send_syscommand2(WPARAM cmd, LPARAM p)
 {
-  SendMessage(wnd, WM_SYSCOMMAND, cmd, p);
+  SendMessage(cmd < 0xF000 ? wnd : top_wnd, WM_SYSCOMMAND, cmd, p);
 }
 
 static void
 send_syscommand(WPARAM cmd)
 {
-  SendMessage(wnd, WM_SYSCOMMAND, cmd, ' ');
+  send_syscommand2(cmd, ' ');
 }
 
 
@@ -2054,6 +2105,7 @@ win_key_reset(void)
   is_ralt = false;
   is_altgr = false;
   alt_state = ALT_NONE;
+  recent_mods = 0;
   compose_clear();
 }
 
@@ -2599,6 +2651,114 @@ send_test_vks(bool down, int key)
 
 #endif
 
+/*
+  Keys for tabs. Setting TabKeys has the same format, and is looked up first.
+  In both, a letter stands for its key, so that Ctrl+T and Ctrl+Shift+T
+  differ (as opposed to KeyFunctions).
+ */
+static const wstring default_tab_keys =
+  W("C+T:new-tab-cwd;CS+T:reopen-tab;C+W:close-tab;CS+W:close-tab;")
+  W("C+N:new-window;")
+  W("C+Next:tab-next;C+Prior:tab-prev;")
+  W("CS+Next:tab-move-down;CS+Prior:tab-move-up;")
+  W("CS+Home:tab-move-top;CS+End:tab-move-bottom;")
+  W("C+Tab:tab-recent-next;CS+Tab:tab-recent-prev;");
+
+/*
+  Handle a key if it has a function for tabs.
+    returns like pick_key_function: true if handled, false if there is no
+      function, -1 if the key was taken out of the default assignments
+ */
+static int
+pick_tab_key(uint key, mod_keys mods, uint scancode)
+{
+  char letter[2] = {key, 0};
+  string name = null;
+  if (('A' <= key && key <= 'Z') || ('0' <= key && key <= '9'))
+    name = letter;
+  else {
+    for (uint i = 0; i < lengthof(vktab); i++)
+      if (key == vktab[i].vkey)
+        name = vktab[i].nam;
+  }
+  if (VK_F1 <= key && key <= VK_F24)
+    name = asform("F%d", key - VK_F1 + 1);
+  if (!name || !(mods & ~MDK_SHIFT))
+    return false;
+
+  char * tag = asform("%s%s%s%s+%s",
+                      mods & MDK_CTRL  ? "C" : "",
+                      mods & MDK_ALT   ? "A" : "",
+                      mods & MDK_SHIFT ? "S" : "",
+                      mods & MDK_WIN   ? "W" : "",
+                      name);
+  int ret = pick_key_function(cfg.tab_keys, tag, 0, key, mods, 0, scancode);
+  if (!ret)
+    ret = pick_key_function(default_tab_keys, tag, 0, key, mods, 0, scancode);
+  free(tag);
+  return ret;
+}
+
+/*
+  Return the key for a function as shown in menus, e.g. Ctrl+Shift+T, or an
+  empty string if there is none; to be freed.
+ */
+wchar *
+tab_key_label(string function)
+{
+  wchar * label = wcsdup(W(""));
+  void add(wstring part)
+  {
+    label = renewn(label, wcslen(label) + wcslen(part) + 1);
+    wcscat(label, part);
+  }
+
+  char * keys = cs__wcstoutf(cfg.tab_keys);
+  strappend(keys, ";");
+  char * defaults = cs__wcstoutf(default_tab_keys);
+  strappend(keys, defaults);
+  free(defaults);
+  char * next = keys;
+  char * item;
+  char * seen = strdup(";");
+  while ((item = strsep(&next, ";"))) {
+    char * colon = strchr(item, ':');
+    if (!colon)
+      continue;
+    *colon = 0;
+    item += strspn(item, "\\\r\n\t ");  // from the end of the previous line
+    // an earlier item for the same key wins
+    char * mark = asform(";%s;", item);
+    bool known = strstr(seen, mark);
+    strappend(seen, mark + 1);
+    free(mark);
+    if (known || strcmp(colon + 1, function))
+      continue;
+
+    char * plus = strchr(item, '+');
+    string name = plus ? plus + 1 : item;
+    if (plus) {
+      *plus = 0;
+      if (strchr(item, 'C'))
+        add(_W("Ctrl+"));
+      if (strchr(item, 'A'))
+        add(_W("Alt+"));
+      if (strchr(item, 'S'))
+        add(_W("Shift+"));
+      if (strchr(item, 'W'))
+        add(W("Win+"));
+    }
+    wchar * wname = cs__utftowcs(!strcmp(name, "Prior") ? "PgUp" :
+                                 !strcmp(name, "Next") ? "PgDn" : name);
+    add(wname);
+    free(wname);
+    break;
+  }
+  free(seen);
+  free(keys);
+  return label;
+}
+
 bool
 win_key_down(WPARAM wp, LPARAM lp)
 {
@@ -3045,9 +3205,15 @@ C	M	+C	+A	"	"
       return true;
   }
 
+  // An exit of the shell comes without a warning, and then it is too late to
+  // find out where to open the tab again.
+  if (in_frame && !repeat && (key == VK_RETURN || (key == 'D' && mods == MDK_CTRL)))
+    tab_tell_origin();
+
   // check whether to skip shortcut handling (DECSET 7783)
   // but do not skip user-defined functions (#1351)
   bool allow_shortcut = !term.shortcut_override;
+  bool allow_tab_key = in_frame && !altgr;
 
   if (old_alt_state <= ALT_ALONE) {
     // user-defined shortcuts
@@ -3175,8 +3341,20 @@ C	M	+C	+A	"	"
         if (ret == true)
           return true;
         if (ret == -1)
-          allow_shortcut = false;
+          allow_shortcut = allow_tab_key = false;
       }
+    }
+
+    // Keys for tabs. Programs that switch off shortcuts don't get them,
+    // because the user must always be able to go to another tab.
+    if (allow_tab_key) {
+      int ret = pick_tab_key(key, mods, scancode);
+      if (ret == true)
+        return true;
+      if (ret == -1)
+        allow_shortcut = false;
+      if (recent_mods && key != VK_CONTROL && key != VK_SHIFT)
+        return true;  // the keys don't belong to the terminal now
     }
 
     // If a user-defined key definition overrides a built-in shortcut 
@@ -4142,6 +4320,11 @@ win_key_up(WPARAM wp, LPARAM lp)
   if (send_test_vks(false, key))
     return false;
 #endif
+
+  if (recent_mods && !(get_mods() & recent_mods)) {
+    recent_mods = 0;
+    tab_command(TAB_RECENT_DONE);
+  }
 
   bool extended = HIWORD(lp) & KF_EXTENDED;
   if (key == VK_CONTROL && !extended) {

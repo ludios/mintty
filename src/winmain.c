@@ -17,6 +17,7 @@ char * mintty_debug;
 #include "winimg.h"
 #include "jumplist.h"
 #include "wintab.h"
+#include "frame.h"
 
 #include "term.h"
 #include "appinfo.h"
@@ -78,8 +79,8 @@ ATOM class_atom;
 HICON large_icon = 0;
 HICON small_icon = 0;
 
-static char **main_argv;
-static int main_argc;
+char **main_argv;
+int main_argc;
 static bool invoked_from_shortcut = false;
 wstring shortcut = 0;
 static bool invoked_with_appid = false;
@@ -99,7 +100,6 @@ int ini_width, ini_height;
 // State
 bool win_is_fullscreen;
 static bool is_init = false;
-bool win_is_always_on_top = false;
 static bool go_fullscr_on_max;
 static bool resizing;
 static bool moving = false;
@@ -2392,9 +2392,14 @@ win_set_zorder(bool top)
 void
 win_toggle_on_top(void)
 {
-  win_is_always_on_top = !win_is_always_on_top;
-  SetWindowPos(top_wnd, win_is_always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+  SetWindowPos(top_wnd, win_is_always_on_top() ? HWND_NOTOPMOST : HWND_TOPMOST,
                0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+}
+
+bool
+win_is_always_on_top(void)
+{
+  return GetWindowLong(top_wnd, GWL_EXSTYLE) & WS_EX_TOPMOST;
 }
 
 bool
@@ -2425,7 +2430,13 @@ win_get_scrpos(int *xp, int *yp, bool with_borders)
   RECT fr = mi.rcMonitor;
   *xp += fr.left - vx;
   *yp += fr.top - vy;
-  if (with_borders) {
+  if (with_borders && in_frame) {
+    POINT origin = {0, 0};
+    ClientToScreen(wnd, &origin);
+    *xp += origin.x - r.left + PADDING;
+    *yp += origin.y - r.top + OFFSET + PADDING;
+  }
+  else if (with_borders) {
     *xp += GetSystemMetrics(SM_CXSIZEFRAME) + PADDING;
     *yp += GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CYCAPTION) + OFFSET + PADDING;
   }
@@ -2558,6 +2569,16 @@ win_set_pixels_zoom(int height, int width)
   // avoid resizing if no geometry yet available (#649?)
   if (!height || !width)  // early invocation
     return;
+  if (!tab_may_resize_frame())
+    return;
+  if (in_frame) {
+    // the list may have got another width since the last change of size
+    RECT cr, wr;
+    GetClientRect(wnd, &cr);
+    GetWindowRect(top_wnd, &wr);
+    extra_width  = (wr.right - wr.left) - (cr.right - cr.left);
+    extra_height = (wr.bottom - wr.top) - (cr.bottom - cr.top);
+  }
 
   int sy = win_search_visible() ? SEARCHBAR_HEIGHT : 0;
   // set window size
@@ -2584,14 +2605,11 @@ win_is_glass_available(void)
 }
 
 static void
-win_update_blur(bool opaque)
+set_blur(bool blur)
 {
 // This feature is disabled in config.c as it does not seem to work,
 // see https://github.com/mintty/mintty/issues/501
   if (pDwmEnableBlurBehindWindow) {
-    bool blur =
-      cfg.transparency && cfg.blurred && !win_is_fullscreen &&
-      !(opaque && term.has_focus);
 #define dont_use_dwmapi_h
 #ifdef use_dwmapi_h
 #warning dwmapi_include_shown_for_documentation
@@ -2616,14 +2634,8 @@ win_update_blur(bool opaque)
 }
 
 static void
-win_update_glass(bool opaque)
+set_glass(bool glass)
 {
-  bool glass = !(opaque && term.has_focus)
-               //&& !win_is_fullscreen
-               && cfg.transparency == TR_GLASS
-               //&& cfg.glass // decouple glass mode from transparency setting
-               ;
-
   if (pDwmExtendFrameIntoClientArea) {
     pDwmExtendFrameIntoClientArea(wnd, &(MARGINS){glass ? -1 : 0, 0, 0, 0});
   }
@@ -2676,6 +2688,33 @@ win_update_glass(bool opaque)
   }
 }
 
+/*
+ * Choose what is visible behind a transparent window.
+ *
+ *   blur: whether it is blurred
+ *   glass: whether the window has the glass effect
+ */
+void
+win_update_backdrop(bool blur, bool glass)
+{
+  if (in_frame) {
+    // Windows allows this only to the process that owns the window
+    SendMessageW(top_wnd, WMF_TRANSPARENCY, (WPARAM)wnd, blur | glass << 1);
+  }
+  else {
+    set_blur(blur);
+    set_glass(glass);
+  }
+}
+
+static void
+win_update_blur_and_glass(bool opaque)
+{
+  bool hide = opaque && term.has_focus;
+  win_update_backdrop(cfg.transparency && cfg.blurred && !win_is_fullscreen && !hide,
+                      cfg.transparency == TR_GLASS && !hide);
+}
+
 void
 win_dark_mode(HWND w)
 {
@@ -2691,13 +2730,18 @@ win_dark_mode(HWND w)
 
     // SetWindowTheme needs to be called to adjust the scrollbar
     // it causes WM_THEMECHANGED sent
-    if (pSetWindowTheme) {
-      if (dark)
-        pSetWindowTheme(w, W("DarkMode_Explorer"), NULL);
-      else
-        pSetWindowTheme(w, 0, NULL);
-    }
+    win_set_window_theme(w, dark);
   }
+}
+
+/*
+ * Choose whether scrollbars and tooltips of a window look dark.
+ */
+void
+win_set_window_theme(HWND w, bool dark)
+{
+  if (pSetWindowTheme)
+    pSetWindowTheme(w, dark ? W("DarkMode_Explorer") : 0, NULL);
 }
 
 
@@ -2742,6 +2786,11 @@ show_win_status(char * tag, HWND wnd)
 static void
 make_fullscreen(void)
 {
+  if (in_frame) {
+    win_maximise(2);
+    return;
+  }
+
   show_win_status("make_full", top_wnd);
   win_is_fullscreen = true;
 
@@ -2751,7 +2800,7 @@ make_fullscreen(void)
   SetWindowLong(top_wnd, GWL_STYLE, style);
 
  /* The glass effect doesn't work for fullscreen windows */
-  win_update_glass(cfg.opaque_when_focused);
+  win_update_blur_and_glass(cfg.opaque_when_focused);
 
  /* Resize ourselves to exactly cover the nearest monitor. */
   MONITORINFO mi;
@@ -2769,9 +2818,14 @@ make_fullscreen(void)
 static void
 clear_fullscreen(void)
 {
+  if (in_frame) {
+    win_maximise(0);
+    return;
+  }
+
   show_win_status("clear_full", top_wnd);
   win_is_fullscreen = false;
-  win_update_glass(cfg.opaque_when_focused);
+  win_update_blur_and_glass(cfg.opaque_when_focused);
 
  /* Reinstate the window furniture. */
   LONG style = GetWindowLong(top_wnd, GWL_STYLE);
@@ -2787,6 +2841,15 @@ clear_fullscreen(void)
   SetWindowPos(top_wnd, null, 0, 0, 0, 0,
                SWP_NOACTIVATE |
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+}
+
+/*
+ * Handle that the window was restored to its normal size by other means.
+ */
+void
+win_leave_fullscreen(void)
+{
+  clear_fullscreen();
 }
 
 #ifdef debug_clear_fullscreen
@@ -2859,6 +2922,8 @@ win_set_chars_keep_fullscreen(int rows, int cols)
   // workaround against dropping fullscreen on DPI change (#1226);
   // suppressing clear_fullscreen in win_set_chars does not suffice
   bool was_fullscreen = win_is_fullscreen;
+  if (was_fullscreen && in_frame)
+    return;
   win_set_chars(rows, cols);
   if (was_fullscreen)
     make_fullscreen();
@@ -2942,6 +3007,11 @@ static void
 flash_taskbar(bool enable)
 {
   static bool enabled;
+  if (in_frame) {
+    if (enable && GetForegroundWindow() == top_wnd)
+      return;  // the user sees in the list that there is something new
+    enabled = !enable;  // other tabs may have changed it
+  }
   if (enable != enabled) {
     FlashWindowEx(&(FLASHWINFO){
       .cbSize = sizeof(FLASHWINFO),
@@ -3367,8 +3437,11 @@ do_win_bell(config * conf, bool margin_bell)
     flash_border();
   if (term.bell_taskbar && (!term.has_focus || win_is_iconic()))
     flash_taskbar(true);
-  if (term.bell_popup)
+  if (term.bell_popup) {
+    if (in_frame)
+      tab_command(TAB_SELECT);
     win_set_zorder(true);
+  }
 }
 
 void
@@ -3462,6 +3535,8 @@ win_adjust_borders(int t_width, int t_height)
 
   if (term.app_scrollbar || cfg.scrollbar)
     width += GetSystemMetrics(SM_CXVSCROLL);
+  if (in_frame)
+    width += SendMessageW(top_wnd, WMF_SIDE_WIDTH, (WPARAM)wnd, 0);
 
   extra_width = width - (cr.right - cr.left);
   extra_height = height - (cr.bottom - cr.top);
@@ -3479,6 +3554,8 @@ win_adjust_borders(int t_width, int t_height)
 static void
 fix_zoomed()
 {
+  if (in_frame)
+    return;  // up to the frame
   //printf("<fix_zoomed %d\n", IsZoomed(top_wnd));
   if (IsZoomed(top_wnd)) {
     // ensure window will be maximised after changed monitor dimensions, e.g.
@@ -3703,6 +3780,12 @@ win_fix_taskbar_max(int show_cmd)
 void
 win_maximise(int max)
 {
+  if (in_frame) {
+    // the frame knows its state and its previous size
+    SendMessageW(top_wnd, WMF_MAXIMISE, 0, max);
+    return;
+  }
+
   //printf("win_max %d is_full %d IsZoomed %d dpi %d\n", max, win_is_fullscreen, IsZoomed(top_wnd), dpi);
   show_win_status("win_max", top_wnd);
 
@@ -3801,7 +3884,7 @@ static uint normal_dpi;
     style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
     SetWindowLong(top_wnd, GWL_STYLE, style);
 
-    win_update_glass(cfg.opaque_when_focused);
+    win_update_blur_and_glass(cfg.opaque_when_focused);
 
    /* Resize ourselves to exactly cover the nearest monitor. */
     MONITORINFO mi;
@@ -3857,6 +3940,9 @@ default_size(void)
 void
 win_update_transparency(int trans, bool opaque)
 {
+  if (!tab_is_shown())
+    return;
+
   //printf("win_update_transparency %d opaque %d\n", trans, opaque);
   if (trans == TR_GLASS)
     trans = 0;
@@ -3897,8 +3983,33 @@ win_update_transparency(int trans, bool opaque)
     }
   }
 
-  win_update_blur(opaque);
-  win_update_glass(opaque);
+  win_update_blur_and_glass(opaque);
+}
+
+/*
+ * Return the resolution of the monitor that a window is on, or 96 if Windows
+ * scales the window itself.
+ */
+uint
+win_get_dpi(HWND w)
+{
+  uint x, y = 96;
+  if (per_monitor_dpi_aware && pGetDpiForMonitor)
+    pGetDpiForMonitor(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), 0, &x, &y);
+  return y;
+}
+
+/*
+ * Adapt a hidden tab to the resolution of its frame. The number of rows and
+ * columns changes when the tab is shown.
+ */
+void
+win_change_dpi(uint new_dpi)
+{
+  if (new_dpi != dpi) {
+    dpi = new_dpi;
+    win_init_fonts(cfg.font.size, true);
+  }
 }
 
 static void
@@ -3936,7 +4047,7 @@ win_update_scrollbar(bool inner)
                               : exstyle & ~WS_EX_LEFTSCROLLBAR);
 
   default_size_token = true;  // prevent font zooming after Ctrl+Shift+O
-  if (inner || IsZoomed(top_wnd))
+  if (inner || IsZoomed(top_wnd) || in_frame)
     SetWindowPos(wnd, null, 0, 0, 0, 0,
                  SWP_NOACTIVATE | SWP_NOMOVE |
                  SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
@@ -4137,6 +4248,8 @@ confirm_exit(void)
     wcscat(wmsg, msg_post);
   }
 
+  if (in_frame)
+    tab_command(TAB_SELECT);  // show what the question is about
   int ret = message_box_w(
               wnd, wmsg,
               W(APPNAME), MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,
@@ -4164,6 +4277,8 @@ confirm_reset(void)
 void
 win_close(void)
 {
+  tab_tell_origin();  // the user may want to open it again
+
   // save Shift state right on button click, before confirm dialog
   bool with_shift = (GetKeyState(VK_SHIFT) & 0x80) != 0;
 
@@ -4496,6 +4611,10 @@ static struct {
     if (strchr(mintty_debug, 'M'))
       printf("[%d]->%8p %04X %s (%08X %08X)\n", (int)time(0), wnd, message, wm_name, (unsigned)wp, (unsigned)lp);
 #endif
+
+  LRESULT tab_result;
+  if (in_frame && tab_proc(message, wp, lp, &tab_result))
+    return tab_result;
 
   switch (message) {
     when WM_NCCREATE:
@@ -5602,7 +5721,7 @@ static int olddelta;
       }
       else
 #endif
-      if (wp == SIZE_RESTORED && win_is_fullscreen)
+      if (wp == SIZE_RESTORED && win_is_fullscreen && !in_frame)
         clear_fullscreen();
       else if (wp == SIZE_MAXIMIZED && go_fullscr_on_max) {
         go_fullscr_on_max = false;
@@ -5641,6 +5760,8 @@ static int olddelta;
         bool scale_font = (cfg.zoom_font_with_window || zoom_token > 2)
                        && (zoom_token > 0) && (GetKeyState(VK_SHIFT) & 0x80)
                        && !default_size_token
+                       // showing another tab doesn't change its font
+                       && tab_is_shown()
                        // override font zooming to support FancyZones
                        // (#487, microsoft/PowerToys#1050)
                        && !ctrl
@@ -5843,7 +5964,7 @@ static int olddelta;
 
         int y = term.rows, x = term.cols;
         // set window size
-        SetWindowPos(wnd, 0, 
+        SetWindowPos(top_wnd, 0, 
                      r->left, r->top, 
                      r->right - r->left - horsqueeze(), 
                      r->bottom - r->top + horex('d'), 
@@ -6339,6 +6460,11 @@ exit_mintty(void)
 
   // restore ScrollLock LED
   term_set_focus(false, false);
+
+  if (in_frame) {
+    DestroyWindow(wnd);  // let the frame show another tab without delay
+    exit(0);
+  }
 
   // could there be a lag until the window is actually destroyed?
   // so we'd have to add a safeguard here...
@@ -7015,7 +7141,7 @@ enum_commands(wstring commands, CMDENUMPROC cmdenum)
 }
 
 
-static void
+void
 configure_taskbar(wchar * app_id)
 {
   if (*cfg.task_commands) {
@@ -7849,6 +7975,14 @@ static int dynfonts = 0;
     unsetenv("MINTTY_MONITOR");
   }
   int run_max = 0;
+  tab_find_frame();
+  if (in_frame) {
+    // the window is there already, and it has a size
+    monitor = 0;
+    maxwidth = maxheight = false;
+    left = right = top = bottom = center = false;
+    cfg.x = cfg.y = CW_USEDEFAULT;
+  }
   if (getenv("MINTTY_MAXIMIZE")) {
     run_max = atoi(getenv("MINTTY_MAXIMIZE"));
     unsetenv("MINTTY_MAXIMIZE");
@@ -7887,6 +8021,9 @@ static int dynfonts = 0;
 
     setsid();  // detach child process
   }
+
+  // with tabs, this process owns the window, and a new one is the first tab
+  bool is_frame = cfg.tabs && !in_frame && cfg.window && fork_frame();
 
   load_dwm_funcs();  // must be called after the fork() above!
 
@@ -8249,6 +8386,14 @@ static int dynfonts = 0;
   if (!large_icon)
     large_icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_MAINICON));
 
+  if (is_frame) {
+    if (pSetPreferredAppMode)
+      pSetPreferredAppMode(1); /* AllowDark */
+    return frame_main(wclass, large_icon, small_icon, app_id);
+  }
+  if (!in_frame)
+    tab_find_frame();
+
   // The window class.
   class_atom = RegisterClassExW(&(WNDCLASSEXW){
     .cbSize = sizeof(WNDCLASSEXW),
@@ -8345,12 +8490,27 @@ static int dynfonts = 0;
 
   // Create initial window.
   term.show_scrollbar = cfg.scrollbar;  // hotfix #597
-  wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
-                        wclass, wtitle,
-                        window_style | (cfg.scrollbar ? WS_VSCROLL : 0),
-                        x, y, width - horsqueeze(), height + horex('w'),
-                        null, null, inst, null);
-  top_wnd = wnd;
+  if (!in_frame) {
+    wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
+                          wclass, wtitle,
+                          window_style | (cfg.scrollbar ? WS_VSCROLL : 0),
+                          x, y, width - horsqueeze(), height + horex('w'),
+                          null, null, inst, null);
+    top_wnd = wnd;
+  }
+  else {
+    if (!tab_is_new)
+      SetWindowPos(top_wnd, null, x, y, width, height,
+                   SWP_NOZORDER | SWP_NOACTIVATE
+                   | (x == (int)CW_USEDEFAULT ? SWP_NOMOVE : 0));
+    wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
+                          wclass, wtitle,
+                          WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+                          | (cfg.scrollbar ? WS_VSCROLL : 0),
+                          0, 0, 0, 0,
+                          top_wnd, null, inst, null);
+    tab_add();
+  }
   trace_winsize("createwindow");
   if (horbar) {
     // fix broken height
@@ -8581,7 +8741,7 @@ static int dynfonts = 0;
   }
 
 
-  if (cfg.border_style != BORDER_NORMAL) {
+  if (cfg.border_style != BORDER_NORMAL && !tab_is_new) {
     LONG style = GetWindowLong(top_wnd, GWL_STYLE);
     if (cfg.border_style == BORDER_VOID) {
       style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
@@ -8675,14 +8835,15 @@ static int dynfonts = 0;
   }
 #endif
 
-  configure_taskbar(app_id);
+  if (!in_frame)
+    configure_taskbar(app_id);
 
   // The input method context.
   imc = ImmGetContext(wnd);
 
   // Correct autoplacement, which likes to put part of the window under the
   // taskbar when the window size approaches the work area size.
-  if (cfg.x == (int)CW_USEDEFAULT) {
+  if (cfg.x == (int)CW_USEDEFAULT && !tab_is_new) {
     win_fix_position(false);
     trace_winsize("fix_pos");
   }
@@ -8696,6 +8857,12 @@ static int dynfonts = 0;
   // Happens with dpi == 96...
   // So we'll have to call term_reset after term_resize:
   //term_reset(true);
+  if (in_frame) {
+    // the frame has decided on the size
+    win_adapt_term_size(false, false);
+    term_rows = term.rows;
+    term_cols = term.cols;
+  }
   term.show_scrollbar = !!cfg.scrollbar;
   term_resize(term_rows, term_cols, false);
   term_reset(true);
@@ -8718,7 +8885,8 @@ static int dynfonts = 0;
 
   // Initialise various other stuff.
   win_init_cursors();
-  win_init_menus();
+  if (!in_frame)
+    win_init_menus();
   win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
 
 #ifdef debug_display_monitors_mockup
@@ -8861,8 +9029,8 @@ static int dynfonts = 0;
     fflush(stdout);
   }
   if (report_winid) {
-    printf("%p\n", wnd);
-    printf("%08lX\n", (ulong)wnd);
+    printf("%p\n", top_wnd);
+    printf("%08lX\n", (ulong)top_wnd);
     fflush(stdout);
   }
 
@@ -9010,11 +9178,14 @@ static int dynfonts = 0;
   // we run an initial contents update before showing the window.
   win_paint();
   // Finally show the window.
-  ShowWindow(wnd, show_cmd);
+  if (in_frame)
+    tab_show(show_cmd);
+  else
+    ShowWindow(wnd, show_cmd);
   // and grab focus again, just in case and for Windows 11
   // (https://github.com/mintty/mintty/issues/1113#issuecomment-1210278957)
   // Skip when hidden (-w hide) to avoid spurious foreground activation.
-  if (cfg.window)
+  if (cfg.window && !in_frame)
     SetFocus(wnd);
 
   show_win_status("show", wnd);

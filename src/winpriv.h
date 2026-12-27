@@ -21,6 +21,10 @@
 extern HINSTANCE inst;  // The all-important instance handle
 extern HWND wnd;        // the main terminal window
 extern HWND top_wnd;    // the top-level window that contains wnd, usually wnd itself
+extern wchar * tab_key_label(string function);  // to be free()d
+extern void configure_taskbar(wchar * app_id);
+extern char ** main_argv;
+extern int main_argc;
 extern HIMC imc;        // the input method context
 extern HWND config_wnd; // the options window
 extern ATOM class_atom;
@@ -89,7 +93,7 @@ extern bool report_child_tty;
 
 extern int ini_width, ini_height;
 extern bool win_is_fullscreen;
-extern bool win_is_always_on_top;
+extern bool win_is_always_on_top(void);
 extern bool clipboard_token;
 extern uint dpi;
 extern int per_monitor_dpi_aware;
@@ -132,6 +136,11 @@ extern void * load_library_func(string lib, string func);
 extern void update_available_version(bool ok);
 extern void set_dpi_auto_scaling(bool on);
 extern void win_update_transparency(int transparency, bool opaque);
+extern void win_update_backdrop(bool blur, bool glass);
+extern void win_set_window_theme(HWND w, bool dark);
+extern void win_leave_fullscreen(void);
+extern uint win_get_dpi(HWND w);
+extern void win_change_dpi(uint new_dpi);
 extern void win_prefix_title(const wstring);
 extern void win_unprefix_title(const wstring);
 extern void strip_title(wchar * title);
@@ -177,7 +186,6 @@ extern void win_init_drop_target(void);
 
 extern wstring wslicon(wchar * params);
 
-extern char * foreground_cwd(void);
 
 extern void toggle_status_line(void);
 

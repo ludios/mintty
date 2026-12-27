@@ -1,0 +1,291 @@
+// frametab.c (part of mintty)
+// Licensed under the terms of the GNU General Public License v3 or later.
+
+/*
+ * How a terminal behaves as a tab of a frame. See frame.h for the overview.
+ */
+
+#include "frame.h"
+#include "charset.h"
+#include "child.h"
+
+#include <argz.h>
+#include <fcntl.h>
+
+// Tell the frame about output at most once in this time, in ms.
+#define OUTPUT_INTERVAL  250
+
+// A program that is told about the focus may redraw something when its tab is
+// hidden. For this time (in ms), its output doesn't count.
+#define REDRAW_TIME  500
+
+// The environment variable that tells a new process which frame to join, and
+// where in the list: two numbers, for example "263458 3".
+#define FRAME_VARIABLE  "MINTTY_FRAME"
+
+bool in_frame = false;
+bool tab_is_new = false;
+
+static bool was_shown = false;   // whether this tab was the current one already
+static int position = -1;       // where in the list to open; -1: below the current tab
+static int announce_pipe = -1;  // where the first tab learns the frame's window,
+                                // or where the frame announces it
+static DWORD output_told = 0;   // when the frame was told last about output
+static bool output_waits = false;   // whether there is more to tell later
+static bool output_unseen = false;  // whether some of that came while hidden
+static DWORD redraw_until = 0;  // when output counts again
+
+
+/* Coming together */
+
+/*
+ * Split this process in two: the one that owns the frame, and the first tab.
+ *
+ *   returns true in the process of the frame, and false in that of the tab;
+ *   also false if it failed, in which case the terminal gets its own window
+ */
+bool
+fork_frame(void)
+{
+  int fds[2];
+  if (pipe2(fds, O_CLOEXEC) < 0) {
+    return false;
+  }
+  pid_t pid = fork();
+  if (pid <= 0) {
+    close(fds[1]);
+    announce_pipe = fds[0];
+    return false;
+  }
+  close(fds[0]);
+  announce_pipe = fds[1];
+  return true;
+}
+
+/*
+ * Tell the first tab which window to join.
+ */
+void
+frame_announce(HWND frame)
+{
+  write(announce_pipe, &frame, sizeof frame);
+  close(announce_pipe);
+}
+
+/*
+ * Find the frame that this process shall be a tab of, if any, and keep it
+ * in top_wnd. Without a frame, the terminal gets a window of its own.
+ *
+ *   returns whether there is such a frame
+ */
+bool
+tab_find_frame(void)
+{
+  char * variable = getenv(FRAME_VARIABLE);
+  if (variable) {
+    ulong handle;
+    if (sscanf(variable, "%lu %d", &handle, &position) == 2 && IsWindow((HWND)handle)) {
+      top_wnd = (HWND)handle;
+      in_frame = tab_is_new = true;
+    }
+    unsetenv(FRAME_VARIABLE);
+  }
+  else if (announce_pipe >= 0) {
+    HWND frame;
+    if (read(announce_pipe, &frame, sizeof frame) == sizeof frame) {
+      top_wnd = frame;
+      in_frame = true;
+    }
+    close(announce_pipe);
+  }
+  return in_frame;
+}
+
+/*
+ * Return the setting of the environment that makes a new process a tab of
+ * the same frame.
+ *
+ *   at: its position in the list, or -1 for below the current tab
+ */
+char *
+tab_environment(int at)
+{
+  return asform(FRAME_VARIABLE "=%lu %d", (ulong)top_wnd, at);
+}
+
+/*
+ * Join the frame, which gives this tab's window its size.
+ */
+void
+tab_add(void)
+{
+  win_is_fullscreen = SendMessageW(top_wnd, WMF_ADD, (WPARAM)wnd, position);
+}
+
+/*
+ * Appear in the list, and become the current tab.
+ *
+ *   show_cmd: how to show the frame, if it is a new one
+ */
+void
+tab_show(int show_cmd)
+{
+  was_shown = true;
+  SendMessageW(top_wnd, WMF_SHOW, (WPARAM)wnd, show_cmd);
+}
+
+
+/* Telling the frame */
+
+/*
+ * Return whether the terminal is visible, unless its frame is minimized.
+ */
+bool
+tab_is_shown(void)
+{
+  return !in_frame || GetWindowLong(wnd, GWL_STYLE) & WS_VISIBLE;
+}
+
+/*
+ * Return whether a change of the terminal's size may change the frame's size.
+ * That is up to the current tab. But a new frame gets its size from its first
+ * tab, before it is shown.
+ */
+bool
+tab_may_resize_frame(void)
+{
+  return tab_is_shown() || (!tab_is_new && !was_shown);
+}
+
+/*
+ * Ask the frame for something.
+ *
+ *   returns after the frame has done it
+ */
+void
+tab_command(enum tab_command command)
+{
+  SendMessageW(top_wnd, WMF_COMMAND, (WPARAM)wnd, command);
+}
+
+static void
+tell_output(void)
+{
+  PostMessageW(top_wnd, WMF_OUTPUT, (WPARAM)wnd, output_unseen);
+  output_told = GetTickCount();
+  output_waits = output_unseen = false;
+}
+
+/*
+ * Note that a program has written something, and tell the frame about it,
+ * now or soon.
+ */
+void
+tab_note_output(void)
+{
+  DWORD now = GetTickCount();
+  if (!in_frame || (int)(now - redraw_until) < 0) {
+    return;
+  }
+  output_unseen |= !tab_is_shown();
+  if (output_waits) {
+    return;
+  }
+  DWORD ago = now - output_told;
+  if (ago >= OUTPUT_INTERVAL) {
+    tell_output();
+  }
+  else {
+    output_waits = true;
+    win_set_timer(tell_output, OUTPUT_INTERVAL - ago);
+  }
+}
+
+/*
+ * Tell the frame how to open a tab like this again. If the program has ended
+ * already, what the frame knows from before remains.
+ */
+void
+tab_tell_origin(void)
+{
+  char * dir = in_frame ? foreground_cwd() : null;
+  if (dir) {
+    char * origin = null;
+    size_t size = 0;
+    argz_add(&origin, &size, dir);
+    for (int i = 0; i < main_argc; i++) {
+      argz_add(&origin, &size, main_argv[i]);
+    }
+    SendMessageW(top_wnd, WM_COPYDATA, (WPARAM)wnd,
+                 (LPARAM)&(COPYDATASTRUCT){COPY_ORIGIN, size, origin});
+    free(origin);
+  }
+  free(dir);
+}
+
+/*
+ * Open another tab for the frame.
+ *
+ *   data: its position and origin (see COPY_REOPEN)
+ *   size: the length of the data
+ */
+static void
+reopen(char * data, size_t size)
+{
+  int argc = argz_count(data, size);
+  if (argc < 3) {
+    return;
+  }
+  char * args[argc + 1];
+  argz_extract(data, size, args);  // which also adds a null
+  child_fork_tab(argc - 2, args + 2, args[1], atoi(args[0]));
+}
+
+
+/* Messages from the frame */
+
+/*
+ * Handle a message to the tab's window that has to do with the frame.
+ *
+ *   result: where to store what the window procedure shall return
+ *   returns whether the message is handled completely
+ */
+bool
+tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
+{
+  *result = 0;
+  switch (message) {
+    when WM_SIZE:
+      // The size at creation doesn't matter, and the terminal can't draw yet.
+      return !wnd;
+    when WM_SETTEXT:
+      *result = DefWindowProcW(wnd, message, wp, lp);
+      PostMessageW(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
+      return true;
+    when WM_ACTIVATE:
+      if (!tab_is_shown() && term.report_focus) {
+        redraw_until = GetTickCount() + REDRAW_TIME;
+      }
+    when WMT_FULLSCREEN:
+      win_is_fullscreen = wp;
+      return true;
+    when WMT_DPI:
+      win_change_dpi(wp);
+      return true;
+    when WMT_CLOSE:
+      child_kill(false);
+      return true;
+    when WMT_TELL_ORIGIN:
+      tab_tell_origin();
+      return true;
+    when WM_COPYDATA: {
+      COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;
+      if (data->dwData == COPY_REOPEN) {
+        reopen(data->lpData, data->cbData);
+      }
+      *result = true;
+      return true;
+    }
+  }
+  return false;
+}

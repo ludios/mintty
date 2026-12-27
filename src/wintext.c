@@ -5,6 +5,7 @@
 
 #include "winpriv.h"
 #include "winsearch.h"
+#include "frame.h"
 #include "charset.h"  // wcscpy, wcsncat, combiningdouble
 #include "config.h"
 #include "winimg.h"  // winimgs_paint
@@ -2101,6 +2102,13 @@ do_update(void)
   int output_lines_scrolled = lines_scrolled;
   int output_speed = output_lines_scrolled / (term.rows ?: cfg.rows);
   lines_scrolled = 0;
+  if (!term.detect_progress && !tab_is_shown()) {
+    // WM_PAINT follows when the tab is shown
+    update_state = UPDATE_IDLE;
+    update_skipped = 0;
+    paint_buffer_drop();
+    return;
+  }
   bool iconic = !term.detect_progress && win_is_iconic();
   if ((update_skipped < cfg.display_speedup && cfg.display_speedup < 10
        && output_speed > update_skipped

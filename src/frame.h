@@ -1,0 +1,135 @@
+#ifndef FRAME_H
+#define FRAME_H
+
+/*
+  Windows with a vertical list of tabs (setting Tabs).
+
+  Several mintty processes work together in such a window:
+  - The frame process owns the top-level window ("the frame"), which has the
+    list of tabs on its left side. This process doesn't have a terminal.
+  - Each tab is a mintty process with a terminal. Its window is a child of
+    the frame, and is visible only while it is the current tab.
+  So if the mintty of a tab crashes or hangs, the other tabs go on.
+
+  In all of these processes, top_wnd is the frame. In a tab, wnd is the
+  tab's own window; in the frame process, wnd is the frame, too.
+*/
+
+#include "winpriv.h"
+
+// Messages between the frame and its tabs. (WM_APP itself is used already.)
+enum {
+  // To the frame. WPARAM is the tab's window.
+  WMF_ADD = WM_APP + 0x100,
+    // sent: join the frame, without being shown yet;
+    // LPARAM: position in the list, or -1 for the one below the current tab;
+    // returns whether the frame is in full screen
+  WMF_SHOW,        // sent: ready to be shown; LPARAM: how to show a new frame
+  WMF_COMMAND,     // LPARAM: one of enum tab_command
+  WMF_TITLE,       // posted: the title has changed
+  WMF_OUTPUT,      // posted: a program has written something;
+                   // LPARAM: whether that was while the tab was hidden
+  WMF_MAXIMISE,    // sent: LPARAM: argument for win_maximise
+  WMF_TRANSPARENCY,// sent: LPARAM: whether to be blurred or have the glass effect
+  WMF_SIDE_WIDTH,  // sent: returns the width of everything beside the terminal
+  WMF_EXITED,      // posted by the frame to itself: the tab's process has ended
+  WMF_CLOSE,       // likewise: end all tabs without asking
+  WMF_FOCUS,       // likewise: give the keyboard to the current tab
+
+  // To a tab.
+  WMT_FULLSCREEN,  // posted: WPARAM: whether the frame is in full screen
+  WMT_DPI,         // posted to hidden tabs: WPARAM: the new resolution
+  WMT_CLOSE,       // posted: end without asking
+  WMT_TELL_ORIGIN, // sent: tell how to open such a tab again, with COPY_ORIGIN
+};
+
+// What WM_COPYDATA carries (dwData). All are strings that end in a null byte,
+// one after the other (see argz_add).
+enum {
+  COPY_ORIGIN = 0x6D746164,
+    // from a tab to the frame, how to open such a tab again:
+    // its working directory, and each argument of its command line
+  COPY_REOPEN,
+    // from the frame to a tab: open another tab;
+    // its position in the list, as a decimal number, and its origin
+};
+
+// What a tab can ask the frame to do.
+enum tab_command {
+  TAB_SELECT,         // show the tab that asks
+  TAB_NEXT,           // show the tab below the current one, or the first one
+  TAB_PREV,           // show the tab above the current one, or the last one
+  TAB_RECENT_NEXT,    // highlight the tab used before the highlighted one
+  TAB_RECENT_PREV,    // highlight the tab used after the highlighted one
+  TAB_RECENT_DONE,    // show the highlighted tab
+  TAB_MOVE_UP,
+  TAB_MOVE_DOWN,
+  TAB_MOVE_TOP,
+  TAB_MOVE_BOTTOM,
+  TAB_MUTE,           // don't show new output of the current tab, or do so again
+  TAB_REOPEN,         // open the last closed tab again
+};
+
+
+/* The tab's side (frametab.c) */
+
+extern bool in_frame;  // whether this process is a tab
+
+extern bool tab_is_new;  // whether this tab joins a frame that has tabs already
+
+extern bool fork_frame(void);
+extern void frame_announce(HWND frame);
+extern bool tab_find_frame(void);
+extern bool tab_is_shown(void);
+extern bool tab_may_resize_frame(void);
+extern char * tab_environment(int at);
+extern void tab_add(void);
+extern void tab_show(int show_cmd);
+extern void tab_command(enum tab_command command);
+extern void tab_note_output(void);
+extern void tab_tell_origin(void);
+extern bool tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result);
+
+
+/* The frame's side (frame.c) */
+
+struct frame_tab {
+  HWND wnd;              // its window, a child of the frame
+  HANDLE process;        // the process that owns the window
+  HANDLE wait;           // the registered wait for the end of that process
+  wchar * title;         // what the list shows
+  char * origin;         // how to open such a tab again (see COPY_ORIGIN), or
+  size_t origin_size;    // null; it starts with the working directory
+  ulong last_used;       // when it was last left or shown, as a running number
+  uint64_t last_output;  // when a program last wrote something, in ms
+  int position;          // where it wants to be in the list, or -1 for below
+                         // the current tab; only used until it is there
+  bool unread;           // whether there is output that hasn't been shown
+  bool muted;            // whether to ignore new output
+};
+
+extern struct frame_tab * * frame_tabs;    // in the order of the list
+extern int frame_tab_count;
+extern struct frame_tab * frame_current;   // the tab that is shown, or null
+extern struct frame_tab * frame_candidate; // highlighted with Ctrl+Tab, or null
+
+extern int frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app_id);
+extern void frame_show_tab(struct frame_tab * tab);
+extern void frame_move_tab(struct frame_tab * tab, int position);
+extern void frame_close_tab(struct frame_tab * tab);
+extern void frame_new_tab(void);
+extern void frame_open_menu(struct frame_tab * tab, POINT pos);
+extern void frame_focus_terminal(void);
+
+
+/* The list of tabs (framelist.c) */
+
+extern void list_create(HWND frame);
+extern void list_place(int width, int height);
+extern void list_set_dpi(int dpi);
+extern void list_reconfig(void);
+extern void list_update(void);
+extern void list_scroll_to(struct frame_tab * tab);
+extern colour list_border_colour(void);
+
+#endif

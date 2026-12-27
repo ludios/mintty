@@ -254,6 +254,9 @@ typedef struct {
   string menu_ctrlmenu;
   string menu_title_ctrl_l;
   string menu_title_ctrl_r;
+  bool tabs;
+  int tabs_width;
+  wstring tab_keys;
   int geom_sync;
   char tabbar;
   int new_tabs;
@@ -309,6 +312,7 @@ extern void remember_arg(string);
 extern void finish_config(void);
 extern void copy_config(char * tag, config * dst, const config * src);
 extern void apply_config(bool save);
+extern void save_int_option(string name, int value);
 extern char * save_filename(char * suf);
 // In a configuration parameter list, map tag to value
 extern char * matchconf(char * conf, char * item);

@@ -25,7 +25,7 @@
 set -euo pipefail
 
 W=${WINVM:-$HOME/code/system/winvm/result/bin/winvm}
-SSH_CONFIG=$HOME/vm/winvm/ssh_config
+SSH_CONFIG=${WINVM_SSH_CONFIG:-$HOME/vm/winvm/ssh_config}
 TIMEOUT_SECONDS=1200
 
 top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
