@@ -828,7 +828,8 @@ Each window can get a background colour of its own, which all of its tabs
 have; see the setting \fBBackgroundColours\fP.
 
 Starting mintty again always opens another window, with its own list of tabs. 
-Closing a window with several tabs asks for confirmation.
+Closing a window with several tabs asks for confirmation, unless 
+\fBConfirmExit\fP is switched off.
 
 Every tab runs in a mintty process of its own. If one of them hangs, the list 
 shows "hung" beside its title, and the other tabs can still be used. 
@@ -1422,12 +1423,13 @@ Class, AppID, AppName, AppLaunchCmd,
 DropCommands, ExitCommands, UserCommands, SessionCommands, TaskCommands, 
 KeyFunctions, TabKeys, SysMenuFunctions, CtxMenuFunctions, UserCommandsPath.
 
-Be careful when running multiple instances of mintty. If options are saved 
-from different instances, or the config file is edited manually, 
-options can obviously be overwritten; if older mintty versions are run 
-(e.g. from cygwin and msys sharing the same home directory), options 
-may even get dropped from the configuration file; mintty versions since 
-261 preserve unknown options and comment lines.
+When mintty saves options, it changes only those that the user has changed 
+in this window, and leaves the rest of the configuration file as it is. So 
+several windows can save different options, and the file can be edited 
+manually meanwhile. But older mintty versions (e.g. from cygwin and msys 
+sharing the same home directory) write all options as they were when that 
+mintty was started, and versions before 261 also drop unknown options and 
+comment lines.
 
 Additional resource files are used for colour schemes (options 
 \fBThemeFile\fP and \fBThemeDark\fP, subdirectory \fIthemes\fP), 
