@@ -1041,14 +1041,14 @@ child_proc(void)
 #endif
         {
           int ret = pty_read(buf, sizeof buf);
-          if (ret > 0) {
+          if (ret > 0)
             len = ret;
-            tab_note_output();
-          }
           else if (!ret || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
             pty_closed = true;
         }
         //printf("read %d\n", len);
+        if (len > 0)
+          tab_note_output();
         if (exited) {
           rest -= len;
         }
