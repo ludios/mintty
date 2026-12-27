@@ -24,6 +24,7 @@ SCRIPT = """#!/bin/sh
 echo >> "$TABS_DIR/count"
 n=$(wc -l < "$TABS_DIR/count")
 echo $$ > "$TABS_DIR/pid$n"
+PATH="$TABS_DIR:$PATH"
 PS1="\\[\\033]0;$n \\w\\007\\]$ " exec sh
 """
 
@@ -121,6 +122,12 @@ class Window(object):
         """Return the path of a file in this window's directory."""
         return os.path.join(self.directory.name, name)
 
+    def add_command(self, name, script):
+        """Add a command that can be typed in the tabs, because winkeys can't type all characters."""
+        with open(self.path(name), "w") as file:
+            file.write("#!/bin/sh\n" + script)
+        os.chmod(self.path(name), 0o755)
+
     def pid(self, number):
         """Return the process ID of the shell in a tab."""
         with open(self.path("pid%d" % number)) as file:
@@ -150,14 +157,15 @@ class Window(object):
         numbers = []
         start = winkeys.window_title(self.handle)
         title = start
-        while True:
+        while len(numbers) < 100:
             numbers.append(int(title.split()[0]))
             self.press("ctrl+pagedown")
             # With only one tab, the title doesn't change.
             wait_for(True, lambda: winkeys.window_title(self.handle) != title, 1)
             title = winkeys.window_title(self.handle)
             if title == start:
-                return numbers
+                break
+        return numbers
 
     def list_rect(self):
         """Return where the list is on the screen."""
@@ -170,10 +178,13 @@ class Window(object):
         rect.bottom = rect.top + ROW_HEIGHT
         return rect
 
+    def terminal_rect(self):
+        """Return where the current tab's terminal is on the screen."""
+        return winkeys.window_rect(winkeys.child_window(self.handle, "mintty"))  # the topmost one
+
     def terminal_colours(self):
         """Return the set of the colours in the current tab's terminal."""
-        terminal = winkeys.child_window(self.handle, "mintty")  # the topmost one
-        return winkeys.colours(winkeys.window_rect(terminal))
+        return winkeys.colours(self.terminal_rect())
 
     def open_options(self):
         """Open the Options dialog, with keys."""
@@ -293,6 +304,14 @@ class TabTests(object):
             time.sleep(0.5)
             AssertEQ(winkeys.foreground_window_title(), "5 /usr")
 
+    def test_Reopen_AfterProgramEndedAtOnce(self):
+        """A tab can also be opened again if the user hasn't typed anything there."""
+        with Window(2) as window:
+            os.kill(window.pid(2), 9)
+            window.expect("1 /tmp")
+            window.press("ctrl+shift+t")
+            window.expect("3 /tmp")
+
     def test_Reopen_AfterShellExited(self):
         with Window(2) as window:
             winkeys.type_line("cd /usr")
@@ -336,6 +355,20 @@ class TabTests(object):
             window.expect("2 /tmp")
             AssertEQ(wait_for(False, lambda: window.is_unread(1)), False)
 
+    def test_HiddenTab_CannotChangeWindow(self):
+        """A program can't minimize or resize the window while its tab is hidden."""
+        with Window(2) as window:
+            before = winkeys.window_rect(window.handle)
+            window.add_command("change", "sleep 1; printf '\\033[8;10;30t\\033[2t'")
+            winkeys.type_line("change")
+            window.press("ctrl+pageup")
+            window.expect("1 /tmp")
+            AssertEQ(wait_for(True, lambda: window.is_unread(1)), True)
+            time.sleep(0.2)
+            after = winkeys.window_rect(window.handle)
+            AssertEQ([after.left, after.top, after.right, after.bottom],
+                     [before.left, before.top, before.right, before.bottom])
+
     def test_Dialog_GivesFocusBack(self):
         """The terminal has the keyboard again after a tab has closed a dialog."""
         with Window(2) as window:
@@ -345,6 +378,16 @@ class TabTests(object):
             time.sleep(0.2)
             winkeys.type_line("cd /usr")
             window.expect("2 /usr")
+
+    def test_SystemMenu_EscKeepsNextKey(self):
+        """The first key after closing the system menu with Esc has its effect."""
+        with Window() as window:
+            window.press("alt+space")
+            time.sleep(0.3)
+            winkeys.press("escape")
+            time.sleep(0.1)
+            window.press("ctrl+t")
+            window.expect("2 /tmp")
 
     def test_CrashedTab(self):
         """If the mintty of the current tab dies, the next tab is shown."""
@@ -358,6 +401,7 @@ class TabTests(object):
     def test_HungTab(self):
         """While the mintty of a tab doesn't respond, the rest of the window does."""
         with Window(2) as window:
+            winkeys.move_pointer(10, 10)  # because the mouse would wake up the window
             stop_process(window.mintty_pid(2))
 
             # This only works once the window has noticed that the tab doesn't
@@ -377,6 +421,27 @@ class TabTests(object):
             window.expect("1 /usr")
             AssertEQ(window.order(), [1])
 
+    def test_HungTab_GoesOn(self):
+        """A tab that didn't respond for a while can be used again."""
+        with Window(2) as window:
+            stop_process(window.mintty_pid(2))
+            window.press("ctrl+pageup")
+            window.expect("1 /tmp")
+            os.kill(window.mintty_pid(2), signal.SIGCONT)
+            window.press("ctrl+pagedown")
+            window.expect("2 /tmp")
+            winkeys.type_line("cd /usr")
+            window.expect("2 /usr")
+
+    def test_CrashedFrame_OutputGoesOn(self):
+        """After that, a tab also shows new output if the user doesn't do anything."""
+        with Window(2) as window:
+            window.add_command("later", "sleep 4; printf '\\033]0;late\\007'; sleep 10")
+            winkeys.type_line("later")
+            time.sleep(0.5)
+            os.kill(window.frame_pid(), 9)
+            AssertTrue(wait_for_window("late") is not None)
+
     def test_CrashedFrame(self):
         """If the process that owns the window dies, each tab gets a window of its own."""
         with Window(2) as window:
@@ -395,6 +460,28 @@ class TabTests(object):
             window.expect("2 /tmp")
             winkeys.type_line("cd /usr")  # the terminal has the keyboard
             window.expect("2 /usr")
+
+    def test_Mouse_ClickRemovesSelection(self):
+        """In a terminal, each click has its effect, not only every second one."""
+        blue = (0, 0, 250)
+        with Window(1, "HighlightBackgroundColour=0,0,250") as window:
+            rect = window.terminal_rect()
+            winkeys.double_click(rect.left + 5, rect.top + 10)  # on the prompt
+            AssertEQ(wait_for(True, lambda: blue in window.terminal_colours()), True)
+            time.sleep(1)  # so that the next click isn't the third of a series
+            winkeys.click(rect.right - 60, rect.bottom - 30)
+            AssertEQ(wait_for(False, lambda: blue in window.terminal_colours()), False)
+
+    def test_Mouse_CtrlAltDragMovesWindow(self):
+        with Window() as window:
+            before, terminal = winkeys.window_rect(window.handle), window.terminal_rect()
+            start = (terminal.left + 100, terminal.top + 100)
+            winkeys.drag(start, (start[0] + 40, start[1] + 30), ("ctrl", "alt"))
+            wait_for(before.left + 40, lambda: winkeys.window_rect(window.handle).left, 3)
+            after, terminal_after = winkeys.window_rect(window.handle), window.terminal_rect()
+            AssertEQ((after.left - before.left, after.top - before.top), (40, 30))
+            AssertEQ((terminal_after.left - terminal.left, terminal_after.top - terminal.top),
+                     (40, 30))
 
     def test_Mouse_MiddleClickCloses(self):
         with Window(3) as window:
@@ -437,6 +524,30 @@ class TabTests(object):
             AssertEQ(winkeys.opacity(window.handle), changed)
             with open(window.config_path) as file:
                 AssertEQ(file.read(), "# a comment\nTabs=yes\nTransparency=high\n")
+
+    def test_Options_SaveInNewTab(self):
+        """What was applied, but not saved, in one tab can be saved from a new one."""
+        with Window(1) as window:
+            window.open_options()
+            winkeys.press("alt+h")  # high transparency
+            apply = winkeys.window_rect(winkeys.button(winkeys.foreground_window(), "Apply"))
+            winkeys.click(apply.left + 10, apply.top + 10)
+            time.sleep(0.3)
+            winkeys.press("escape")
+            window.expect("1 /tmp")
+            with open(window.config_path) as file:
+                AssertTrue("Transparency" not in file.read())
+            window.press("ctrl+t")
+            window.expect("2 /tmp")
+            window.open_options()
+            winkeys.press("enter")  # save
+            window.expect("2 /tmp")
+
+            def is_saved():
+                with open(window.config_path) as file:
+                    return "Transparency=" in file.read()
+
+            AssertEQ(wait_for(True, is_saved), True)
 
     def test_ListWidth_IsSaved(self):
         """Dragging the line beside the list saves only the width."""

@@ -121,6 +121,11 @@ def activate(window):
     user32.SwitchToThisWindow(window, True)
 
 
+def button(parent, label):
+    """Return a push button of a dialog, or None."""
+    return user32.FindWindowExW(parent, None, "Button", label)
+
+
 def child_window(parent, class_name):
     """Return the first child window of a class, or None."""
     return user32.FindWindowExW(parent, None, class_name, None)
@@ -160,6 +165,17 @@ def colours(rect):
     return {(r, g, b) for b, g, r in zip(bits.raw[0::4], bits.raw[1::4], bits.raw[2::4])}
 
 
+def move_pointer(x, y):
+    """Move the mouse pointer to a position on the screen."""
+    user32.SetCursorPos(x, y)
+
+
+def double_click(x, y):
+    """Click twice at a position on the screen."""
+    click(x, y)
+    click(x, y)
+
+
 def click(x, y, middle=False):
     """Click at a position on the screen, with the left or middle button."""
     user32.SetCursorPos(x, y)
@@ -167,8 +183,12 @@ def click(x, y, middle=False):
     user32.mouse_event(MOUSEEVENTF_MIDDLEUP if middle else MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
 
 
-def drag(start, end):
-    """Drag the mouse between two positions (x, y) on the screen, in 10 steps."""
+def drag(start, end, modifiers=()):
+    """Drag the mouse between two positions (x, y) on the screen, in 10 steps.
+
+    modifiers: the names of the keys to hold meanwhile.
+    """
+    send([key_event(name, False) for name in modifiers])
     user32.SetCursorPos(*start)
     time.sleep(0.05)
     user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, None)
@@ -177,6 +197,8 @@ def drag(start, end):
         user32.SetCursorPos(*(a + (b - a) * step // 10 for a, b in zip(start, end)))
     time.sleep(0.05)
     user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
+    time.sleep(0.05)
+    send([key_event(name, True) for name in modifiers])
 
 
 def key_event(name, up):
