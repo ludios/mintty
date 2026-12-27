@@ -6,14 +6,19 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 ## What Windows and Cygwin do (each found by experiment, on Windows 11)
 
-- A child window in another process shares its input queue with the parent window. If the tab's process hangs, `SetFocus`, `SetWindowPos` and the keyboard hang in the frame's process, too. `AttachThreadInput(tab, frame, false)` separates them, and even a key that was pressed before that is then delivered to the frame. `watch_tabs` does that.
+- A child window in another process shares its input queue with the parent window. If the tab's process hangs, `SetFocus`, `SetWindowPos` and the keyboard hang in the frame's process, too. `AttachThreadInput(tab, frame, false)` separates them, and keys that were pressed before that then go to the frame. But Windows only delivers them after another event (a movement of the mouse is enough, so this is easy to miss); `tell` therefore sends the release of `VK_NONAME`, a key that doesn't exist.
 - So never call a function that waits for a tab, except through `tell`, which has a time limit. In the other direction, a tab must not send (only post) what can open a menu or a dialog in the frame.
+- While `SendMessageTimeout` waits, it handles messages that other threads send, such as `WM_PARENTNOTIFY` when a tab ends. So the frame only frees a tab when it handles a posted message (`WMF_EXITED`).
+- `SendNotifyMessage` to another process doesn't wait either, but keeps the order with messages that are sent later. `ShowWindowAsync` doesn't.
 - Windows also separates the queues when a tab destroys a dialog that the frame owns. They must be attached again then, or the keyboard goes nowhere.
 - `IsHungAppWindow` only becomes true about 5 s after a message was left unanswered. A stopped process that isn't sent anything doesn't count as hung.
-- When the frame's process dies, Windows sends its child windows nothing but `WM_NCDESTROY`. A tab then opens a window of its own (`win_leave_frame`).
+- When the frame's process dies, Windows sends its child windows nothing but `WM_NCDESTROY`. A tab then opens a window of its own (`win_leave_frame`). The timers of the old window and messages to it are lost, so timers and the wake-up for output use a window that is never shown (`win_helper_window`).
+- A child window gets `WM_MOUSEACTIVATE` for each click, not only for the one that activates the window.
 - Cygwin can't deliver a signal while the main thread waits in `GetMessage`, in a menu, or in `SendMessage` to another process. The frame's main loop uses `select` on `/dev/windows` therefore. A process that is stuck there can't be killed with `kill -9` either; PowerShell's `Stop-Process` can do it.
 - Fonts added with `AddFontResourceEx(FR_PRIVATE)` and libraries loaded with `LoadLibrary` are missing after a Cygwin `fork`.
 - `CreateWindow` sends `WM_SIZE` to a child window while `wnd` is still null.
+- `WM_SETTINGCHANGE` (e.g. light or dark theme), `WM_SYSCOLORCHANGE`, `WM_FONTCHANGE` and `WM_DISPLAYCHANGE` only go to top-level windows. The frame passes them on (`WMT_SYSTEM`).
+- After Esc in the system menu, Windows stays in menu mode and swallows the next key, until `EndMenu` is called.
 
 ## Measured (2026-12-27, in the VM)
 
@@ -25,8 +30,11 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - Two windows that start at the same moment can get the same background colour from `BackgroundColours`.
 - `OSC I` (icon) doesn't change the icon of a window with tabs.
 - The list draws itself, and doesn't tell screen readers anything.
+- The button on the taskbar shows the progress (OSC 9;4) of the current tab only.
+- While the current tab hangs, no tab can be opened, because a tab opens the next one. A tab that hangs while options are changed in another tab keeps the old ones.
+- `-w hide` opens a window without tabs.
 - After the frame's process has died, the tabs' new windows can lie exactly on top of each other.
-- If a program has asked for focus events, output within 500 ms after its tab was hidden doesn't make the tab red, because it is usually the answer to the event.
+- Output within 500 ms after a terminal got a new size, or after a program with focus events was told that its tab is hidden, doesn't count as new: the program usually only draws again what it shows. If that takes it longer, e.g. through a slow ssh connection, the tab turns red.
 
 ## Considered for later
 
