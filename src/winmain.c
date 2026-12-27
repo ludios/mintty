@@ -4658,9 +4658,11 @@ static struct {
         if (win_title_menu(true))
           return 0;
       }
-      if (in_frame) {
-        // move the frame, not the terminal within it
-        PostMessage(top_wnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, lp);
+      if (in_frame && wp == HTCAPTION) {
+        // for the frame, not for the terminal within it
+        PostMessage(top_wnd, WM_SYSCOMMAND,
+                    message == WM_NCLBUTTONDOWN ? SC_MOVE | HTCAPTION
+                    : IsZoomed(top_wnd) ? SC_RESTORE : SC_MAXIMIZE, lp);
         return 0;
       }
     when WM_NCRBUTTONDOWN or WM_NCRBUTTONDBLCLK:
@@ -4675,7 +4677,7 @@ static struct {
         if (win_title_menu(false))
           return 0;
       }
-      if (in_frame) {
+      if (in_frame && wp == HTCAPTION) {
         return 0;
       }
     when WM_NCMBUTTONDOWN or WM_NCMBUTTONDBLCLK:

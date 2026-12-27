@@ -15,6 +15,8 @@ MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
 MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP = 0x0020, 0x0040
 SRCCOPY = 0x00CC0020
 MAPVK_VK_TO_VSC = 0
+SB_VERT = 1
+SIF_POS = 4
 
 # Virtual-key codes, by the key names that press() takes.
 VIRTUAL_KEYS = {
@@ -55,6 +57,12 @@ class RECT(ctypes.Structure):
                 ("right", ctypes.c_int), ("bottom", ctypes.c_int)]
 
 
+class SCROLLINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("fMask", ctypes.c_uint), ("nMin", ctypes.c_int),
+                ("nMax", ctypes.c_int), ("nPage", ctypes.c_uint), ("nPos", ctypes.c_int),
+                ("nTrackPos", ctypes.c_int)]
+
+
 user32 = ctypes.CDLL("user32.dll")
 gdi32 = ctypes.CDLL("gdi32.dll")
 user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(INPUT), ctypes.c_int]
@@ -68,6 +76,7 @@ user32.GetWindowTextW.restype = ctypes.c_int
 user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
 user32.FindWindowExW.restype = ctypes.c_void_p
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
+user32.GetScrollInfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(SCROLLINFO)]
 user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
 user32.SwitchToThisWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -163,6 +172,13 @@ def colours(rect):
     gdi32.DeleteDC(memory)
     user32.ReleaseDC(None, screen)
     return {(r, g, b) for b, g, r in zip(bits.raw[0::4], bits.raw[1::4], bits.raw[2::4])}
+
+
+def scroll_position(window):
+    """Return the position of the vertical scrollbar of a window."""
+    info = SCROLLINFO(cbSize=ctypes.sizeof(SCROLLINFO), fMask=SIF_POS)
+    user32.GetScrollInfo(window, SB_VERT, ctypes.byref(info))
+    return info.nPos
 
 
 def move_pointer(x, y):

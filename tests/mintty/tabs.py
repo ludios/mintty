@@ -483,6 +483,19 @@ class TabTests(object):
             AssertEQ((terminal_after.left - terminal.left, terminal_after.top - terminal.top),
                      (40, 30))
 
+    def test_Mouse_ScrollbarScrolls(self):
+        """A click on the scrollbar of the terminal scrolls, and doesn't move the window."""
+        with Window() as window:
+            window.add_command("fill", "seq 200")
+            winkeys.type_line("fill")
+            terminal = winkeys.child_window(window.handle, "mintty")
+            AssertEQ(wait_for(True, lambda: winkeys.scroll_position(terminal) > 100), True)
+            before, end = winkeys.window_rect(window.handle), winkeys.scroll_position(terminal)
+            rect = window.terminal_rect()
+            winkeys.click(rect.right - 8, rect.top + 8)  # the arrow at the top
+            AssertEQ(wait_for(end - 1, lambda: winkeys.scroll_position(terminal)), end - 1)
+            AssertEQ(winkeys.window_rect(window.handle).left, before.left)
+
     def test_Mouse_MiddleClickCloses(self):
         with Window(3) as window:
             window.click_row(0, middle=True)
@@ -529,7 +542,7 @@ class TabTests(object):
         """What was applied, but not saved, in one tab can be saved from a new one."""
         with Window(1) as window:
             window.open_options()
-            time.sleep(0.3)  # because a click while the dialog appears activates no window
+            time.sleep(0.3)  # a click while the dialog appears doesn't activate any window
             winkeys.press("alt+h")  # high transparency
             apply = winkeys.window_rect(winkeys.button(winkeys.foreground_window(), "Apply"))
             winkeys.click(apply.left + 10, apply.top + 10)
