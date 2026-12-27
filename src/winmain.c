@@ -7758,6 +7758,26 @@ static int dynfonts = 0;
 
   // Create initial window.
   term.show_scrollbar = cfg.scrollbar;  // hotfix #597
+  if (in_frame) {
+    if (!tab_is_new) {
+      SetWindowPos(top_wnd, null, x, y, width, height,
+                   SWP_NOZORDER | SWP_NOACTIVATE
+                   | (x == (int)CW_USEDEFAULT ? SWP_NOMOVE : 0));
+    }
+    wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
+                          wclass, wtitle,
+                          WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+                          | (cfg.scrollbar ? WS_VSCROLL : 0),
+                          0, 0, 0, 0,
+                          top_wnd, null, inst, null);
+    if (wnd) {
+      tab_add();
+    }
+    else {
+      // The frame has ended just now, together with its last tab.
+      in_frame = tab_is_new = false;
+    }
+  }
   if (!in_frame) {
     wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
                           wclass, wtitle,
@@ -7765,19 +7785,6 @@ static int dynfonts = 0;
                           x, y, width - horsqueeze(), height + horex('w'),
                           null, null, inst, null);
     top_wnd = wnd;
-  }
-  else {
-    if (!tab_is_new)
-      SetWindowPos(top_wnd, null, x, y, width, height,
-                   SWP_NOZORDER | SWP_NOACTIVATE
-                   | (x == (int)CW_USEDEFAULT ? SWP_NOMOVE : 0));
-    wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
-                          wclass, wtitle,
-                          WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
-                          | (cfg.scrollbar ? WS_VSCROLL : 0),
-                          0, 0, 0, 0,
-                          top_wnd, null, inst, null);
-    tab_add();
   }
   win_publish_background();
   trace_winsize("createwindow");
