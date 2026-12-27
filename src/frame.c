@@ -12,7 +12,9 @@
 
 #include <windowsx.h>  // GET_X_LPARAM, GET_Y_LPARAM
 #include <argz.h>
+#include <fcntl.h>
 #include <signal.h>
+#include <sys/select.h>
 #include <sys/wait.h>
 
 // sizes in pixels at 96 dpi
@@ -1052,9 +1054,20 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
   signal(SIGCHLD, child_ended);
   frame_announce(top_wnd);
 
-  MSG msg;
-  while (GetMessageW(&msg, null, 0, 0) > 0) {
-    DispatchMessageW(&msg);
+  // Wait with select instead of GetMessage, because Cygwin can't deliver any
+  // signals to the process, not even SIGKILL, while it is in GetMessage.
+  int fd = open("/dev/windows", O_RDONLY);
+  for (;;) {
+    MSG msg;
+    while (PeekMessageW(&msg, null, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) {
+        return msg.wParam;
+      }
+      DispatchMessageW(&msg);
+    }
+    fd_set fds;
+    FD_ZERO(&fds);
+    FD_SET(fd, &fds);
+    select(fd + 1, &fds, 0, 0, 0);
   }
-  return msg.wParam;
 }
