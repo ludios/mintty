@@ -91,6 +91,12 @@ tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
       // Otherwise, the keyboard would wait for this tab, too.
       AttachThreadInput(GetWindowThreadProcessId(tab->wnd, null),
                         GetCurrentThreadId(), false);
+      if (active) {
+        // The frame has got the keys now that were waiting for this tab. But
+        // Windows only delivers them after another event, such as the release
+        // of a key that doesn't exist.
+        keybd_event(VK_NONAME, 0, KEYEVENTF_KEYUP, 0);
+      }
     }
     else if (tab == frame_current) {
       place_tab(tab);  // it may have missed something
