@@ -615,6 +615,7 @@ tab_ready(struct frame_tab * tab, int show_cmd)
   tab->last_output = GetTickCount64();
   if (closing) {
     PostMessageW(tab->wnd, WMT_CLOSE, 0, 0);
+    list_update();
     return;
   }
   if (first) {
