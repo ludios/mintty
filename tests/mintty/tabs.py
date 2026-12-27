@@ -570,7 +570,7 @@ class TabTests(object):
 
             def is_saved():
                 with open(window.config_path) as file:
-                    return "Transparency=" in file.read()
+                    return "Transparency=high\n" in file.read()
 
             AssertEQ(wait_for(True, is_saved), True)
 
