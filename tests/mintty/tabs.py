@@ -45,6 +45,18 @@ def wait_for(what, get, timeout=15):
     return value
 
 
+def wait_for_window(title):
+    """Return the visible top-level window with a title, once there is one, or None."""
+    wait_for(True, lambda: winkeys.window_with_title(title) is not None)
+    return winkeys.window_with_title(title)
+
+
+def parent_process(pid):
+    """Return the ID of the process that started another process."""
+    with open("/proc/%d/ppid" % pid) as file:
+        return int(file.read())
+
+
 class Window(object):
     """A mintty window with a list of tabs, for a with statement.
 
@@ -103,8 +115,11 @@ class Window(object):
 
     def mintty_pid(self, number):
         """Return the process ID of the mintty that a tab belongs to."""
-        with open("/proc/%d/ppid" % self.pid(number)) as file:
-            return int(file.read())
+        return parent_process(self.pid(number))
+
+    def frame_pid(self):
+        """Return the process ID of the mintty that owns the window."""
+        return parent_process(self.mintty_pid(1))
 
     def expect(self, title):
         """Wait until the foreground window has a title. Fails if it takes too long."""
@@ -326,6 +341,18 @@ class TabTests(object):
             os.kill(window.mintty_pid(2), 9)
             window.expect("3 /tmp")
             AssertEQ(window.order(), [3, 1])
+
+    def test_CrashedFrame(self):
+        """If the process that owns the window dies, each tab gets a window of its own."""
+        with Window(2) as window:
+            os.kill(window.frame_pid(), 9)
+            handles = {number: wait_for_window("%d /tmp" % number) for number in (1, 2)}
+            AssertTrue(None not in handles.values())
+            for number, handle in handles.items():
+                winkeys.activate(handle)
+                window.expect("%d /tmp" % number)
+                winkeys.type_line("cd /usr")
+                window.expect("%d /usr" % number)
 
     def test_Mouse_Select(self):
         with Window(3) as window:

@@ -91,6 +91,7 @@ static HHOOK kb_hook = 0;
 
 //filled by win_adjust_borders:
 static LONG window_style;
+static wstring window_class;
 static int term_width, term_height;
 static int width, height;
 static int extra_width, extra_height, norm_extra_width, norm_extra_height;
@@ -6527,6 +6528,7 @@ exit_mintty(void)
   term_set_focus(false, false);
 
   if (in_frame) {
+    in_frame = false;    // so that this doesn't look as if the frame had gone
     DestroyWindow(wnd);  // let the frame show another tab without delay
     exit(0);
   }
@@ -7371,6 +7373,69 @@ group_id(wstring id)
 
 #define usage __("Usage:")
 #define synopsis __("[OPTION]... [ PROGRAM [ARG]... | - ]")
+/*
+ * Prepare a new window for the terminal.
+ */
+static void
+set_up_window(void)
+{
+#if WINVER >= 0x0601
+  // Set up touch screen behaviour.
+  // The PAN gesture will be handled like mouse scroll events.
+  if (pSetGestureConfig && cfg.touch_scroll && cfg.touch_scroll > 1) {
+    GESTURECONFIG gc;
+    UINT uiGcs = 1;
+    ZeroMemory(&gc, sizeof(gc));
+    gc.dwID  = GID_PAN;
+    pGetGestureConfig(wnd, 0, 0, &uiGcs, &gc, sizeof(GESTURECONFIG));
+    //printf("gc pan %d %02X %02X\n", gc.dwID, gc.dwWant, gc.dwBlock);
+    gc.dwWant = cfg.touch_scroll;
+    pSetGestureConfig(wnd, 0, uiGcs, &gc, sizeof(GESTURECONFIG));
+  }
+#endif
+
+  // The input method context.
+  imc = ImmGetContext(wnd);
+
+  // Set up clipboard notifications.
+  HRESULT (WINAPI * pAddClipboardFormatListener)(HWND) =
+    load_library_func("user32.dll", "AddClipboardFormatListener");
+  if (pAddClipboardFormatListener) {
+    if (cfg.external_hotkeys < 4)
+      // send WM_CLIPBOARDUPDATE
+      pAddClipboardFormatListener(wnd);
+  }
+
+  if (!in_frame)
+    win_init_menus();
+}
+
+/*
+ * Let a terminal that was a tab go on in a window of its own.
+ *
+ *   title: for that window
+ */
+void
+win_leave_frame(wstring title)
+{
+  in_frame = false;
+  win_is_fullscreen = false;
+  win_adjust_borders(cell_width * term.cols, cell_height * (term.rows + term.st_rows));
+  wnd = top_wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
+                                  window_class, null,
+                                  window_style | (cfg.scrollbar ? WS_VSCROLL : 0),
+                                  CW_USEDEFAULT, 0, width, height,
+                                  null, null, inst, null);
+  SetWindowTextW(wnd, title);
+  win_dark_mode(wnd);
+  set_up_window();
+  win_init_drop_target();
+  win_publish_background();
+  win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
+  ShowWindow(wnd, SW_SHOWNOACTIVATE);
+}
+
+
 static char help[] =
   //__ help text (output of -H / --help), after initial line ("synopsis")
   __("Start a new terminal session running the specified program or the user's shell.\n"
@@ -8458,6 +8523,7 @@ static int dynfonts = 0;
     tab_find_frame();
 
   // The window class.
+  window_class = wclass;
   class_atom = RegisterClassExW(&(WNDCLASSEXW){
     .cbSize = sizeof(WNDCLASSEXW),
     .style = 0,
@@ -8884,26 +8950,9 @@ static int dynfonts = 0;
     }
   }
 
-#if WINVER >= 0x0601
-  // Set up touch screen behaviour.
-  // The PAN gesture will be handled like mouse scroll events.
-  if (pSetGestureConfig && cfg.touch_scroll && cfg.touch_scroll > 1) {
-    GESTURECONFIG gc;
-    UINT uiGcs = 1;
-    ZeroMemory(&gc, sizeof(gc));
-    gc.dwID  = GID_PAN;
-    pGetGestureConfig(wnd, 0, 0, &uiGcs, &gc, sizeof(GESTURECONFIG));
-    //printf("gc pan %d %02X %02X\n", gc.dwID, gc.dwWant, gc.dwBlock);
-    gc.dwWant = cfg.touch_scroll;
-    pSetGestureConfig(wnd, 0, uiGcs, &gc, sizeof(GESTURECONFIG));
-  }
-#endif
-
+  set_up_window();
   if (!in_frame)
     configure_taskbar(app_id);
-
-  // The input method context.
-  imc = ImmGetContext(wnd);
 
   // Correct autoplacement, which likes to put part of the window under the
   // taskbar when the window size approaches the work area size.
@@ -8949,8 +8998,6 @@ static int dynfonts = 0;
 
   // Initialise various other stuff.
   win_init_cursors();
-  if (!in_frame)
-    win_init_menus();
   win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
 
 #ifdef debug_display_monitors_mockup
@@ -8998,15 +9045,6 @@ static int dynfonts = 0;
       //printf("%d %s=%s\n", cfg.conpty_support, env, val);
       setenv(env, val, true);
     }
-  }
-
-  // Set up clipboard notifications.
-  HRESULT (WINAPI * pAddClipboardFormatListener)(HWND) =
-    load_library_func("user32.dll", "AddClipboardFormatListener");
-  if (pAddClipboardFormatListener) {
-    if (cfg.external_hotkeys < 4)
-      // send WM_CLIPBOARDUPDATE
-      pAddClipboardFormatListener(wnd);
   }
 
   // Grab the focus into the window.

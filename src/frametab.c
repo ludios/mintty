@@ -328,12 +328,20 @@ reopen(char * data, size_t size)
 bool
 tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
 {
+  static wchar * title = null;  // Windows forgets it before WM_NCDESTROY
   *result = 0;
   switch (message) {
     when WM_SIZE:
       // The size at creation doesn't matter, and the terminal can't draw yet.
       return !wnd;
+    when WM_NCDESTROY:
+      // exit_mintty clears in_frame first, so the frame's process has ended,
+      // and Windows destroys this window with the frame.
+      win_leave_frame(title ?: W(""));
+      return true;
     when WM_SETTEXT:
+      delete(title);
+      title = wcsdup((wstring)lp);
       *result = DefWindowProcW(wnd, message, wp, lp);
       PostMessageW(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
       return true;

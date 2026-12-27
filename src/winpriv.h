@@ -140,6 +140,7 @@ extern void win_update_backdrop(bool blur, bool glass);
 extern void win_publish_background(void);
 extern void win_set_window_theme(HWND w, bool dark);
 extern void win_leave_fullscreen(void);
+extern void win_leave_frame(wstring title);
 extern uint win_get_dpi(HWND w);
 extern void win_change_dpi(uint new_dpi);
 extern void win_prefix_title(const wstring);

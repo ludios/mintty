@@ -68,6 +68,8 @@ user32.GetWindowTextW.restype = ctypes.c_int
 user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
 user32.FindWindowExW.restype = ctypes.c_void_p
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
+user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+user32.SwitchToThisWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 user32.mouse_event.argtypes = [ctypes.c_uint] * 4 + [ctypes.c_void_p]
 user32.GetLayeredWindowAttributes.argtypes = [ctypes.c_void_p] * 4
@@ -104,6 +106,19 @@ def window_title(window):
 def foreground_window_title():
     """Return the title of the foreground window, without mintty's padding."""
     return window_title(foreground_window())
+
+
+def window_with_title(title):
+    """Return a visible top-level window with a title, or None."""
+    window = user32.FindWindowExW(None, None, None, None)
+    while window and not (user32.IsWindowVisible(window) and window_title(window) == title):
+        window = user32.FindWindowExW(None, window, None, None)
+    return window
+
+
+def activate(window):
+    """Make a window the foreground window, as Alt+Tab does."""
+    user32.SwitchToThisWindow(window, True)
 
 
 def child_window(parent, class_name):
