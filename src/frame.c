@@ -486,17 +486,21 @@ reopen_tab(void)
   if (!closed_count || !frame_current) {
     return;
   }
-  closed_count--;
+  int last = closed_count - 1;
   char * what = null;
   size_t size = 0;
   char position[12];
-  sprintf(position, "%d", closed[closed_count].position);
+  sprintf(position, "%d", closed[last].position);
   argz_add(&what, &size, position);
-  argz_append(&what, &size, closed[closed_count].origin, closed[closed_count].origin_size);
-  tell(frame_current, WM_COPYDATA, (WPARAM)top_wnd,
-       (LPARAM)&(COPYDATASTRUCT){COPY_REOPEN, size, what});
+  argz_append(&what, &size, closed[last].origin, closed[last].origin_size);
+  if (tell(frame_current, WM_COPYDATA, (WPARAM)top_wnd,
+           (LPARAM)&(COPYDATASTRUCT){COPY_REOPEN, size, what})
+     )
+  {
+    free(closed[last].origin);
+    closed_count = last;
+  }
   free(what);
-  free(closed[closed_count].origin);
 }
 
 static void
