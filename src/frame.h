@@ -37,7 +37,8 @@ enum {
   WMF_BACKDROP,    // sent: LPARAM: arguments for win_update_backdrop, as bits
   WMF_TRANSPARENCY,// posted: LPARAM: new transparency for all tabs
   WMF_SIDE_WIDTH,  // sent: returns the width of everything beside the terminal
-  WMF_EXITED,      // posted by the frame to itself: the tab's process has ended
+  WMF_EXITED,      // posted by the frame to itself: the tab's window or process
+                   // has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
   WMF_FOCUS,       // likewise: give the keyboard to the current tab
   WMF_MENU_CLOSED, // likewise: the system menu isn't shown anymore

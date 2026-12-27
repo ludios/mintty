@@ -1010,7 +1010,8 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       return 0;
     when WM_PARENTNOTIFY:
       if (LOWORD(wp) == WM_DESTROY) {
-        remove_tab((HWND)lp);
+        // later, because this can come while something waits for a tab
+        PostMessageW(hwnd, WMF_EXITED, lp, 0);
       }
       return 0;
     when WM_COPYDATA:
