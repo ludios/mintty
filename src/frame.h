@@ -154,6 +154,7 @@ extern int frame_main(wstring window_class, HICON large_icon, HICON small_icon, 
 extern void frame_show_tab(struct frame_tab * tab);
 extern void frame_move_tab(struct frame_tab * tab, int position);
 extern void frame_close_tab(struct frame_tab * tab);
+extern int frame_position_of(struct frame_tab * tab);
 extern void frame_new_tab(void);
 extern void frame_open_menu(struct frame_tab * tab, POINT pos);
 extern void frame_focus_terminal(void);

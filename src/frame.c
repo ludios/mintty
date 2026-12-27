@@ -228,10 +228,11 @@ layout(void)
 /* Finding tabs */
 
 /*
- * Return the position of a tab, or -1 if it is null or not in the list.
+ * Return the position of a tab, or -1 if it is null or not in the list (any
+ * more).
  */
-static int
-position_of(struct frame_tab * tab)
+int
+frame_position_of(struct frame_tab * tab)
 {
   for (int i = 0; tab && i < frame_tab_count; i++) {
     if (frame_tabs[i] == tab) {
@@ -363,7 +364,7 @@ frame_focus_terminal(void)
 void
 frame_show_tab(struct frame_tab * tab)
 {
-  assert(position_of(tab) >= 0);
+  assert(frame_position_of(tab) >= 0);
   frame_candidate = null;
   if (tab == frame_current) {
     list_scroll_to(tab);
@@ -406,7 +407,7 @@ static void
 show_neighbour(int step)
 {
   int n = frame_tab_count;
-  int position = position_of(frame_current);
+  int position = frame_position_of(frame_current);
   if (position >= 0) {
     frame_show_tab(frame_tabs[(position + step + n) % n]);
   }
@@ -596,7 +597,7 @@ tab_ready(struct frame_tab * tab, int show_cmd)
     return;
   }
   bool first = !frame_tab_count;
-  int position = tab->position >= 0 ? tab->position : position_of(frame_current) + 1;
+  int position = tab->position >= 0 ? tab->position : frame_position_of(frame_current) + 1;
   insert_tab(&frame_tabs, &frame_tab_count, tab, min(position, frame_tab_count));
   update_title(tab);
   tab->last_output = GetTickCount64();
@@ -737,7 +738,7 @@ close_all(void)
 static void
 handle_command(struct frame_tab * tab, enum tab_command command)
 {
-  int position = position_of(tab);
+  int position = frame_position_of(tab);
   if (position < 0) {
     return;
   }

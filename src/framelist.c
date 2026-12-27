@@ -194,20 +194,6 @@ choose_fonts(void)
 
 /* Rows */
 
-/*
- * Return the position of a tab in the list, or -1 if it is null or was closed.
- */
-static int
-row_of(struct frame_tab * tab)
-{
-  for (int i = 0; tab && i < frame_tab_count; i++) {
-    if (frame_tabs[i] == tab) {
-      return i;
-    }
-  }
-  return -1;
-}
-
 static int
 client_height(void)
 {
@@ -473,7 +459,7 @@ scroll_to_row(int row)
 void
 list_scroll_to(struct frame_tab * tab)
 {
-  int row = row_of(tab);
+  int row = frame_position_of(tab);
   if (row < 0) {
     return;
   }
@@ -539,7 +525,7 @@ hover(struct frame_tab * tab)
   hovered = tab;
   TOOLINFOW tool = {.cbSize = sizeof tool, .hwnd = list_wnd, .uId = 1};
   if (tab) {
-    tool.rect = row_rect(row_of(tab));
+    tool.rect = row_rect(frame_position_of(tab));
   }
   SendMessageW(tip_wnd, TTM_NEWTOOLRECTW, 0, (LPARAM)&tool);
   list_update();
@@ -552,7 +538,7 @@ static wchar *
 tip_text(void)
 {
   static wchar * text = null;
-  if (row_of(hovered) < 0) {
+  if (frame_position_of(hovered) < 0) {
     return W("");
   }
 
@@ -581,7 +567,7 @@ tip_text(void)
 static void
 place_tip(void)
 {
-  RECT row = row_rect(row_of(hovered));
+  RECT row = row_rect(frame_position_of(hovered));
   POINT pos = {row.right + scale(4), row.top};
   ClientToScreen(list_wnd, &pos);
   RECT tip;
@@ -626,7 +612,7 @@ drag_to(int y)
 static void
 drop(void)
 {
-  int row = row_of(pressed);
+  int row = frame_position_of(pressed);
   int gap = drop_gap;
   struct frame_tab * tab = pressed;
   stop_dragging();
@@ -642,7 +628,7 @@ mouse_moved(POINT pos)
       && (abs(pos.y - press_pos.y) > GetSystemMetrics(SM_CYDRAG) + scale(2)))
   {
     dragging = true;
-    drop_gap = row_of(pressed);
+    drop_gap = frame_position_of(pressed);
     hover(null);
     SetFocus(list_wnd);  // to notice Esc
     SetTimer(list_wnd, TIMER_SCROLL, SCROLL_INTERVAL, null);
