@@ -194,14 +194,17 @@ tab_may_resize_frame(void)
 }
 
 /*
- * Ask the frame for something.
+ * Ask the frame for something. In the frame's process, this is for the
+ * current tab. In a window without a list of tabs, it does nothing.
  *
  *   returns after the frame has done it
  */
 void
 tab_command(enum tab_command command)
 {
-  SendMessageW(top_wnd, WMF_COMMAND, (WPARAM)wnd, command);
+  if (in_frame || frame_current) {
+    SendMessageW(top_wnd, WMF_COMMAND, (WPARAM)(in_frame ? wnd : frame_current->wnd), command);
+  }
 }
 
 static void

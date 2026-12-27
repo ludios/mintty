@@ -5,7 +5,8 @@
  * The list of tabs, on the left side of the frame (see frame.h).
  *
  * Each row shows the title of a tab, and how long no program has written
- * anything there. The title is red if there is output that wasn't shown yet.
+ * anything there, or that the tab hangs. The title is red if there is output
+ * that wasn't shown yet.
  */
 
 #include "frame.h"
@@ -141,6 +142,22 @@ list_border_colour(void)
   return look.border;
 }
 
+/*
+ * Prepare for text on the terminal's background, in the style of the list.
+ *
+ *   dc: what will be drawn into
+ *   returns the brush for the background
+ */
+HBRUSH
+list_note_colours(HDC dc)
+{
+  SelectObject(dc, text_font);
+  SetTextColor(dc, look.text);
+  SetBkColor(dc, cfg.bg_colour);
+  SetDCBrushColor(dc, cfg.bg_colour);
+  return GetStockObject(DC_BRUSH);
+}
+
 static void
 choose_fonts(void)
 {
@@ -261,10 +278,31 @@ format_duration(wchar * buf, uint64_t ms)
 }
 
 /*
- * Return a hash value of everything that a row shows, except its hover state.
+ * Write what the right side of a tab's row says: how long there hasn't been
+ * any output, or that the tab hangs.
+ *
+ *   buf: where to store it; 24 characters are enough
+ *   returns after how many ms it will look different
  */
 static uint
-row_hash(int row, wstring age)
+format_state(wchar * buf, struct frame_tab * tab)
+{
+  uint change = format_duration(buf, GetTickCount64() - tab->last_output);
+  if (tab->hung) {
+    //__ In the list of tabs: this tab does not respond (keep it very short)
+    wcsncpy(buf, _W("hung"), 23);
+    buf[23] = 0;
+  }
+  return change;
+}
+
+/*
+ * Return a hash value of everything that a row shows, except its hover state.
+ *
+ *   state: the text on the right side
+ */
+static uint
+row_hash(int row, wstring state)
 {
   uint hash = 5381;
   void add(uint value)
@@ -276,7 +314,7 @@ row_hash(int row, wstring age)
   for (wstring p = tab->title; *p; p++) {
     add(*p);
   }
-  for (wstring p = age; *p; p++) {
+  for (wstring p = state; *p; p++) {
     add(*p);
   }
   add(tab == frame_current);
@@ -338,10 +376,10 @@ draw_row(HDC dc, int row)
   }
 
   InflateRect(&r, -scale(SIDE_PADDING), 0);
-  wchar age[24];
-  format_duration(age, GetTickCount64() - tab->last_output);
+  wchar state[24];
+  format_state(state, tab);
   colour quiet = selected ? look.age_selected : look.age;
-  draw_at_right(dc, &r, text_font, quiet, age);
+  draw_at_right(dc, &r, text_font, quiet, state);
   if (tab->muted) {
     draw_at_right(dc, &r, symbol_font, quiet, SYMBOL_MUTE);
   }
@@ -468,14 +506,13 @@ list_update(void)
     InvalidateRect(list_wnd, null, false);
   }
 
-  uint64_t now = GetTickCount64();
   uint wait = 0;
   for (int i = 0; i < rows; i++) {
     int row = first_row + i;
-    wchar age[24];
-    uint change = format_duration(age, now - frame_tabs[row]->last_output);
+    wchar state[24];
+    uint change = format_state(state, frame_tabs[row]);
     wait = wait ? min(wait, change) : change;
-    uint hash = row_hash(row, age);
+    uint hash = row_hash(row, state);
     if (hash != shown_rows[i]) {
       shown_rows[i] = hash;
       RECT r = row_rect(row);

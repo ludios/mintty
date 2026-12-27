@@ -3506,8 +3506,7 @@ do_win_bell(config * conf, bool margin_bell)
   if (term.bell_taskbar && (!term.has_focus || win_is_iconic()))
     flash_taskbar(true);
   if (term.bell_popup) {
-    if (in_frame)
-      tab_command(TAB_SELECT);
+    tab_command(TAB_SELECT);
     win_set_zorder(true);
   }
 }
@@ -4317,8 +4316,7 @@ confirm_exit(void)
     wcscat(wmsg, msg_post);
   }
 
-  if (in_frame)
-    tab_command(TAB_SELECT);  // show what the question is about
+  tab_command(TAB_SELECT);  // show what the question is about
   int ret = message_box_w(
               wnd, wmsg,
               W(APPNAME), MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2,

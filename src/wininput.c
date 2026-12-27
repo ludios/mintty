@@ -1457,7 +1457,7 @@ static void switch_visible_PREV()
 
 // Functions for tabs. In a window without a list of tabs, they do nothing.
 #define tab_function(name, command)	static void name(void) \
-	{ if (in_frame) tab_command(command); }
+	{ tab_command(command); }
 
 tab_function(tab_next,        TAB_NEXT)
 tab_function(tab_prev,        TAB_PREV)
@@ -1467,6 +1467,7 @@ tab_function(tab_move_top,    TAB_MOVE_TOP)
 tab_function(tab_move_bottom, TAB_MOVE_BOTTOM)
 tab_function(tab_mute,        TAB_MUTE)
 tab_function(tab_reopen,      TAB_REOPEN)
+tab_function(tab_close,       TAB_CLOSE)
 
 // The modifier keys that are held while the user chooses a tab with Ctrl+Tab.
 static mod_keys recent_mods = 0;
@@ -1474,12 +1475,22 @@ static mod_keys recent_mods = 0;
 static void
 tab_recent(mod_keys mods, enum tab_command command)
 {
-  if (!in_frame)
-    return;
   tab_command(command);
   recent_mods = mods & (MDK_CTRL | MDK_ALT | MDK_WIN);
   if (!recent_mods)
     tab_command(TAB_RECENT_DONE);
+}
+
+/*
+  Show the tab that was chosen with Ctrl+Tab, once Ctrl is released.
+ */
+static void
+finish_tab_recent(void)
+{
+  if (recent_mods && !(get_mods() & recent_mods)) {
+    recent_mods = 0;
+    tab_command(TAB_RECENT_DONE);
+  }
 }
 
 static void tab_recent_next(uint unused(key), mod_keys mods)
@@ -1918,7 +1929,7 @@ static struct function_def cmd_defs[] = {
   {"new-tab", {IDM_TAB}, 0},
   {"new-tab-cwd", {IDM_TAB_CWD}, 0},
   {"reopen-tab", {.fct = tab_reopen}, 0},
-  {"close-tab", {.fct = win_close}, 0},
+  {"close-tab", {.fct = tab_close}, 0},
   {"tab-next", {.fct = tab_next}, 0},
   {"tab-prev", {.fct = tab_prev}, 0},
   {"tab-recent-next", {.fct_key = tab_recent_next}, 0},
@@ -2699,6 +2710,21 @@ pick_tab_key(uint key, mod_keys mods, uint scancode)
     ret = pick_key_function(default_tab_keys, tag, 0, key, mods, 0, scancode);
   free(tag);
   return ret;
+}
+
+/*
+  Handle a key for tabs in the process of the frame.
+    message, wp, lp: the message that Windows sent for the key
+    returns whether the key has a function
+ */
+bool
+win_tab_key(UINT message, WPARAM wp, LPARAM lp)
+{
+  if (message == WM_KEYUP || message == WM_SYSKEYUP) {
+    finish_tab_recent();
+    return false;
+  }
+  return pick_tab_key(wp, get_mods(), HIWORD(lp) & (KF_EXTENDED | 0xFF)) == true;
 }
 
 /*
@@ -4323,10 +4349,7 @@ win_key_up(WPARAM wp, LPARAM lp)
     return false;
 #endif
 
-  if (recent_mods && !(get_mods() & recent_mods)) {
-    recent_mods = 0;
-    tab_command(TAB_RECENT_DONE);
-  }
+  finish_tab_recent();
 
   bool extended = HIWORD(lp) & KF_EXTENDED;
   if (key == VK_CONTROL && !extended) {

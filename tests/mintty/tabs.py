@@ -9,6 +9,7 @@ The tests assume a resolution of 96 dpi, as in the winvm VM.
 """
 
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -95,6 +96,7 @@ class Window(object):
     def __exit__(self, *_):
         for number in range(1, 100):
             try:
+                os.kill(self.mintty_pid(number), signal.SIGCONT)
                 os.kill(self.pid(number), 9)
             except (FileNotFoundError, ValueError, ProcessLookupError):
                 pass  # there is no such tab, or it has ended, or not started yet
@@ -341,6 +343,28 @@ class TabTests(object):
             os.kill(window.mintty_pid(2), 9)
             window.expect("3 /tmp")
             AssertEQ(window.order(), [3, 1])
+
+    def test_HungTab(self):
+        """While the mintty of a tab doesn't respond, the rest of the window does."""
+        with Window(2) as window:
+            os.kill(window.mintty_pid(2), signal.SIGSTOP)
+
+            # This only works once the window has noticed that the tab doesn't
+            # respond, about 6 seconds later.
+            window.press("ctrl+pageup")
+            window.expect("1 /tmp")
+            winkeys.type_line("cd /usr")
+            window.expect("1 /usr")
+
+            window.click_row(1)
+            window.expect("2 /tmp")
+            window.press("ctrl+w")
+            window.expect("mintty")  # asks whether to end the process
+            time.sleep(0.3)
+            winkeys.press("left")
+            winkeys.press("enter")
+            window.expect("1 /usr")
+            AssertEQ(window.order(), [1])
 
     def test_CrashedFrame(self):
         """If the process that owns the window dies, each tab gets a window of its own."""

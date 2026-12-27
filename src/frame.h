@@ -11,6 +11,10 @@
     the frame, and is visible only while it is the current tab.
   So if the mintty of a tab crashes or hangs, the other tabs go on.
 
+  Usually, a frame and its tabs share their keyboard input, because Windows
+  makes the threads of a window and its child windows do that. A tab that
+  hangs is separated from that until it goes on (see frame_tab.hung).
+
   In all of these processes, top_wnd is the frame. In a tab, wnd is the
   tab's own window; in the frame process, wnd is the frame, too.
 */
@@ -76,6 +80,7 @@ enum tab_command {
   TAB_MOVE_BOTTOM,
   TAB_MUTE,           // don't show new output of the current tab, or do so again
   TAB_REOPEN,         // open the last closed tab again
+  TAB_CLOSE,
 };
 
 
@@ -124,6 +129,7 @@ struct frame_tab {
                          // only used until it is there
   bool unread;           // whether there is output that hasn't been shown
   bool muted;            // whether to ignore new output
+  bool hung;             // whether it didn't respond when it was last asked
 };
 
 extern struct frame_tab * * frame_tabs;    // in the order of the list
@@ -149,5 +155,6 @@ extern void list_reconfig(void);
 extern void list_update(void);
 extern void list_scroll_to(struct frame_tab * tab);
 extern colour list_border_colour(void);
+extern HBRUSH list_note_colours(HDC dc);
 
 #endif

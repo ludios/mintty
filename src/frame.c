@@ -24,9 +24,19 @@
 // How long to wait for a tab to answer, in ms.
 #define TAB_TIMEOUT  500
 
+// Likewise, if it didn't answer before.
+#define HUNG_TAB_TIMEOUT  20
+
 // How long to wait for the tabs to end before showing those that don't, in ms.
 #define CLOSING_TIMEOUT  3000
-#define TIMER_CLOSING    1
+
+// How often to check whether the tabs respond, in ms.
+#define WATCH_INTERVAL  1000
+
+enum {
+  TIMER_CLOSING = 1,
+  TIMER_WATCH = 2,
+};
 
 // How many closed tabs can be opened again.
 #define MAX_CLOSED  100
@@ -49,10 +59,57 @@ static struct {
 static int closed_count = 0;
 
 static ulong use_count = 0;   // for frame_tab.last_used
+static HWND note_wnd;         // covers the place of a terminal that can't be drawn
 static bool active = false;   // whether the frame is the active window
 static bool closing = false;  // whether all tabs were told to end
 static bool dragging_grip = false;
 static int grip_offset;       // from the line beside the list to the mouse pointer
+
+
+static void cover_terminal(bool cover);
+
+
+/* Tabs that hang */
+
+/*
+ * Return whether a tab responds now, and note it. Every call that waits for
+ * a tab must be preceded by this, so that the frame never waits for a tab
+ * that hangs.
+ */
+static bool
+responds(struct frame_tab * tab)
+{
+  bool hung = !SendMessageTimeoutW(tab->wnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG,
+                                   tab->hung ? HUNG_TAB_TIMEOUT : TAB_TIMEOUT, null);
+  if (hung != tab->hung) {
+    tab->hung = hung;
+    if (hung) {
+      // Otherwise, the keyboard would wait for this tab, too.
+      AttachThreadInput(GetWindowThreadProcessId(tab->wnd, null),
+                        GetCurrentThreadId(), false);
+    }
+    else if (tab == frame_current) {
+      cover_terminal(false);
+    }
+    frame_focus_terminal();
+    list_update();
+  }
+  return !hung;
+}
+
+/*
+ * Notice when a tab begins to hang, or responds again.
+ */
+static void
+watch_tabs(void)
+{
+  for (int i = 0; i < frame_tab_count; i++) {
+    struct frame_tab * tab = frame_tabs[i];
+    if (tab->hung || IsHungAppWindow(tab->wnd)) {
+      responds(tab);
+    }
+  }
+}
 
 
 /* Sizes */
@@ -90,22 +147,42 @@ list_width(int client_width)
 /*
  * Return the flags for SetWindowPos that are right for a tab's window.
  * Usually, the call returns after the tab has got its new size, or is shown.
- * But the frame shall not wait for a tab that hangs.
  */
 static UINT
 place_flags(struct frame_tab * tab)
 {
-  return SWP_NOACTIVATE | (IsHungAppWindow(tab->wnd) ? SWP_ASYNCWINDOWPOS : 0);
+  return SWP_NOACTIVATE | (responds(tab) ? 0 : SWP_ASYNCWINDOWPOS);
+}
+
+/*
+ * Give a window the place of the terminal.
+ *
+ *   insert_after, flags: for SetWindowPos
+ */
+static void
+place_beside_list(HWND hwnd, HWND insert_after, UINT flags)
+{
+  RECT cr;
+  GetClientRect(top_wnd, &cr);
+  int left = list_width(cr.right) + line_width();
+  SetWindowPos(hwnd, insert_after, left, 0, max(cr.right - left, 0), cr.bottom, flags);
 }
 
 static void
 place_tab(struct frame_tab * tab)
 {
-  RECT cr;
-  GetClientRect(top_wnd, &cr);
-  int left = list_width(cr.right) + line_width();
-  SetWindowPos(tab->wnd, null, left, 0, max(cr.right - left, 0), cr.bottom,
-               SWP_NOZORDER | place_flags(tab));
+  place_beside_list(tab->wnd, null, SWP_NOZORDER | place_flags(tab));
+}
+
+/*
+ * Show or hide the note that stands where the terminal would be. A tab that
+ * hangs can't draw, so that another tab would remain on the screen there.
+ */
+static void
+cover_terminal(bool cover)
+{
+  place_beside_list(note_wnd, HWND_TOP,
+                    SWP_NOACTIVATE | (cover ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 }
 
 /*
@@ -128,6 +205,9 @@ layout(void)
   }
   for (int i = 0; i < new_tab_count; i++) {
     place_tab(new_tabs[i]);
+  }
+  if (IsWindowVisible(note_wnd)) {
+    cover_terminal(true);
   }
   InvalidateRect(top_wnd, &(RECT){width, 0, width + line_width(), cr.bottom}, false);
 }
@@ -241,11 +321,16 @@ show_title(void)
 
 /*
  * Let the current tab have the keyboard, unless another window is active.
+ * While that tab hangs, the frame has it.
  */
 void
 frame_focus_terminal(void)
 {
-  if (!active || !frame_current || IsHungAppWindow(frame_current->wnd)) {
+  if (!active || !frame_current) {
+    return;
+  }
+  if (frame_current->hung) {
+    SetFocus(top_wnd);
     return;
   }
   SetFocus(frame_current->wnd);
@@ -275,6 +360,7 @@ frame_show_tab(struct frame_tab * tab)
   struct frame_tab * old = frame_current;
   if (old) {
     old->last_used = ++use_count;
+    responds(old);  // if it doesn't, it must not keep the keyboard
   }
   frame_current = tab;
   tab->last_used = ++use_count;
@@ -285,6 +371,7 @@ frame_show_tab(struct frame_tab * tab)
   place_tab(tab);
   SetWindowPos(tab->wnd, HWND_TOP, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | place_flags(tab));
+  cover_terminal(tab->hung);
   frame_focus_terminal();
   if (old) {
     ShowWindowAsync(old->wnd, SW_HIDE);
@@ -427,12 +514,26 @@ remember_closed(struct frame_tab * tab, int position)
 }
 
 /*
- * Ask a tab to close itself. It may ask the user first.
+ * Ask a tab to close itself. It may ask the user first. If it hangs, ask the
+ * user whether to end its process.
  */
 void
 frame_close_tab(struct frame_tab * tab)
 {
-  PostMessageW(tab->wnd, WM_CLOSE, 0, 0);
+  if (responds(tab)) {
+    PostMessageW(tab->wnd, WM_CLOSE, 0, 0);
+    return;
+  }
+
+  HWND tab_wnd = tab->wnd;
+  int answer = message_box_w(top_wnd,
+                             //__ Question when closing a tab whose mintty hangs
+                             _W("This tab does not respond. End its process?"),
+                             W(APPNAME), MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2, null);
+  tab = tab_of(tab_wnd);  // it may have ended meanwhile
+  if (tab && answer == IDOK) {
+    TerminateProcess(tab->process, 1);
+  }
 }
 
 static void CALLBACK
@@ -556,7 +657,12 @@ end_all(void)
 {
   closing = true;
   for (int i = 0; i < frame_tab_count; i++) {
-    PostMessageW(frame_tabs[i]->wnd, WMT_CLOSE, 0, 0);
+    if (responds(frame_tabs[i])) {
+      PostMessageW(frame_tabs[i]->wnd, WMT_CLOSE, 0, 0);
+    }
+    else {
+      TerminateProcess(frame_tabs[i]->process, 1);
+    }
   }
   SetTimer(top_wnd, TIMER_CLOSING, CLOSING_TIMEOUT, null);
 }
@@ -633,6 +739,7 @@ handle_command(struct frame_tab * tab, enum tab_command command)
       tab->unread = false;
       list_update();
     when TAB_REOPEN:         reopen_tab();
+    when TAB_CLOSE:          frame_close_tab(tab);
   }
 }
 
@@ -645,7 +752,7 @@ handle_command(struct frame_tab * tab, enum tab_command command)
 void
 frame_open_menu(struct frame_tab * tab, POINT pos)
 {
-  enum { MENU_NEW = 0x100, MENU_CLOSE };  // beyond enum tab_command
+  enum { MENU_NEW = 0x100 };  // beyond enum tab_command
   HMENU menu = CreatePopupMenu();
 
   void item(UINT id, wstring label, char * function, UINT state)
@@ -683,7 +790,7 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
     item(TAB_MOVE_BOTTOM, _W("Move to &Bottom"), "tab-move-bottom", last ? MF_GRAYED : MF_ENABLED);
     separator();
     //__ Context menu of the list of tabs:
-    item(MENU_CLOSE, _W("&Close Tab"), "close-tab", MF_ENABLED);
+    item(TAB_CLOSE, _W("&Close Tab"), "close-tab", MF_ENABLED);
   }
 
   HWND tab_wnd = tab ? tab->wnd : null;
@@ -698,9 +805,6 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
   }
   else if (id == TAB_REOPEN) {
     reopen_tab();
-  }
-  else if (tab && id == MENU_CLOSE) {
-    frame_close_tab(tab);
   }
   else if (tab && id) {
     handle_command(tab, id);
@@ -823,7 +927,7 @@ resolution_changed(WPARAM wp, LPARAM lp)
     }
   }
   // The current tab also moves the frame to where Windows suggests (lp).
-  if (frame_current) {
+  if (frame_current && responds(frame_current)) {
     SendMessageW(frame_current->wnd, WM_DPICHANGED, wp, lp);
   }
   layout();
@@ -843,9 +947,14 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       }
       return 0;
     }
-    when WMF_COMMAND:
-      handle_command(tab_of((HWND)wp), lp);
+    when WMF_COMMAND: {
+      // A tab that didn't respond may send these for keys from long ago.
+      struct frame_tab * tab = tab_of((HWND)wp);
+      if (tab == frame_current || lp == TAB_SELECT) {
+        handle_command(tab, lp);
+      }
       return 0;
+    }
     when WMF_TITLE: {
       struct frame_tab * tab = tab_of((HWND)wp);
       if (tab) {
@@ -907,7 +1016,11 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
 
     when WM_ACTIVATE:
       active = LOWORD(wp) != WA_INACTIVE;
-      if (!active) {
+      if (active) {
+        SetTimer(hwnd, TIMER_WATCH, WATCH_INTERVAL, null);
+      }
+      else {
+        KillTimer(hwnd, TIMER_WATCH);
         cancel_highlight();
       }
       if (frame_current) {
@@ -921,20 +1034,24 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       frame_focus_terminal();
       return 0;
     when WM_KEYDOWN or WM_KEYUP or WM_SYSKEYDOWN or WM_SYSKEYUP:
-      // The frame only gets a key if the terminal doesn't have the focus yet.
+      // The frame only gets a key if the terminal doesn't have the focus yet,
+      // or hangs.
       frame_focus_terminal();
-      if (frame_current) {
+      if (frame_current && !frame_current->hung) {
         PostMessageW(frame_current->wnd, message, wp, lp);
+        return 0;
       }
-      return 0;
+      if (win_tab_key(message, wp, lp)) {
+        return 0;
+      }
 
     when WM_ENTERSIZEMOVE or WM_EXITSIZEMOVE:
-      if (frame_current) {
+      if (frame_current && responds(frame_current)) {
         SendMessageW(frame_current->wnd, message, 0, 0);
       }
     when WM_SIZING:
       // The size of the frame follows from that of the terminal.
-      if (frame_current) {
+      if (frame_current && responds(frame_current)) {
         return SendMessageW(frame_current->wnd, message, wp, lp);
       }
     when WM_GETMINMAXINFO:
@@ -958,6 +1075,8 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       return 0;
     when WM_ERASEBKGND:
       return 1;
+    when WM_CTLCOLORSTATIC:
+      return (LRESULT)list_note_colours((HDC)wp);
     when WM_SETCURSOR:
       // Everything of the client area that belongs to the frame is the grip.
       if ((HWND)wp == hwnd && LOWORD(lp) == HTCLIENT) {
@@ -980,7 +1099,12 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       close_all();
       return 0;
     when WM_TIMER:
-      closing_failed();
+      if (wp == TIMER_CLOSING) {
+        closing_failed();
+      }
+      else {
+        watch_tabs();
+      }
       return 0;
     when WM_INITMENU:
       win_update_menus(true);
@@ -1042,6 +1166,11 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
   win_publish_background();
   dpi = win_get_dpi(top_wnd);
   list_create(top_wnd);
+  note_wnd = CreateWindowExW(0, W("STATIC"),
+                             //__ Shown instead of the terminal of a tab whose mintty hangs
+                             _W("This tab does not respond."),
+                             WS_CHILD | WS_CLIPSIBLINGS | SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX,
+                             0, 0, 0, 0, top_wnd, null, inst, null);
   list_set_dpi(dpi);
   win_dark_mode(top_wnd);
   win_init_menus();

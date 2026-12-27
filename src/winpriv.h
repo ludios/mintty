@@ -21,6 +21,7 @@
 extern HINSTANCE inst;  // The all-important instance handle
 extern HWND wnd;        // the main terminal window
 extern HWND top_wnd;    // the top-level window that contains wnd, usually wnd itself
+extern bool win_tab_key(UINT message, WPARAM wp, LPARAM lp);
 extern wchar * tab_key_label(string function);  // to be free()d
 extern void configure_taskbar(wchar * app_id);
 extern char ** main_argv;
