@@ -925,33 +925,18 @@ find_option(bool from_file, string name)
   return -1;
 }
 
-#define MAX_COMMENTS (lengthof(options) * 3)
-static struct {
-  char * comment;
-  ushort opti;
-} file_opts[lengthof(options) + MAX_COMMENTS];
 static ushort arg_opts[lengthof(options)];
-static uint file_opts_num = 0;
-static uint arg_opts_num;
+static uint arg_opts_num = 0;
+
+// Which options have changed since the config file was read or written. Only
+// these are saved, because another process may have changed others meanwhile.
+static bool changed_opts[lengthof(options)];
 
 static void
 clear_opts(void)
 {
-  for (uint n = 0; n < file_opts_num; n++)
-    if (file_opts[n].comment)
-      free(file_opts[n].comment);
-  file_opts_num = 0;
+  memset(changed_opts, 0, sizeof changed_opts);
   arg_opts_num = 0;
-}
-
-static bool
-seen_file_option(uint i)
-{
-//  return memchr(file_opts, i, file_opts_num);
-  for (uint n = 0; n < file_opts_num; n++)
-    if (!file_opts[n].comment && file_opts[n].opti == i)
-      return true;
-  return false;
 }
 
 static bool
@@ -964,39 +949,18 @@ seen_arg_option(uint i)
 }
 
 static void
-remember_file_option(char * tag, uint i)
+remember_changed_option(char * tag, uint i)
 {
   (void)tag;
-  trace_theme(("[%s] remember_file_option (file %d arg %d) %d %s\n", tag, seen_file_option(i), seen_arg_option(i), i, options[i].name));
-  if (file_opts_num >= lengthof(file_opts)) {
-    opterror(_("Internal error: too many options"), true, 0, 0);
-    exit(1);
-  }
-
-  if (!seen_file_option(i)) {
-    file_opts[file_opts_num].comment = null;
-    file_opts[file_opts_num].opti = i;
-    file_opts_num++;
-  }
-}
-
-static void
-remember_file_comment(char * comment)
-{
-  trace_theme(("[] remember_file_comment <%s>\n", comment));
-  if (file_opts_num >= lengthof(file_opts)) {
-    opterror(_("Internal error: too many options/comments"), true, 0, 0);
-    exit(1);
-  }
-
-  file_opts[file_opts_num++].comment = strdup(comment);
+  trace_theme(("[%s] remember_changed_option (arg %d) %d %s\n", tag, seen_arg_option(i), i, options[i].name));
+  changed_opts[i] = true;
 }
 
 static void
 remember_arg_option(char * tag, uint i)
 {
   (void)tag;
-  trace_theme(("[%s] remember_arg_option (file %d arg %d) %d %s\n", tag, seen_file_option(i), seen_arg_option(i), i, options[i].name));
+  trace_theme(("[%s] remember_arg_option (arg %d) %d %s\n", tag, seen_arg_option(i), i, options[i].name));
   if (arg_opts_num >= lengthof(arg_opts)) {
     opterror(_("Internal error: too many options"), false, 0, 0);
     exit(1);
@@ -1015,11 +979,12 @@ check_legacy_options(void (*remember_option)(char * tag, uint))
     cfg.bg_colour = win_get_sys_colour(COLOR_WINDOW);
     cfg.use_system_colours = false;
 
-    // Make sure they're written to the config file.
+    // Make sure they're written to the config file, instead of the old option.
     // This assumes that the colour options are the first three in options[].
     remember_option("legacy", 0);
     remember_option("legacy", 1);
     remember_option("legacy", 2);
+    remember_option("legacy", find_option(true, "UseSystemColours"));
   }
 }
 
@@ -1700,6 +1665,32 @@ log_config(wstring msg, wstring fn)
   wcscat(config_log, fn);
 }
 
+/*
+ * Read a line of a config file. It can go on after a backslash and a newline,
+ * which are then part of the result.
+ *
+ *   returns the line without its final newline, to be freed; null at the end
+ */
+static char *
+read_config_line(FILE * file)
+{
+  char * line = null;
+  size_t size = 0;
+  int len = 0;
+  while (fgets(linebuf, sizeof linebuf, file)) {
+    int more = strlen(linebuf);
+    size = len + more + 1;
+    line = renewn(line, size);
+    memcpy(line + len, linebuf, more + 1);
+    len += more;
+    if (line[len - 1] == '\n' && !(len > 1 && line[len - 2] == '\\')) {
+      line[len - 1] = 0;
+      break;
+    }
+  }
+  return line;
+}
+
 // to_save:
 // 0 read config from filename
 // 1 use filename for saving if file exists and is writable
@@ -1762,53 +1753,16 @@ load_config(string filename, int to_save)
     delete(filename);
 
   if (file) {
-    while (fgets(linebuf, sizeof linebuf, file)) {
-      char * lbuf = linebuf;
-      int len;
-      while (len = strlen(lbuf),
-             (len && lbuf[len - 1] != '\n') ||
-             (len > 1 && lbuf[len - 1] == '\n' && lbuf[len - 2] == '\\')
-            )
-      {
-        if (lbuf == linebuf) {
-          // make lbuf dynamic
-          lbuf = strdup(lbuf);
-        }
-        // append to lbuf
-        len = strlen(lbuf);
-        lbuf = renewn(lbuf, len + sizeof linebuf);
-        if (!fgets(&lbuf[len], sizeof linebuf, file))
-          break;
-      }
-
-      if (lbuf[len - 1] == '\n')
-        lbuf[len - 1] = 0;
-      //printf("option <%s>\n", lbuf);
-
-      if (lbuf[0] == '#' || lbuf[0] == '\0') {
-        // preserve comment lines and empty lines
-        if (to_save)
-          remember_file_comment(lbuf);
-      }
-      else {
-        // apply config options
-        int i = parse_option(lbuf, true);
-        // remember config options for saving
-        if (to_save) {
-          if (i >= 0)
-            remember_file_option("load", i);
-          else
-            // preserve unknown options as comment lines
-            remember_file_comment(lbuf);
-        }
-      }
-      if (lbuf != linebuf)
-        free(lbuf);
+    char * line;
+    while ((line = read_config_line(file))) {
+      if (*line && *line != '#')
+        parse_option(line, true);
+      free(line);
     }
     fclose(file);
   }
 
-  check_legacy_options(remember_file_option);
+  check_legacy_options(remember_changed_option);
 
   if (to_save) {
     copy_config("after load", &file_cfg, &cfg);
@@ -1957,7 +1911,7 @@ finish_config(void)
   // so it's removed.
   if (cfg.bold_as_font == -1) {
     cfg.bold_as_font = !cfg.bold_as_colour;
-    remember_file_option("finish", find_option(true, "BoldAsFont"));
+    remember_changed_option("finish", find_option(true, "BoldAsFont"));
   }
 #endif
 
@@ -1968,15 +1922,109 @@ finish_config(void)
   post_config();
 }
 
+/*
+ * Write an option as in a config file.
+ *
+ *   returns name=value, to be freed
+ */
+static char *
+option_line(uint i)
+{
+  string name = options[i].name;
+  opt_type type = options[i].type;
+  void * val_p = (void *)&file_cfg + options[i].offset;
+  switch (type & OPT_TYPE_MASK) {
+    when OPT_STRING:
+      return asform("%s=%s", name, *(string *)val_p);
+    when OPT_WSTRING: {
+      char * val = cs__wcstoutf(*(wstring *)val_p);
+      char * line = asform("%s=%s", name, val);
+      free(val);
+      return line;
+    }
+    when OPT_INT:
+      return asform("%s=%i", name, *(int *)val_p);
+    when OPT_COLOUR: {
+      colour c = *(colour *)val_p;
+      return asform("%s=%u,%u,%u", name, red(c), green(c), blue(c));
+    }
+    when OPT_COLOUR_PAIR: {
+      colour_pair p = *(colour_pair *)val_p;
+      if (p.fg == p.bg)
+        return asform("%s=%u,%u,%u", name, red(p.fg), green(p.fg), blue(p.fg));
+      return asform("%s=%u,%u,%u;%u,%u,%u", name,
+                    red(p.fg), green(p.fg), blue(p.fg),
+                    red(p.bg), green(p.bg), blue(p.bg));
+    }
+  }
+  int val = *(char *)val_p;
+  for (opt_val * o = opt_vals[type & OPT_TYPE_MASK]; o->name; o++) {
+    if (o->val == val)
+      return asform("%s=%s", name, o->name);
+  }
+  return asform("%s=%i", name, val);
+}
+
+/*
+ * Return which changed option a line of a config file sets, or -1 if it is
+ * something else. An option can also be set by an older name.
+ */
+static int
+changed_option_of(string line)
+{
+  int len = strcspn(line, "=");
+  while (len && isspace((uchar)line[len - 1]))
+    len--;
+  for (uint i = 0; i < lengthof(options); i++) {
+    if (!strncasecmp(line, options[i].name, len) && !options[i].name[len]) {
+      for (uint j = 0; j < lengthof(options); j++) {
+        if (changed_opts[j] && options[j].offset == options[i].offset)
+          return j;
+      }
+      return -1;
+    }
+  }
+  return -1;
+}
+
+/*
+ * Write the changed options to the config file, and leave the rest of it as
+ * it is now.
+ */
 static void
 save_config(void)
 {
-  string filename;
+  string filename = path_win_w_to_posix(rc_filename);
 
-  filename = path_win_w_to_posix(rc_filename);
+  // Read what is there, except the options that get another value.
+  char * * lines = null;
+  int count = 0;
+  bool written[lengthof(options)] = {false};
+  FILE * file = fopen(filename, "r");
+  if (file) {
+    char * line;
+    while ((line = read_config_line(file))) {
+      int i = changed_option_of(line);
+      if (i >= 0) {
+        free(line);
+        if (written[i] || options[i].type & OPT_LEGACY)
+          continue;
+        line = option_line(i);
+        written[i] = true;
+      }
+      lines = renewn(lines, count + 1);
+      lines[count++] = line;
+    }
+    fclose(file);
+  }
+  for (uint i = 0; i < lengthof(options); i++) {
+    if (changed_opts[i] && !written[i] && !(options[i].type & OPT_LEGACY)) {
+      lines = renewn(lines, count + 1);
+      lines[count++] = option_line(i);
+    }
+  }
 
-  FILE *file = fopen(filename, "w");
-
+  file = fopen(filename, "w");
   if (!file) {
     // Should we report the failed Windows or POSIX path? (see mintty/wsltty#42)
     // In either case, we must transform to Unicode.
@@ -1994,57 +2042,15 @@ save_config(void)
     }
   }
   else {
-    for (uint j = 0; j < file_opts_num; j++) {
-      if (file_opts[j].comment) {
-        fprintf(file, "%s\n", file_opts[j].comment);
-        continue;
-      }
-      uint i = file_opts[j].opti;
-      opt_type type = options[i].type;
-      if (!(type & OPT_LEGACY)) {
-        fprintf(file, "%s=", options[i].name);
-        //?void *cfg_p = seen_arg_option(i) ? &file_cfg : &cfg;
-        void *cfg_p = &file_cfg;
-        void *val_p = cfg_p + options[i].offset;
-        switch (type & OPT_TYPE_MASK) {
-          when OPT_STRING:
-            fprintf(file, "%s", *(string *)val_p);
-          when OPT_WSTRING: {
-            char * s = cs__wcstoutf(*(wstring *)val_p);
-            fprintf(file, "%s", s);
-            free(s);
-          }
-          when OPT_INT:
-            fprintf(file, "%i", *(int *)val_p);
-          when OPT_COLOUR: {
-            colour c = *(colour *)val_p;
-            fprintf(file, "%u,%u,%u", red(c), green(c), blue(c));
-          }
-          when OPT_COLOUR_PAIR: {
-            colour_pair p = *(colour_pair *)val_p;
-            fprintf(file, "%u,%u,%u", red(p.fg), green(p.fg), blue(p.fg));
-            if (p.fg != p.bg)
-              fprintf(file, ";%u,%u,%u", red(p.bg), green(p.bg), blue(p.bg));
-          }
-          otherwise: {
-            int val = *(char *)val_p;
-            opt_val *o = opt_vals[type];
-            for (; o->name; o++) {
-              if (o->val == val)
-                break;
-            }
-            if (o->name)
-              fputs(o->name, file);
-            else
-              fprintf(file, "%i", val);
-          }
-        }
-        fputc('\n', file);
-      }
-    }
+    for (int n = 0; n < count; n++)
+      fprintf(file, "%s\n", lines[n]);
     fclose(file);
+    memset(changed_opts, 0, sizeof changed_opts);
   }
 
+  for (int n = 0; n < count; n++)
+    free(lines[n]);
+  free(lines);
   delete(filename);
 }
 
@@ -2080,7 +2086,7 @@ apply_config(bool save)
           changed = (*(char *)val_p != *(char *)new_val_p);
       }
       if (changed)
-        remember_file_option("apply", i);
+        remember_changed_option("apply", i);
     }
   }
 
