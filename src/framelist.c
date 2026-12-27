@@ -17,7 +17,7 @@
 #include <commctrl.h>
 
 // sizes in pixels at 96 dpi
-#define ROW_PADDING   4  // above and below the text
+#define ROW_PADDING   1  // above and below the text
 #define SIDE_PADDING  8  // left and right of the text
 #define TEXT_GAP      8  // between the title and what is right of it
 #define TITLE_WIDTH  40  // at least; if the list is narrower, show only titles

@@ -18,7 +18,7 @@ from escutil import AssertEQ, AssertTrue
 from mintty import winkeys
 from mintty.terminal import MINTTY
 
-ROW_HEIGHT = 23
+ROW_HEIGHT = 17
 
 SCRIPT = """#!/bin/sh
 echo >> "$TABS_DIR/count"
