@@ -1212,30 +1212,29 @@ win_cover_title(string text)
   static wchar * title = 0;  // what is covered in a window without tabs
   static wchar * cover = 0;
 
-  if (!text && in_frame)
-    PostMessage(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
-  else if (!text && cover) {
-    // a program may have changed the title meanwhile
-    int len = GetWindowTextLengthW(wnd);
-    wchar current[len + 1];
-    GetWindowTextW(wnd, current, len + 1);
-    if (0 == wcscmp(current, cover))
-      SetWindowTextW(wnd, title);
-  }
-  else if (text && !cover) {
-    int len = GetWindowTextLengthW(wnd);
-    title = newn(wchar, len + 1);
-    GetWindowTextW(wnd, title, len + 1);
+  if (in_frame) {
+    // The title of this tab's own window stays as it is.
+    if (!text)
+      PostMessage(top_wnd, WMF_TITLE, (WPARAM)wnd, 0);
+    else if (tab_is_shown()) {
+      wchar * wtext = cs__utftowcs(text);
+      SetWindowTextW(top_wnd, wtext);
+      free(wtext);
+    }
+    return;
   }
 
+  int len = GetWindowTextLengthW(wnd);
+  wchar current[len + 1];
+  GetWindowTextW(wnd, current, len + 1);
+  if (!cover || wcscmp(current, cover)) {
+    // it isn't covered yet, or a program has changed it since then
+    delete(title);
+    title = wcsdup(current);
+  }
   delete(cover);
   cover = text ? cs__utftowcs(text) : 0;
-  if (cover)
-    SetWindowTextW(top_wnd, cover);
-  else {
-    delete(title);
-    title = 0;
-  }
+  SetWindowTextW(wnd, cover ?: title);
 }
 
 /*
