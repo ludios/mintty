@@ -974,7 +974,7 @@ child_proc(void)
       for (;;) {
         bool holds_input = pty_holds_input();
         num_ready = select(win_fd + 1, &fds, 0, 0, &(struct timeval){0, 0});
-        if (num_ready != 0 || !await_pty_output(pty_fd, wnd)) {
+        if (num_ready != 0 || !await_pty_output(pty_fd, win_helper_window())) {
           break;
         }
         FD_ZERO(&fds);

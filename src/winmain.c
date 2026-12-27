@@ -872,9 +872,47 @@ set_per_monitor_dpi_aware(void)
   return res;
 }
 
+static LRESULT CALLBACK
+helper_proc(HWND helper, UINT message, WPARAM wp, LPARAM lp)
+{
+  if (message == WM_TIMER) {
+    KillTimer(helper, wp);
+    void_fn cb = (void_fn)wp;
+    cb();
+    return 0;
+  }
+  return DefWindowProcW(helper, message, wp, lp);
+}
+
+/*
+   Return a window that is never shown. It receives what must also arrive
+   after a tab has lost its window with that of the frame (win_leave_frame):
+   timers, and the message that there is output.
+ */
+HWND
+win_helper_window(void)
+{
+  static HWND helper = 0;
+  if (!helper) {
+    static const wchar class_name[] = W(APPNAME) W("-helper");
+    RegisterClassW(&(WNDCLASSW){
+      .lpfnWndProc = helper_proc,
+      .hInstance = inst,
+      .lpszClassName = class_name,
+    });
+    helper = CreateWindowExW(0, class_name, null, 0, 0, 0, 0, 0,
+                             HWND_MESSAGE, null, inst, null);
+  }
+  return helper;
+}
+
+/*
+   Call a function once, after a number of milliseconds. A later call with the
+   same function replaces an earlier one.
+ */
 void
 win_set_timer(void (*cb)(void), uint ticks)
-{ SetTimer(wnd, (UINT_PTR)cb, ticks, null); }
+{ SetTimer(win_helper_window(), (UINT_PTR)cb, ticks, null); }
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2
@@ -4099,13 +4137,6 @@ static struct {
 #endif
         return 1;
       }
-
-    when WM_TIMER: {
-      KillTimer(wnd, wp);
-      void_fn cb = (void_fn)wp;
-      cb();
-      return 0;
-    }
 
     when WM_CLOSE:
       win_close();

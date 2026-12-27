@@ -53,6 +53,7 @@ extern char * fontpropinfo(void);
 extern void show_config_log(void);
 
 extern bool title_settable;
+extern HWND win_helper_window(void);
 extern bool support_wsl;
 extern wchar * wslname;
 extern wstring wsl_basepath;
