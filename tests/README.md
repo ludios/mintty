@@ -13,8 +13,9 @@ program from the outside, without any test hooks in mintty.
 - `mintty/` has mintty's own tests, in esctest2's style: replies to DECRQM
   and DECRQSS, XTSAVE/XTRESTORE, DECCARA/DECRARA, erasing around
   protected cells, the size of sixel images, the output of a program that
-  has exited, combining characters and the limits for their number, and
-  key presses.
+  has exited, combining characters and the limits for their number, key
+  presses, and windows with tabs (`tabs.py`, which opens windows of its
+  own, presses keys in them and looks at the pixels of their lists).
 - `runner.py` runs both suites, and compares each test's outcome with
   `expected-failures.txt`.
 - `run-in-winvm` builds this tree in the winvm Windows VM and runs
@@ -48,6 +49,10 @@ desktop and keyboard focus are shared with other sessions, so
 `run-in-winvm` leaves the keyboard tests out while any other mintty runs in
 the VM, and each key press first checks that the foreground window is the
 test's window.
+
+To use a VM other than the shared one, set `WINVM` to a copy of the
+`winvm` tool that runs it, and `WINVM_SSH_CONFIG` to that VM's
+`ssh_config`.
 
 On Windows, with Cygwin's `python3`, in a mintty built from this tree:
 
