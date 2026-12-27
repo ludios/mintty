@@ -1010,9 +1010,9 @@ translate_pos(int x, int y)
   }
   return (pos){
     .x = floorf((x - PADDING + horclip()) / (float)cell_width),
-    .y = floorf((y - PADDING - OFFSET) / (float)cell_height),
+    .y = floorf((y - PADDING) / (float)cell_height),
     .pix = min(max(0, x - PADDING), term.cols * cell_width - 1) + horclip(),
-    .piy = min(max(0, y - PADDING - OFFSET), rows * cell_height - 1),
+    .piy = min(max(0, y - PADDING), rows * cell_height - 1),
     .r = (cfg.elastic_mouse && !term.mouse_mode)
          ? (x - PADDING) % cell_width > cell_width / 2
          : 0
@@ -1143,7 +1143,7 @@ void
 win_mouse_move(bool nc, LPARAM lp)
 {
   if (tek_mode == TEKMODE_GIN) {
-    int y = GET_Y_LPARAM(lp) - PADDING - OFFSET;
+    int y = GET_Y_LPARAM(lp) - PADDING;
     int x = GET_X_LPARAM(lp) - PADDING;
     tek_move_to(y, x);
     return;
@@ -1210,10 +1210,10 @@ win_get_locator_info(int *x, int *y, int *buttons, bool by_pixels)
         p.x -= PADDING;
       if (p.x >= term.cols * cell_width)
         p.x = term.cols * cell_width - 1;
-      if (p.y < OFFSET + PADDING)
+      if (p.y < PADDING)
         p.y = 0;
       else
-        p.y -= OFFSET + PADDING;
+        p.y -= PADDING;
       if (term.st_active) {
         p.y = max(0, p.y - term.rows * cell_height);
         if (p.y >= term.st_rows * cell_height)

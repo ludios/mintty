@@ -590,7 +590,7 @@ draw_img(HDC dc, imglist * img)
     int width = img->pixelwidth;
     int height = img->pixelheight;
     left += PADDING;
-    top += OFFSET + PADDING;
+    top += PADDING;
     // adjust horizontal scrolling
     left -= horclip();
 
@@ -723,9 +723,9 @@ static bool previously_selected = false;
   // clip off padding area, avoiding image artefacts when scrolling
   RECT rc;
   GetClientRect(wnd, &rc);
-  IntersectClipRect(dc, rc.left + PADDING, rc.top + OFFSET + PADDING,
+  IntersectClipRect(dc, rc.left + PADDING, rc.top + PADDING,
                     rc.left + PADDING + term.cols * cell_width,
-                    rc.top + OFFSET + PADDING + term.rows * cell_height);
+                    rc.top + PADDING + term.rows * cell_height);
 
   // prepare detection of overwritten images for garbage collection
   bool drawn[term.rows * term.cols];
@@ -827,9 +827,9 @@ static bool previously_selected = false;
             if (clip_flag)
               ExcludeClipRect(dc,
                               x * wide_factor * cell_width + PADDING,
-                              y * cell_height + OFFSET + PADDING,
+                              y * cell_height + PADDING,
                               (x + 1) * wide_factor * cell_width + PADDING,
-                              (y + 1) * cell_height + OFFSET + PADDING);
+                              (y + 1) * cell_height + PADDING);
           }
         }
 #ifdef debug_img_over
@@ -851,8 +851,8 @@ static bool previously_selected = false;
 
         // fill image area background (in case it's smaller or transparent)
         // calculate area for padding
-        int ytop = max(0, top) * cell_height + OFFSET + PADDING;
-        int ybot = min(top + img->height, term.rows) * cell_height + OFFSET + PADDING;
+        int ytop = max(0, top) * cell_height + PADDING;
+        int ybot = min(top + img->height, term.rows) * cell_height + PADDING;
         int xlft = left * cell_width + PADDING;
         int xrgt = min(left + img->width, term.cols) * cell_width + PADDING;
 
@@ -881,7 +881,7 @@ static bool previously_selected = false;
             iwidth = img->cwidth * cell_width * img->width / img->pixelwidth;
             iheight = img->cheight * cell_height * img->height / img->pixelheight;
           }
-          int ibot = max(0, top * cell_height + iheight) + OFFSET + PADDING;
+          int ibot = max(0, top * cell_height + iheight) + PADDING;
 
           // pre-clear background of graphics area
           // - for ReGIS graphics, this could be skipped in order to 
@@ -929,7 +929,7 @@ static bool previously_selected = false;
             int padwidth = cell_width * img->width;
             int padheight = cell_height * img->height;
             // anchor position of graphics
-            int grtop = top * cell_height + OFFSET + PADDING;
+            int grtop = top * cell_height + PADDING;
 
             // determine zoom factor
 #define scale_regis true
@@ -1078,15 +1078,15 @@ static bool previously_selected = false;
                 .biCompression = BI_RGB
               }};
               StretchDIBits(dc,
-                       left * cell_width + PADDING, top * cell_height + OFFSET + PADDING,
+                       left * cell_width + PADDING, top * cell_height + PADDING,
                        img->width * cell_width, img->height * cell_height,
                        0, 0, img->pixelwidth, img->pixelheight,
                        img->pixels, &info, DIB_RGB_COLORS, SRCCOPY);
             }
             ExcludeClipRect(dc,
-                       left * cell_width + PADDING, top * cell_height + OFFSET + PADDING,
+                       left * cell_width + PADDING, top * cell_height + PADDING,
                        left * cell_width + PADDING + img->width * cell_width,
-                       top * cell_height + OFFSET + PADDING + img->height * cell_height
+                       top * cell_height + PADDING + img->height * cell_height
                        );
           }
           if (!backward_img_traversal) {
@@ -1192,7 +1192,7 @@ win_emoji_show(int x0, int y, wchar * efn, void * * bufpoi, int * buflen, int el
   }
 
   int col = PADDING + x0 * cell_width - horclip();
-  int row = OFFSET + PADDING + y * cell_height;
+  int row = PADDING + y * cell_height;
   if ((lattr & LATTR_MODE) >= LATTR_BOT)
     row -= cell_height;
   int w = elen * cell_width;

@@ -107,7 +107,6 @@ static int font_height;
 int cell_width, cell_height;
 // border padding:
 int PADDING = 1;
-int OFFSET = 0;
 // width mode
 bool font_ambig_wide;
 
@@ -1909,7 +1908,7 @@ win_paint_buffer_begin(void)
        doesn't reach the far edges of a window that isn't a whole number
        of cells wide. Else, use the solid padding colour of win_paint. */
     int paint_bottom = h - (win_search_visible() ? SEARCHBAR_HEIGHT : 0);
-    RECT viewport = {0, OFFSET, w, paint_bottom};
+    RECT viewport = {0, 0, w, paint_bottom};
     if (!*cfg.background || !fill_background(paint_buf_dc, &viewport)) {
       colour bg = colours[term.rvideo ? FG_COLOUR_I : BG_COLOUR_I];
       SetDCBrushColor(paint_buf_dc, bg);
@@ -1963,10 +1962,10 @@ win_paint_buffer_end(void)
   int top = max(0, paint_dirty_top - 1);
   int bot = min(term_allrows, paint_dirty_bot + 2);  // exclusive
   int x = 0;
-  int y = top ? OFFSET + PADDING + top * cell_height : OFFSET;
+  int y = top ? PADDING + top * cell_height : 0;
   int paint_bottom = paint_buf_h -
                      (win_search_visible() ? SEARCHBAR_HEIGHT : 0);
-  int bottom = OFFSET + PADDING + bot * cell_height;
+  int bottom = PADDING + bot * cell_height;
   if (paint_dirty_bot >= term.rows - 1 || bot == term_allrows) {
     bottom = paint_bottom;
   }
@@ -2235,7 +2234,7 @@ do_update(void)
   perf_t0 = mintty_perf_ticks();
   if (term.has_focus) {
     int x = term.curs.x * cell_width + PADDING;
-    int y = (term.curs.y - term.disptop) * cell_height + OFFSET + PADDING;
+    int y = (term.curs.y - term.disptop) * cell_height + PADDING;
     SetCaretPos(x, y);
     if (ime_open_native) {
       COMPOSITIONFORM cf = {.dwStyle = CFS_POINT, .ptCurrentPos = {x, y}};
@@ -2285,7 +2284,7 @@ sel_update(bool update_sel_tip)
     int y = wr.top
           + ((style & WS_THICKFRAME) ? GetSystemMetrics(SM_CYSIZEFRAME) : 0)
           + ((style & WS_CAPTION) ? GetSystemMetrics(SM_CYCAPTION) : 0)
-          + OFFSET + PADDING + last_pos.y * cell_height;
+          + PADDING + last_pos.y * cell_height;
 #ifdef debug_selection_show_size 
     cfg.selection_show_size = cfg.selection_show_size % 12 + 1;
 #endif
@@ -2726,7 +2725,7 @@ load_background_image_brush(HDC dc, wstring fn)
         int sy = win_search_visible() ? SEARCHBAR_HEIGHT : 0;
         printf("%dx%d (%dx%d) -> %dx%d\n", (int)h, (int)w, bh, bw, xh, xw);
         // rescale window to aspect ratio of background image
-        win_set_pixels(xh - 2 * PADDING - OFFSET - sy, xw - 2 * PADDING);
+        win_set_pixels(xh - 2 * PADDING - sy, xw - 2 * PADDING);
         // WARNING: rescaling asynchronously at this point makes 
         // terminal geometry (term.rows, term.cols) inconsistent with 
         // running operations and may crash mintty; 
@@ -2773,7 +2772,7 @@ load_background_image_brush(HDC dc, wstring fn)
         // set half-tone stretch-blit mode for scaling quality
         SetStretchBltMode(dc1, HALFTONE);
         // draw the bitmap scaled into the destination memory DC
-        StretchBlt(dc1, 0, OFFSET, w, h - OFFSET, dc0, 0, 0, bw, bh, SRCCOPY);
+        StretchBlt(dc1, 0, 0, w, h, dc0, 0, 0, bw, bh, SRCCOPY);
 
         DeleteObject(hbm);
         hbm = hbm1;
@@ -2792,7 +2791,7 @@ load_background_image_brush(HDC dc, wstring fn)
 
         BYTE alphafmt = alpha == 255 ? AC_SRC_ALPHA : 0;
         BLENDFUNCTION bf = (BLENDFUNCTION) {AC_SRC_OVER, 0, alpha, alphafmt};
-        if (pAlphaBlend(dc1, 0, OFFSET, w, h - OFFSET, dc0, 0, 0, bw, bh, bf)) {
+        if (pAlphaBlend(dc1, 0, 0, w, h, dc0, 0, 0, bw, bh, bf)) {
           DeleteObject(hbm);
           hbm = hbm1;
         }
@@ -2826,8 +2825,6 @@ load_background_image_brush(HDC dc, wstring fn)
       if (bgbrush_bmp) {
         RECT cr;
         GetClientRect(wnd, &cr);
-        // support tabbar
-        cr.top += OFFSET;
 
         /* By applying this tweak here and (!) in fill_background below,
            we can apply an offset to the origin of a wallpaper background, 
@@ -3072,9 +3069,6 @@ load_background_brush(HDC dc)
   if (win_search_visible())
     cr.bottom -= SEARCHBAR_HEIGHT;
 
-  // support tabbar (minor need here)
-  cr.top += OFFSET;
-
   wchar * bgfn = get_bg_filename();  // also set tiled and alpha
 
   HBITMAP
@@ -3150,10 +3144,6 @@ fill_background(HDC dc, RECT * boxp)
     SetBrushOrgEx(dc, 0, 0, 0);
   }
 
-  // support tabbar
-  if (boxp->top < OFFSET)
-    boxp->top = OFFSET;
-
   bool res =
     (bgbrush_bmp && FillRect(dc, boxp, bgbrush_bmp))
 #if CYGWIN_VERSION_API_MINOR >= 74
@@ -3216,7 +3206,7 @@ scale_to_image_ratio()
   printf("  %dx%d (%dx%d) -> %dx%d\n", (int)w, (int)h, bw, bh, xw, xh);
 #endif
   // rescale window to aspect ratio of background image
-  win_set_pixels(xh - 2 * PADDING - OFFSET - sy, xw - 2 * PADDING);
+  win_set_pixels(xh - 2 * PADDING - sy, xw - 2 * PADDING);
 #endif
 }
 
@@ -4055,7 +4045,7 @@ win_text(int tx, int ty, wchar *text, int len, cattr attr, cattr *textattr, usho
 
  /* Convert to window coordinates */
   int x = tx * char_width + PADDING;
-  int y = ty * cell_height + OFFSET + PADDING;
+  int y = ty * cell_height + PADDING;
 
 #ifdef support_triple_width
 #define TATTR_TRIPLE 0x0080000000000000u
@@ -4151,7 +4141,7 @@ win_text(int tx, int ty, wchar *text, int len, cattr attr, cattr *textattr, usho
         fg = bg;
       bg = cursor_colour;
 #ifdef debug_cursor
-      printf("set cursor (colour %06X) @(row %d col %d) cursor_on %d\n", bg, (y - PADDING - OFFSET) / cell_height, (x - PADDING) / char_width, term.cursor_on);
+      printf("set cursor (colour %06X) @(row %d col %d) cursor_on %d\n", bg, (y - PADDING) / cell_height, (x - PADDING) / char_width, term.cursor_on);
 #endif
     }
   }
@@ -7380,9 +7370,9 @@ paint_padding(HDC pdc, const RECT * area, colour c)
   }
   // mask inner area not to pad with background
   ExcludeClipRect(pdc, PADDING,
-                       OFFSET + PADDING,
+                       PADDING,
                        PADDING + cell_width * term.cols,
-                       OFFSET + PADDING + cell_height * term_allrows);
+                       PADDING + cell_height * term_allrows);
   SetDCBrushColor(pdc, c);
   FillRect(pdc, area, GetStockObject(DC_BRUSH));
   SelectClipRgn(pdc, 0);
@@ -7412,9 +7402,9 @@ win_paint(void)
   // better invalidate more than less; limited to text area in term_invalidate
   term_invalidate(
     (p.rcPaint.left - PADDING) / cell_width,
-    (p.rcPaint.top - PADDING - OFFSET) / cell_height,
+    (p.rcPaint.top - PADDING) / cell_height,
     (p.rcPaint.right - PADDING - 1) / cell_width,
-    (p.rcPaint.bottom - PADDING - OFFSET - 1) / cell_height
+    (p.rcPaint.bottom - PADDING - 1) / cell_height
   );
 
   //if (kb_trace) printf("[%ld] win_paint state %d (idl/blk/pnd)\n", mtime(), update_state);
@@ -7451,9 +7441,9 @@ win_paint(void)
       // check whether we need to refresh padding background
       (p.fErase
        || p.rcPaint.left < PADDING
-       || p.rcPaint.top < OFFSET + PADDING
+       || p.rcPaint.top < PADDING
        || p.rcPaint.right >= PADDING + cell_width * term.cols
-       || p.rcPaint.bottom >= OFFSET + PADDING + cell_height * term_allrows
+       || p.rcPaint.bottom >= PADDING + cell_height * term_allrows
       )
      )
   {
@@ -7472,12 +7462,11 @@ win_paint(void)
     // visualize background for testing
     bg_colour = RGB(222, 0, 0);
 #endif
-    // the paint area within the terminal viewport, i.e. between the
-    // tab bar and the search bar
+    // the paint area within the terminal viewport, i.e. above the search bar
     RECT cr;
     GetClientRect(wnd, &cr);
     int sy = win_search_visible() ? SEARCHBAR_HEIGHT : 0;
-    RECT area = {p.rcPaint.left,  max(p.rcPaint.top, OFFSET),
+    RECT area = {p.rcPaint.left,  p.rcPaint.top,
                  p.rcPaint.right, min(p.rcPaint.bottom, cr.bottom - sy)};
     paint_padding(dc, &area, bg_colour);
     // a current back buffer needs the same padding, or its next

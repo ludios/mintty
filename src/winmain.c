@@ -1808,11 +1808,11 @@ win_get_scrpos(int *xp, int *yp, bool with_borders)
     POINT origin = {0, 0};
     ClientToScreen(wnd, &origin);
     *xp += origin.x - r.left + PADDING;
-    *yp += origin.y - r.top + OFFSET + PADDING;
+    *yp += origin.y - r.top + PADDING;
   }
   else if (with_borders) {
     *xp += GetSystemMetrics(SM_CXSIZEFRAME) + PADDING;
-    *yp += GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CYCAPTION) + OFFSET + PADDING;
+    *yp += GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CYCAPTION) + PADDING;
   }
 }
 
@@ -1845,7 +1845,7 @@ win_get_pixels(int *height_p, int *width_p, bool with_borders)
   else {
     GetClientRect(wnd, &r);
     int sy = win_search_visible() ? SEARCHBAR_HEIGHT : 0;
-    *height_p = r.bottom - r.top - 2 * PADDING - OFFSET - sy
+    *height_p = r.bottom - r.top - 2 * PADDING - sy
               //- extra_height
               ;
     *width_p = r.right - r.left - 2 * PADDING
@@ -1877,7 +1877,7 @@ term_save_image(bool do_open)
     HDC dc = GetDC(wnd);
     int height, width;
     win_get_pixels(&height, &width, false);
-    save_img(dc, 0, OFFSET, 
+    save_img(dc, 0, 0,
                  width + 2 * PADDING, height + 2 * PADDING, copyfn);
     free(copyfn);
     ReleaseDC(wnd, dc);
@@ -1893,7 +1893,7 @@ win_get_screen_chars(int *rows_p, int *cols_p)
   MONITORINFO mi;
   get_my_monitor_info(&mi);
   RECT fr = mi.rcMonitor;
-  *rows_p = (fr.bottom - fr.top - 2 * PADDING - OFFSET) / cell_height - term.st_rows;
+  *rows_p = (fr.bottom - fr.top - 2 * PADDING) / cell_height - term.st_rows;
   *cols_p = (fr.right - fr.left - 2 * PADDING) / cell_width;
 }
 
@@ -1959,7 +1959,7 @@ win_set_pixels_zoom(int height, int width)
   // horex() included in extra_height here
   SetWindowPos(top_wnd, null, 0, 0,
                width + extra_width + 2 * PADDING - horsqueeze(),
-               height + extra_height + OFFSET + 2 * PADDING + sy,
+               height + extra_height + 2 * PADDING + sy,
                SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOMOVE | SWP_NOZORDER);
 
   if (is_init)  // don't spoil negative position (#1123)
@@ -2941,7 +2941,7 @@ win_adjust_borders(int t_width, int t_height)
 {
   term_width = t_width;
   term_height = t_height;
-  RECT cr = {0, 0, term_width + 2 * PADDING, term_height + OFFSET + 2 * PADDING};
+  RECT cr = {0, 0, term_width + 2 * PADDING, term_height + 2 * PADDING};
   RECT wr = cr;
   window_style = WS_OVERLAPPEDWINDOW;
   if (cfg.border_style != BORDER_NORMAL) {
@@ -3077,10 +3077,6 @@ do_win_adapt_term_size(bool sync_size_with_font, bool scale_font_with_size, bool
   }
   int term_width = client_width - 2 * PADDING;
   int term_height = client_height - 2 * PADDING;
-  if (!sync_size_with_font) {
-    // apparently insignificant if sync_size_with_font && win_is_fullscreen
-    term_height -= OFFSET;
-  }
   if (!sync_size_with_font && win_search_visible()) {
     term_height -= SEARCHBAR_HEIGHT;
   }
@@ -3997,7 +3993,7 @@ in_client_area(HWND wnd, LPARAM lp)
   ScreenToClient(wnd, &wpos);
   int height, width;
   win_get_pixels(&height, &width, false);
-  height += OFFSET + 2 * PADDING;
+  height += 2 * PADDING;
   width += 2 * PADDING;
   return wpos.y >= 0 && wpos.y < height && wpos.x >= 0 && wpos.x < width;
 }
@@ -4395,7 +4391,7 @@ static struct {
       ScreenToClient(wnd, &wpos);
       int height, width;
       win_get_pixels(&height, &width, false);
-      height += OFFSET + 2 * PADDING;
+      height += 2 * PADDING;
       width += 2 * PADDING;
       int delta = GET_WHEEL_DELTA_WPARAM(wp);  // positive means up or right
       //printf("%d %d %d %d %d\n", wpos.y, wpos.x, height, width, delta);
@@ -4471,7 +4467,7 @@ static struct {
                  ScreenToClient(wnd, &wpos);
                  int height, width;
                  win_get_pixels(&height, &width, false);
-                 height += OFFSET + 2 * PADDING;
+                 height += 2 * PADDING;
                  width += 2 * PADDING;
                  bool horiz = abs(x - pan_x) > abs(y - pan_y);
                  int delta = horiz ? x - pan_x : y - pan_y;
@@ -4890,7 +4886,7 @@ static int olddelta;
       */
       LPRECT r = (LPRECT) lp;
       int width = r->right - r->left - extra_width - 2 * PADDING;
-      int height = r->bottom - r->top - extra_height - 2 * PADDING - OFFSET;
+      int height = r->bottom - r->top - extra_height - 2 * PADDING;
       int cols = max(1, (float)width / cell_width + 0.5);
       int rows = max(1, (float)height / cell_height - term.st_rows + 0.5);
 
@@ -5609,7 +5605,7 @@ report_pos(void)
     int cols = term.cols;
     int rows = term.rows;
     cols = (placement.rcNormalPosition.right - placement.rcNormalPosition.left - norm_extra_width - 2 * PADDING) / cell_width;
-    rows = (placement.rcNormalPosition.bottom - placement.rcNormalPosition.top - norm_extra_height - 2 * PADDING - OFFSET) / cell_height - term.st_rows;
+    rows = (placement.rcNormalPosition.bottom - placement.rcNormalPosition.top - norm_extra_height - 2 * PADDING) / cell_height - term.st_rows;
 
     printf("%s", main_argv[0]);
     printf(*report_geom == 'o' ? " -o Columns=%d -o Rows=%d" : " -s %d,%d", cols, rows);

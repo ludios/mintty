@@ -1081,13 +1081,13 @@ tek_paint(void)
   else {
     if (scale_mode == 1)
       StretchBlt(dc,
-                 PADDING + pad_l, OFFSET + PADDING + pad_t,
+                 PADDING + pad_l, PADDING + pad_t,
                  width, height,
                  hdc,
                  0, 0, 4096, 3120, SRCCOPY);
     else
       BitBlt(dc,
-             PADDING + pad_l, OFFSET + PADDING + pad_t,
+             PADDING + pad_l, PADDING + pad_t,
              width, height,
              hdc, 0, 0, SRCCOPY);
   }
