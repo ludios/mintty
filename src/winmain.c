@@ -2523,9 +2523,9 @@ show_progress(int i)
 #endif
 }
 
-// the last values given to taskbar_progress, below 0 and from 0
-static int progress_state = 0;
-static int progress_percent = -1;
+static int last_progress = 0;      // what taskbar_progress got last
+static int progress_state = -9;    // the last state
+static int progress_percent = -1;  // the last value from 0, if it still counts
 
 /*
    Set the progress that the button on the taskbar shows, or its state.
@@ -2535,25 +2535,32 @@ static int progress_percent = -1;
 void
 taskbar_progress(int i)
 {
-  if (i == (progress_percent >= 0 ? progress_percent : progress_state)) {
+  if (i == last_progress) {
     return;
   }
-  if (i < 0) {
-    progress_state = i;
+  last_progress = i;
+  if (i >= 0) {
+    progress_percent = i;
   }
-  progress_percent = i;
+  else {
+    progress_state = i;
+    if (i <= -8) {
+      progress_percent = -1;
+    }
+  }
   if (tab_is_shown()) {
     show_progress(i);
   }
 }
 
 /*
-   Show the progress of this terminal again, after another tab was shown.
+   Show the progress of this terminal again, after another tab was shown, or
+   in a new window.
  */
 void
 taskbar_restore_progress(void)
 {
-  show_progress(progress_state ?: -9);
+  show_progress(progress_state);
   if (progress_percent >= 0) {
     show_progress(progress_percent);
   }
@@ -6649,6 +6656,7 @@ win_leave_frame(wstring title)
   win_publish_background();
   win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
   ShowWindow(wnd, SW_SHOWNOACTIVATE);
+  taskbar_restore_progress();
 }
 
 
