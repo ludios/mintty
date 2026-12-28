@@ -65,6 +65,14 @@ class DECRQMTests(object):
         esccmd.DECRESET(2026)
         AssertEQ(request_dec_mode(2026), 2)
 
+    def test_DECRQM_12_BlinkingCursorEndsWithReset(self):
+        """RIS and DECSTR end the blinking cursor mode, so the configured cursor returns."""
+        for reset in (esccmd.RIS, esccmd.DECSTR):
+            esccmd.DECSET(12)
+            AssertEQ(request_dec_mode(12), 1)
+            reset()
+            AssertEQ(request_dec_mode(12), 2)
+
     def test_DECRQM_2_DECANM_WithLineDrawingCharset(self):
         """Designating DEC line drawing into G0 doesn't mean VT52 mode."""
         escio.Write(ESC + "(0")

@@ -388,6 +388,7 @@ term_reset(bool full)
   term.cursor_type = -1;
   term.cursor_size = 0;
   term.cursor_blinks = -1;
+  term.cursor_blinkmode = false;
   term.cursor_blink_interval = 0;
   if (full) {
     term.blink_is_real = cfg.allow_blinking;

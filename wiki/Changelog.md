@@ -28,6 +28,7 @@ Terminal features
   * Fix inline images (iTerm2 protocol) being cropped like an earlier image if they have width, height and preserveAspectRatio=0.
   * Emoji data of Unicode 18.0 again (release 3.8.4 has an older version).
 
+  * End the blinking cursor mode (DECSET 12) on a reset (RIS, DECSTR).
 Performance
   * Read output from the pty in large chunks, which speeds up images and other large output.
   * Give the pty a buffer of 512 KB instead of 128 KB, so that programs rarely have to wait while they write images and other large output.
