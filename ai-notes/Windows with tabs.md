@@ -1,6 +1,6 @@
 # Windows with tabs
 
-How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (the process that owns the window), `src/framelist.c` (the list), `src/frametab.c` (a tab's side). What the user wants: `Decisions by the user.md`. Tests: `tests/mintty/tabs.py`.
+How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (the process that owns the window), `src/framelist.c` (the list), `src/frametab.c` (a tab's side). What the user wants: `Decisions by the user.md`. Tests: `tests/mintty/tabs.py`. `test_Mouse_ClickRemovesSelection` fails now and then, because its double-click doesn't select anything (3 of 24 runs on 2026-12-28); the reason isn't known.
 
 `top_wnd` is the top-level window and `wnd` the terminal's window. Code that comes from upstream says `wnd` for both, so each new use of `wnd` from there must be checked: titles, icons, taskbar, menus, moving and sizing belong to `top_wnd`.
 
