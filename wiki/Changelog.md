@@ -7,7 +7,7 @@ Windows with tabs
 Window handling
   * New setting BackgroundColours, a list of background colours; each new window gets the one that the fewest open windows have.
   * Show the window title again after hovering over a hyperlink.
-  * Fix mintty often not starting from a Windows shortcut if DaemonizeAlways is set.
+  * Fix mintty often not starting from a Windows shortcut with option -D (--daemon) or setting DaemonizeAlways.
   * Fix a possible crash on Ctrl+click in the padding beside the text.
 
 Configuration

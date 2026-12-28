@@ -31,6 +31,7 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 - `load_scheme(cfg.colour_scheme)` reads its argument after `copy_config` has reallocated that string (upstream; found by reading the code). If the string moves, this reads freed memory.
 - If a theme is set, whatever was changed only at runtime, such as the transparency with keys, is lost when a program broadcasts `WM_SETTINGCHANGE` (e.g. after changing an environment variable), because `load_theme` starts from the saved options (upstream; found by reading the code).
+- Found by reading the code: if a shortcut (.lnk) has neither an icon nor a "Start in" directory, mintty can start in C:\Windows\System32 instead of the home directory, because `get_shortcut_icon_location` returns before it looks for the directory (upstream).
 
 ## Input
 
