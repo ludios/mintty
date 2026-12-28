@@ -58,6 +58,8 @@ static struct {
 } closed[MAX_CLOSED];
 static int closed_count = 0;
 
+static int first_tab_status = -1;  // how the process of the first tab has ended
+                                   // (see waitpid), or -1 if it hasn't
 static ulong use_count = 0;   // for frame_tab.last_used
 static HWND note_wnd;         // covers the place of a terminal that can't be drawn
 static bool active = false;   // whether the frame is the active window
@@ -629,14 +631,47 @@ tab_ready(struct frame_tab * tab, int show_cmd)
 }
 
 /*
- * End this process if the last tab has ended.
+ * Note which child processes have ended. The first tab is one; other tabs
+ * aren't, because a tab opens the next one.
+ */
+static void
+reap_children(void)
+{
+  int status;
+  pid_t pid;
+  while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+    if (pid == first_tab_pid) {
+      first_tab_status = status;
+    }
+  }
+}
+
+/*
+ * End this process if the last tab has ended. If the first tab has crashed
+ * before the window was shown, tell the user, who wouldn't see anything
+ * otherwise.
  */
 static void
 exit_without_tabs(void)
 {
-  if (!frame_tab_count && !new_tab_count) {
-    exit(0);
+  if (frame_tab_count || new_tab_count) {
+    return;
   }
+  if (!closing && !IsWindowVisible(top_wnd)) {
+    if (first_tab_status < 0) {
+      return;  // its window has ended before its process; child_ended follows
+    }
+    if (first_tab_status) {
+      char * reason = WIFSIGNALED(first_tab_status)
+                      ? strsignal(WTERMSIG(first_tab_status))
+                      : asform(_("Exit %i"), WEXITSTATUS(first_tab_status));
+      //__ Error when no window appears; %s: the reason, e.g. "Segmentation fault"
+      show_message(asform(_("Mintty crashed before it could show its window: %s"), reason),
+                   MB_ICONERROR);
+      exit(1);
+    }
+  }
+  exit(0);
 }
 
 /*
@@ -1031,13 +1066,12 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       return list_width(frame_current ? cr.right : 0) + line_width();
     }
     when WMF_EXITED:
-      while (waitpid(-1, null, WNOHANG) > 0) {
-      }
+      reap_children();
       if (wp) {
         remove_tab((HWND)wp);
       }
       else {
-        exit_without_tabs();  // the first one has ended before it joined
+        exit_without_tabs();  // the first one may have ended before it joined
       }
       return 0;
     when WMF_CLOSE:
@@ -1242,7 +1276,9 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
   signal(SIGTERM, told_to_end);
   signal(SIGQUIT, told_to_end);
   signal(SIGCHLD, child_ended);
+  signal(SIGPIPE, SIG_IGN);  // if the first tab has crashed, nobody hears this:
   frame_announce(top_wnd);
+  child_ended(0);  // it may have crashed before there was a signal handler
 
   // Wait with select instead of GetMessage, because Cygwin can't deliver any
   // signals to the process, not even SIGKILL, while it is in GetMessage.

@@ -104,6 +104,8 @@ extern bool in_frame;  // whether this process is a tab
 
 extern bool tab_is_new;  // whether this tab joins a frame that has tabs already
 
+extern pid_t first_tab_pid;  // in the frame's process: that of its first tab
+
 // Where a new tab can go in the list, other than at a position (from 0).
 enum {
   TAB_BELOW = -1,      // below the current one

@@ -59,6 +59,17 @@ def parent_process(pid):
         return int(file.read())
 
 
+def child_process(pid):
+    """Return the ID of a process that another process has started, or None."""
+    for name in os.listdir("/proc"):
+        try:
+            if name.isdigit() and parent_process(int(name)) == pid:
+                return int(name)
+        except OSError:
+            pass  # it has ended meanwhile
+    return None
+
+
 def stop_process(pid):
     """Stop a process, so that it doesn't respond, and wait until it has stopped."""
     os.kill(pid, signal.SIGSTOP)
@@ -424,6 +435,16 @@ class TabTests(object):
             os.kill(window.mintty_pid(2), 9)
             window.expect("3 /tmp")
             AssertEQ(window.order(), [3, 1])
+
+    def test_CrashedTab_BeforeWindowIsShown(self):
+        """If mintty crashes before its window appears, it tells that."""
+        process = subprocess.Popen([MINTTY, "--option", "Tabs=yes", "--exec", "sleep", "5"],
+                                   stderr=subprocess.PIPE, text=True)
+        wait_for(True, lambda: child_process(process.pid) is not None)
+        os.kill(child_process(process.pid), signal.SIGSEGV)
+        _, errors = process.communicate(timeout=5)
+        AssertEQ(errors, "Mintty crashed before it could show its window: Segmentation fault\n")
+        AssertEQ(process.returncode, 1)
 
     def test_HungTab(self):
         """While the mintty of a tab doesn't respond, the rest of the window does."""

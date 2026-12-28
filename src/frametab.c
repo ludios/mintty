@@ -32,6 +32,7 @@
 
 bool in_frame = false;
 bool tab_is_new = false;
+pid_t first_tab_pid = 0;
 
 static bool was_shown = false;   // whether this tab was the current one already
 static int position = TAB_BELOW;  // where in the list to open
@@ -74,6 +75,7 @@ fork_frame(void)
   }
   close(fds[0]);
   announce_pipe = fds[1];
+  first_tab_pid = pid;
   return true;
 }
 
