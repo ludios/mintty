@@ -1,25 +1,54 @@
-This is a fork of https://github.com/mintty/mintty where the rendering has been significantly optimized via a lot of iterations with Claude Fable 5 and ChatGPT 5.5 Thinking + Pro.
+A personal fork of [mintty](https://github.com/mintty/mintty), the terminal of [Cygwin](https://cygwin.com/) and [MSYS2](https://www.msys2.org/).
 
-Memory usage has increased due to rendering to a 32bpp DIB.
+![A window with a list of five tabs; the title of the tab with unseen output is red](README.tabs.png)
 
-The hidden Bloom effect has been removed.
+The changes were written by LLMs: mostly Claude (Fable 5, Opus 5.5 and 5.6), but also ChatGPT 5.5 Thinking and Pro.
 
 I run this all the time and it seems to be fine, but: use at your own risk.
 
-<hr>
+Tabs, if `~/.minttyrc` has `Tabs=yes`:
 
-Mintty is the [Cygwin](http://cygwin.com) Terminal, 
-as well as the 
-[terminal emulator](http://en.wikipedia.org/wiki/Terminal_emulator) 
-for MSYS 
-([Msys2](https://github.com/msys2), 
-[old MSYS](https://web.archive.org/web/20201223203407/http://www.mingw.org/)).
+- Each window has a vertical list of tabs, which shows how long ago a program last wrote something in each tab.
+- The title of a tab turns red when the tab has output that you haven't seen. Tabs can be muted.
+- The keys are like those of a browser:
+    - Ctrl+T opens a tab with the same command in the same directory, Ctrl+W closes a tab, and Ctrl+Shift+T reopens it.
+    - Ctrl+PgUp and Ctrl+PgDn go through the list, and Ctrl+Tab goes to the tab that you used last.
+    - `TabKeys` changes the keys. For example, `TabKeys=C+W:` gives Ctrl+W back to the shell.
+- Tabs can be dragged to another place in the list, and closed with a middle-click.
+- Each tab is a process of its own, so if one hangs or crashes, you can still use the others.
+- Upstream's tabs, which are windows on top of each other, are removed, along with their settings (`TabBar`, `SessionGeomSync` etc.).
 
-### Overview ###
+Speed:
 
-For an introduction, features overview, and screenshots, see the 
-[<img align=absmiddle src=icon/terminal.ico>Mintty homepage](http://mintty.github.io/).
+- Drawing is much faster, especially in large windows. Solid areas and box-drawing characters are written straight to memory, and the widths of characters are cached.
+- Each update appears on the screen all at once, so you don't see half-drawn text while it scrolls.
+    - This needs more memory: about 32 MB for each tab in a window that fills a 4K screen. `DisplayBuffering=no` saves that memory, but also makes drawing slower.
+- `Ligatures=0` makes drawing faster still, by drawing ASCII text without support for ligatures.
+- Output is read in large pieces instead of 256 bytes at a time. In a VM, text was processed about 2.5 times faster, and a Sixel image of 1200x800 pixels took about 30 ms instead of 300 ms.
+- An idle window doesn't use any CPU time, unless its cursor blinks. Upstream looks for new output 64 times per second.
+- Programs such as bash and vim notice each key about 10 ms late, because of Cygwin itself. To fix that, patch Cygwin's DLL with [tools/patch-cygwin-dll](tools/patch-cygwin-dll), or use [my fork of Cygwin](https://github.com/ludios/newlib-cygwin/tree/prime), which also makes all terminal output faster.
 
-For detailed hints and specific issues, see the [Wiki](https://github.com/mintty/mintty/wiki).
+Other changes:
 
-For comprehensive general documentation, see the [manual page](http://mintty.github.io/mintty.1.html).
+- `BackgroundColours` is a list of colours, of which each new window takes one, so that you can tell windows apart. This also works without tabs.
+- Saving in the Options dialog only writes the options that you changed. Upstream writes all of them, which undoes what you or another window changed in `~/.minttyrc` since mintty was started.
+- Printing is off by default, because otherwise any program's output, even a file shown with `cat`, can print on your default printer. `Printer=*` turns it on.
+- Programs that ask whether the terminal supports synchronized output (mode 2026) now get the answer that it does.
+- The hidden Bloom effect is removed.
+
+Bug fixes:
+
+- No more hangs, crashes or memory corruption
+    - after a program wrote thousands of combining characters on one line.
+    - when the window was resized after a program had scrolled lines back from the scrollback (`CSI + T`).
+    - when a program moved an image partly beyond the left edge.
+    - when the end of a print job arrived in two pieces.
+- A window that stays open after its program has ended, e.g. after ssh couldn't connect, no longer uses a whole CPU core.
+- Images no longer disappear after a full-screen program ends, or after they were scrolled out of view many times, and they stay in their place when the window is resized.
+- Images that were overwritten no longer stay in memory.
+- Sixel colours that are specified as HLS are right; red and blue were swapped.
+- Moving the mouse over the window no longer selects text after a click that only activated the window.
+- Fonts in the `fonts` subdirectory of the config directory are always found.
+- The window title comes back after you hover over a link.
+
+The [manual](docs/mintty.1) describes the new settings, and the top of the [changelog](wiki/Changelog.md) has more details. For everything else, see upstream's [homepage](https://mintty.github.io/) and [wiki](https://github.com/mintty/mintty/wiki). To build mintty, see [INSTALL](INSTALL).
