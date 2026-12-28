@@ -51,4 +51,4 @@ Bug fixes:
 - Fonts in the `fonts` subdirectory of the config directory are always found.
 - The window title comes back after you hover over a link.
 
-The [manual](docs/mintty.1) describes the new settings; to read it, run `man -l docs/mintty.1`. The top of the [changelog](wiki/Changelog.md) has more details about many of the changes. For everything else, see upstream's [homepage](https://mintty.github.io/) and [wiki](https://github.com/mintty/mintty/wiki). The newest [release](https://github.com/ludios/mintty/releases) can be older than this list; to build the current version, see [INSTALL](INSTALL).
+The [manual](docs/mintty.1) describes the new settings; to read it, run `man -l docs/mintty.1`. The top of the [changelog](wiki/Changelog.md) has more details about many of the changes. For everything else, see upstream's [homepage](https://mintty.github.io/) and [wiki](https://github.com/mintty/mintty/wiki). I don't publish releases anymore, so you have to build mintty yourself; see [INSTALL](INSTALL).

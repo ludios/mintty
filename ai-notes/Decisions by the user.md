@@ -15,3 +15,4 @@
 	- "I want things to look and work nicely like the best win32 apps e.g. foobar2000 and not some ghetto app". The model is foobar2000's list of playlists, in dark mode.
 	- "in general this should be all well-integrated and cohesive, despite the process-per-tab architecture": what belongs to the window must be the same in all of its tabs, whichever process handles it.
 	- The background colour that tells windows apart belongs to the window, not to each mintty process. Until now a zsh script did this: on every start it changed `BackgroundColour` in ~/.minttyrc to the next of these colours, "the darkest IBM Carbon colors": 22,22,22; 7,25,8; 8,26,28; 6,23,39; 0,17,65; 28,15,48; 42,10,24; 45,7,9.
+- Don't publish releases anymore, neither of mintty nor of the Cygwin fork: "too much of a hassle" (2026-12-28).
