@@ -1571,7 +1571,7 @@ Enable to make the window opaque when it is active (to avoid background
 distractions when working in it).
 
 .TQ
-\fBCursor\fP (CursorType=line)
+\fBCursor\fP (CursorType=block)
 The following cursor types are available:
 .ul
 .en
@@ -1597,7 +1597,7 @@ The default (value 0) determines a suitable size based on the
 system-configured caret width.
 
 .TQ
-\fBCursor blink\fP (CursorBlinks=yes)
+\fBCursor blink\fP (CursorBlinks=no)
 If enabled, the cursor blinks at the rate set in the Keyboard control panel.
 
 .TQ
@@ -2003,19 +2003,20 @@ disables Uniscribe, including ligatures support.
 .ul
 .en
 \fBInteractive Ligatures support\fP (LigaturesSupport=0):
-By default, ligatures, as supported by the selected font, are rendered 
-if they are output to the terminal in one chunk. When this option is 
-set =1, mintty redisplays the left part of the line whenever a character 
-is output, so ligatures are also supported while being input.
+If ligatures are enabled (see \fILigatures\fP below), they are rendered, 
+as supported by the selected font, if they are output to the terminal in 
+one chunk. When this option is set =1, mintty redisplays the left part of 
+the line whenever a character is output, so ligatures are also supported 
+while being input.
 With LigaturesSupport=2, mintty also redisplays the previous cursor line 
 after the cursor is moved.
 .en
-\fBLigatures supported\fP (Ligatures=1):
+\fBLigatures supported\fP (Ligatures=0):
 This setting can affect the set of ligatures applied, as supported by the 
 selected font.
 When this option is set =1, the default set of ligatures is applied.
-When this option is set =0, text chunks consisting of plain printable 
-ASCII in the primary font are rendered with the plain TextOut API, so 
+When this option is set =0 (the default), text chunks consisting of plain 
+printable ASCII in the primary font are rendered with the plain TextOut API, so 
 that no ligatures are applied to them; this also speeds up display, 
 particularly of large windows. Note that ligatures may still be applied 
 to text chunks containing non-ASCII characters; ASCII characters are 
@@ -2634,7 +2635,7 @@ The RowSpacing value is added to that.
 Additional column padding; ColSpacing=1 can avoid boldened glyphs being clipped.
 
 .TQ
-\fBBorder spacing\fP (Padding=1)
+\fBBorder spacing\fP (Padding=8)
 Window padding; margin between text and window border. The effective value 
 is limited by the character cell width (scaling with font zooming).
 .br
@@ -3288,11 +3289,12 @@ BackgroundColours=22,22,22;7,25,8;8,26,28;6,23,39
 .ee
 
 .TQ
-\fBAccelerate display speed\fP (DisplaySpeedup=6)
+\fBAccelerate display speed\fP (DisplaySpeedup=0)
 If mintty processes high volume of output, it will skip up to the given 
 number of refresh intervals (of 16ms each) in order to save output that 
 is visually scrolled off right away, so effectively increasing output speed.
-The maximum value is 9.
+The maximum value is 9. The default value 0 disables this; then, the echo 
+of a pressed key also appears at the next refresh, instead of at once.
 
 .TQ
 \fBBuffered display updates\fP (DisplayBuffering=yes)

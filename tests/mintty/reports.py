@@ -147,11 +147,11 @@ class DECRQSSTests(object):
     def test_DECRQSS_DECSCUSR_Configured(self):
         """Before any DECSCUSR, the report restores the configured cursor.
 
-        The default configuration is a blinking line cursor, which is
-        DECSCUSR 5; DECSCUSR 0 restores the configured cursor too.
+        The default configuration is a steady block cursor, which is
+        DECSCUSR 2; DECSCUSR 0 restores the configured cursor too.
         """
         report = request_status(" q")
-        AssertTrue(report in ("1$r0 q", "1$r5 q"), report)
+        AssertTrue(report in ("1$r0 q", "1$r2 q"), report)
 
     def test_DECRQSS_DECSCUSR_BlinkingBox(self):
         """The blinking box cursor (DECSCUSR 11) is reported as 11."""

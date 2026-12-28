@@ -54,7 +54,8 @@ To use a VM other than the shared one, set `WINVM` to a copy of the
 `winvm` tool that runs it, and `WINVM_SSH_CONFIG` to that VM's
 `ssh_config`.
 
-On Windows, with Cygwin's `python3`, in a mintty built from this tree:
+On Windows, with Cygwin's `python3`, in a mintty built from this tree and
+started with `-o Padding=1` (see `run-in-winvm` for the reason):
 
 ```sh
 python3 tests/runner.py --results /tmp/results.txt [--keyboard]

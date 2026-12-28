@@ -12,9 +12,6 @@
 # enable a Compose key
 #ComposeKey=ctrl
 
-# enhance cursor visibility
-#CursorType=block
-
 # enable a VT320 status line
 #StatusLine=yes
 

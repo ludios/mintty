@@ -23,7 +23,7 @@ Speed:
 - Drawing is much faster, especially in large windows. Solid areas and box-drawing characters are written straight to memory, and the widths of characters are cached.
 - Each update appears on the screen all at once, so you don't see half-drawn text while it scrolls. (This doesn't work while there are images in the terminal or its scrollback.)
     - This needs more memory: about 32 MB for each tab in a window that fills a 4K screen. `DisplayBuffering=no` saves that memory, but also makes drawing slower.
-- `Ligatures=0` makes drawing faster still, by drawing ASCII text without support for ligatures.
+- ASCII text is drawn without support for ligatures, which makes drawing faster still. `Ligatures=1` turns ligatures on.
 - Output is read in large pieces instead of 256 bytes at a time, programs rarely have to wait while they write it, and Sixel images are decoded about three times faster. In a VM, text was processed about 2.5 times faster, and a photo of 1200x800 pixels took about 30 ms instead of 300 ms.
 - An idle terminal doesn't use any CPU time, unless its cursor blinks. (The list of tabs still wakes up to update its times.) Upstream looks for new output 64 times per second.
 - Programs such as bash and vim notice each key about 10 ms late, because of Cygwin itself. [My fork of Cygwin](https://github.com/ludios/newlib-cygwin/tree/prime) fixes that, and also lets programs write to a terminal about ten times faster, if the terminal keeps up.
@@ -34,6 +34,9 @@ Other changes:
 - Saving in the Options dialog only writes the options that you changed. Upstream writes all of them, which undoes what you or another window changed in `~/.minttyrc` since mintty was started.
 - Printing is off by default, because otherwise any program's output, even a file shown with `cat`, can print on your default printer. `Printer=*` turns it on.
 - Programs that ask whether the terminal supports synchronized output (mode 2026) now get the answer that it does.
+- The cursor is a block that doesn't blink (upstream: `CursorType=line`, `CursorBlinks=yes`).
+- The gap between the text and the border of the window is 8 pixels, but not more than the width of a character (upstream: `Padding=1`).
+- While a program writes a lot of output, updates of the screen aren't skipped (upstream: `DisplaySpeedup=6`).
 - The hidden Bloom effect is removed.
 
 Bug fixes:

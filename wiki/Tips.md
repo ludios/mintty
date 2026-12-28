@@ -1352,7 +1352,7 @@ The actual window size is influenced by several parameters:
 * Row height is additionally affected by the “leading” information from the font.
 * Automatic row height adjustment method can be selected by setting `AutoLeading`.
 * Row height and column width can furthermore be tuned with setting `RowSpacing` and `ColSpacing`.
-* A gap between text and window border can be specified with setting `Padding` (default 1).
+* A gap between text and window border can be specified with setting `Padding` (default 8).
 
 Note: The term “leading” (pronounced like “ledding”) comes from the 
 times of metal typesetting when strips of lead (the metal) were used 
