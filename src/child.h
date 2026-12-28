@@ -11,6 +11,7 @@ extern void toggle_logging(void);
 extern void child_close_log(void);
 extern bool logging;
 extern void child_proc(void);
+extern void catch_sigchld(void (* handler)(int));
 extern void child_kill(bool point_blank);
 extern void child_write(const char *, uint len);
 extern void child_break(void);

@@ -503,6 +503,21 @@ ispathprefix(string pref, string path)
   return false;
 }
 
+/*
+ * Handle SIGCHLD, even if whoever started us has blocked it.
+ *
+ *   handler: the function to call when a child process ends
+ */
+void
+catch_sigchld(void (* handler)(int))
+{
+  signal(SIGCHLD, handler);
+  sigset_t child_signal;
+  sigemptyset(&child_signal);
+  sigaddset(&child_signal, SIGCHLD);
+  sigprocmask(SIG_UNBLOCK, &child_signal, 0);
+}
+
 void
 child_create(char *argv[], struct winsize *winp)
 {
@@ -518,12 +533,7 @@ child_create(char *argv[], struct winsize *winp)
   signal(SIGINT, sigexit);
   signal(SIGTERM, sigexit);
   signal(SIGQUIT, sigexit);
-  signal(SIGCHLD, sigchld);
-  // whoever started us might have blocked it
-  sigset_t child_signal;
-  sigemptyset(&child_signal);
-  sigaddset(&child_signal, SIGCHLD);
-  sigprocmask(SIG_UNBLOCK, &child_signal, 0);
+  catch_sigchld(sigchld);
 
   // support OSC 7 directory cloning if cloning WSL window while in rootfs
   if (support_wsl && wslname) {

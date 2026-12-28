@@ -438,13 +438,20 @@ class TabTests(object):
             AssertEQ(window.order(), [3, 1])
 
     def test_CrashedTab_BeforeWindowIsShown(self):
-        """If mintty crashes before its window appears, it tells that."""
+        """If the first tab crashes before the window appears, mintty tells that on stderr."""
         process = subprocess.Popen([MINTTY, "--option", "Tabs=yes", "--exec", "sleep", "5"],
                                    stderr=subprocess.PIPE, text=True)
-        wait_for(True, lambda: child_process(process.pid) is not None)
-        os.kill(child_process(process.pid), signal.SIGSEGV)
-        _, errors = process.communicate(timeout=5)
-        AssertEQ(errors, "Mintty crashed before it could show its window: Segmentation fault\n")
+        try:
+            tab = None
+            deadline = time.monotonic() + 5
+            while tab is None and time.monotonic() < deadline:
+                tab = child_process(process.pid)
+            AssertTrue(tab is not None)
+            os.kill(tab, signal.SIGSEGV)  # opening the window takes about 0.1 s more
+            _, errors = process.communicate(timeout=5)
+        finally:
+            process.kill()
+        AssertEQ(errors, "Mintty ended before it could show its window: Segmentation fault\n")
         AssertEQ(process.returncode, 1)
 
     def test_HungTab(self):
