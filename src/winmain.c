@@ -5937,7 +5937,7 @@ get_shortcut_appid(wstring shortcut)
   IPropertyStore * store;
   hres = link->lpVtbl->QueryInterface(link, &IID_IPropertyStore, (voidrefref) &store);
   if (!SUCCEEDED(hres))
-    goto rel3;
+    goto rel2;
 
   PROPVARIANT pv;
   hres = store->lpVtbl->GetValue(store, &PKEY_AppUserModel_ID, &pv);
@@ -7646,8 +7646,9 @@ static int dynfonts = 0;
 
   // Expand AppID placeholders
   wchar * app_id = 0;
-  if (shortcut)
+  if (shortcut) {
     app_id = get_shortcut_appid(shortcut);
+  }
   if (!app_id)
     app_id = group_id(cfg.app_id);
 
