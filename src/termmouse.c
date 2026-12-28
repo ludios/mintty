@@ -652,9 +652,15 @@ term_mouse_click(mouse_button b, mod_keys mods, pos p, int count)
   return res;
 }
 
+/*
+ * Open the link or the selected word at a position.
+ *   p: a cell of the view; if it's outside the text, e.g. in the padding,
+ *      the nearest cell counts.
+ */
 static void
 mouse_open(pos p)
 {
+  p = box_pos(p);
   termline *line = fetch_line(p.y + term.disptop);
   int urli = line->chars[p.x].attr.link;
   release_line(line);

@@ -8,6 +8,7 @@ Window handling
   * New setting BackgroundColours, a list of background colours; each new window gets the one that the fewest open windows have.
   * Show the window title again after hovering over a hyperlink.
   * Fix mintty often not starting from a Windows shortcut if DaemonizeAlways is set.
+  * Fix a possible crash on Ctrl+click in the padding beside the text.
 
 Configuration
   * Change default settings CursorType=block, CursorBlinks=no, Padding=8, Ligatures=0, DisplaySpeedup=0. Whoever uses LigaturesSupport also has to set Ligatures=1 now.
