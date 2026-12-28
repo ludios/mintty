@@ -10,7 +10,7 @@ Window handling
   * Fix mintty often not starting from a Windows shortcut if DaemonizeAlways is set.
 
 Configuration
-  * Change default settings CursorType=block, CursorBlinks=no, Padding=8, Ligatures=0, DisplaySpeedup=0.
+  * Change default settings CursorType=block, CursorBlinks=no, Padding=8, Ligatures=0, DisplaySpeedup=0. Whoever uses LigaturesSupport also has to set Ligatures=1 now.
   * Save only the options that were changed, so that settings in the config file that changed meanwhile, e.g. from another window, persist.
   * Fix fonts in the `fonts` subdirectory of the config directory not being found if mintty detached itself from its caller.
   * Tell the user also if reading or writing the config file fails while saving options, not only if opening it fails.
