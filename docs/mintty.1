@@ -129,9 +129,9 @@ finished and no more processes are connected to the terminal.
 The argument can be abbreviated to a single letter.
 
 By default, the window is closed immediately, except if the child process has
-exited with status 255, which is used to indicate failure to execute the shell
-command.  (Exit status 255 is also used by \fBssh\fP to indicate connection
-errors.)
+exited with status 126, which is used to indicate failure to execute the shell
+command.  So the window also closes if \fBssh\fP can't connect, because it then
+exits with status 255; to see its error message, use \fB\-\-hold error\fP.
 
 Alternatively, the window can be set to never stay open, to always stay open,
 or to stay open only if the child process terminates with an error, i.e. with
@@ -3052,7 +3052,7 @@ It takes the following values:
 \fBnever\fP: Don't keep the window open.
 .en
 \fBstart\fP: Only keep the window open if the command exited with
-status 255, which is used to indicate failure to start the command.
+status 126, which is used to indicate failure to start the command.
 This is the default.
 .en
 \fBerror\fP:  Keep the window open if the command exited with a non-zero
