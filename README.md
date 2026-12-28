@@ -26,7 +26,7 @@ Speed:
 - `Ligatures=0` makes drawing faster still, by drawing ASCII text without support for ligatures.
 - Output is read in large pieces instead of 256 bytes at a time, programs rarely have to wait while they write it, and Sixel images are decoded about three times faster. In a VM, text was processed about 2.5 times faster, and a photo of 1200x800 pixels took about 30 ms instead of 300 ms.
 - An idle terminal doesn't use any CPU time, unless its cursor blinks. (The list of tabs still wakes up to update its times.) Upstream looks for new output 64 times per second.
-- Programs such as bash and vim notice each key about 10 ms late, because of Cygwin itself. To fix that, patch Cygwin's DLL with [tools/patch-cygwin-dll](tools/patch-cygwin-dll) (for Cygwin 3.6.10 to 3.6.12, not for MSYS2), or use [my fork of Cygwin](https://github.com/ludios/newlib-cygwin/tree/prime), which also makes all terminal output faster.
+- Programs such as bash and vim notice each key about 10 ms late, because of Cygwin itself. [My fork of Cygwin](https://github.com/ludios/newlib-cygwin/tree/prime) fixes that, and also lets programs write to a terminal about ten times faster, if the terminal keeps up.
 
 Other changes:
 
