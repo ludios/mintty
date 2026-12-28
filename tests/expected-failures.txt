@@ -171,6 +171,7 @@ esctest2/SMTitleTests.test_SMTitle_SetUTF8QueryHex  DIFFERS: title report CSI 21
 esctest2/SMTitleTests.test_SMTitle_SetUTF8QueryUTF8  DIFFERS: title report CSI 21 t deliberately unanswered (wiki/Changelog.md:2490); CSI > t modes absent
 esctest2/SOSTests.test_SOS_8bit  DIFFERS: 8-bit C1 controls not supported (docs/mintty.1:4875); in UTF-8 a raw C1 byte is an error
 esctest2/VTTests.test_VT_MovesDoesNotScrollOutsideLeftRight  BUG: LF/VT/FF do nothing outside L/R margins (termout.c:865); xterm moves down without scrolling; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 13
+esctest2/XtermWinopsTests.test_XtermWinops_Fullscreen  ENVIRONMENT: the padding, the scrollbar and the title bar leave fewer cells than the whole monitor has room for, which CSI 19 t reports
 esctest2/XtermWinopsTests.test_XtermWinops_MaximizeWindow_Horizontally  ENVIRONMENT: a maximized window is smaller than the monitor (taskbar, title bar, scrollbar), but CSI 19 t reports the whole monitor
 esctest2/XtermWinopsTests.test_XtermWinops_MaximizeWindow_HorizontallyAndVertically  ENVIRONMENT: a maximized window is smaller than the monitor (taskbar, title bar, scrollbar), but CSI 19 t reports the whole monitor
 esctest2/XtermWinopsTests.test_XtermWinops_MaximizeWindow_Vertically  ENVIRONMENT: a maximized window is smaller than the monitor (taskbar, title bar, scrollbar), but CSI 19 t reports the whole monitor
@@ -184,6 +185,8 @@ esctest2/XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Window  DIFFE
 esctest2/XtermWinopsTests.test_XtermWinops_PushWindow_PopWindow  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
 esctest2/XtermWinopsTests.test_XtermWinops_ReportIconLabel  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
 esctest2/XtermWinopsTests.test_XtermWinops_ReportWindowLabel  DIFFERS: title reports (CSI 20/21 t) deliberately unanswered (wiki/Changelog.md:2490; termout.c:3097)
+esctest2/XtermWinopsTests.test_XtermWinops_ResizeChars_ZeroHeight  ENVIRONMENT: the padding, the scrollbar and the title bar leave fewer cells than the whole monitor has room for, which CSI 19 t reports
+esctest2/XtermWinopsTests.test_XtermWinops_ResizeChars_ZeroWidth  ENVIRONMENT: the padding, the scrollbar and the title bar leave fewer cells than the whole monitor has room for, which CSI 19 t reports
 esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedHeight  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18
 esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedWidth  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18
 esctest2/XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroHeight  BUG: CSI 4 t does nothing if a size is 0 or omitted (winmain.c:2520); xterm keeps the size for an omitted value, and uses the screen's for 0; ai-code-reviews/2026-11-05-control-sequence-bugs.md, finding 18

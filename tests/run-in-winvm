@@ -123,12 +123,10 @@ if [ -n "$keyboard" ]; then
 fi
 
 # An empty home directory keeps the test's mintty from reading a
-# ~/.minttyrc that some session saved in the guest. With the default Padding,
-# a full-screen window has too few columns for esctest2, which only accepts
-# 2 or 3 fewer than fit on the monitor.
+# ~/.minttyrc that some session saved in the guest.
 "$W" ssh "rm -rf /tmp/$name-results* /tmp/$name-home && mkdir /tmp/$name-home"
 "$W" gui env HOME="/tmp/$name-home" "mintty-$name/bin/mintty.exe" -p 0,0 -s 80,25 \
-	-o Locale=C -o Charset=UTF-8 -o Padding=1 \
+	-o Locale=C -o Charset=UTF-8 \
 	-e python3 "mintty-$name/tests/runner.py" --results "$results" "${runner_options[@]}"
 
 # Wait for the runner's last line, or for its window to go away without it.
