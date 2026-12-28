@@ -3,6 +3,7 @@
 ## Measuring
 
 - Start mintty with the environment variable `MINTTY_PERF=1`. It writes counters and times to `C:\Temp\mintty.perf.{PID}.log`: a line with `update=` for each display update, and a line with `skip=` for each update that it put off. The counters are in `src/perf.h`. The file is written in batches of 60 lines, so close mintty before you read a short recording.
+- Echo of a pressed key: with `cat` running, from `SendInput` until `GetPixel` on the window's DC saw the block cursor in the next cell, the median was 1.5 to 4 ms in the winvm VM (2026-12-28, 3 runs of 60 keys). About 16 or 32 ms means that the echo waits for the timer of `win_schedule_update`, so `win_update_now` in `child_proc` doesn't take effect.
 - After changing a transform or a clip in the paint path, run `bash tools/paint-stress-test` in a mintty built with `make clean && make DEBUG=1` (without `make clean`, make keeps the release build's objects, which have no assertions) and started with `-o DisplayBuffering=yes`. A missing `paint_dc_busy_push` or a surplus `paint_dc_busy_pop` trips an assertion. A missing pop doesn't: it only sends the later fills of the frame through the slow `FillRect`, so the time per fill grows (`fillrect_ticks_us` / `fillrect_calls`).
 - If text or lines are missing or painted over, and stay so until that part is repainted, suspect the missing `GdiFlush` before direct fills (see the comment in `win_paint_buffer_begin`, `src/wintext.c`). To check, see if it also happens with `DisplayBuffering=no`, which doesn't fill directly.
 
@@ -16,10 +17,6 @@ The order is an estimate from July 2026 for large windows with full-screen updat
 - Cache the output chunks of a line.
 - Cache the result of shaping for non-ASCII text.
 - Fill the backgrounds of adjacent chunks of the same colour at once.
-
-## Key echo with DisplaySpeedup=0
-
-`DisplaySpeedup=0`, the default since 2026-12-28, also turns off `win_update_now` after a pressed key (`child_proc`, `src/child.c`), so the echo waits for a 16 ms timer. Measured from `SendInput` until the pixels in the window changed, with `cat` in the winvm VM, 3 runs of 60 keys each: median 16.3 to 16.5 ms, upper quartile about 32 ms; with `DisplaySpeedup=6`, median 1.7 to 1.8 ms. Removing the condition `if (cfg.display_speedup)` there should give the fast echo without skipping updates; suggested to the user on 2026-12-28, not tried yet.
 
 ## Tried and reverted
 

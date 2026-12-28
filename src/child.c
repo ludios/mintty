@@ -1073,9 +1073,7 @@ child_proc(void)
         // accelerate keyboard echo if (unechoed) keyboard input is pending
         if (kb_input) {
           kb_input = false;
-          if (cfg.display_speedup)
-            // undocumented safeguard in case something goes wrong here
-            win_update_now();
+          win_update_now();
         }
         term_log(buf + from, done - from);
       }
