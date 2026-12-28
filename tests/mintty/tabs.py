@@ -76,12 +76,14 @@ class Window(object):
     config: the text of its config file; Tabs=yes is added.
     tabs: how many tabs to open, at least one.
     options: more command-line options.
+    from_shortcut: whether to start mintty from a Windows shortcut (.lnk).
     """
 
-    def __init__(self, tabs=1, config="", options=()):
+    def __init__(self, tabs=1, config="", options=(), from_shortcut=False):
         self.tabs = tabs
         self.config = config
         self.options = options
+        self.from_shortcut = from_shortcut
 
     def __enter__(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -91,11 +93,16 @@ class Window(object):
         script = os.path.join(self.directory.name, "tab")
         with open(script, "w") as file:
             file.write(SCRIPT)
+        command = [MINTTY, "--config", self.config_path, "--position", "700,50", *self.options,
+                   "--exec", "sh", script]
+        if self.from_shortcut:
+            shortcut = self.path("mintty.lnk")
+            subprocess.run(["mkshortcut", "--name", shortcut, "--workingdir", "/tmp",
+                            "--arguments", " ".join(command[1:]), MINTTY], check=True)
+            command = ["cygstart", shortcut]
         before = winkeys.foreground_window()
         self.process = subprocess.Popen(
-            [MINTTY, "--config", self.config_path, "--position", "700,50", *self.options,
-             "--exec", "sh", script],
-            env=dict(os.environ, TABS_DIR=self.directory.name), cwd="/tmp")
+            command, env=dict(os.environ, TABS_DIR=self.directory.name), cwd="/tmp")
         try:
             wait_for(True, lambda: winkeys.foreground_window() != before)
             self.expect("1 /tmp")
@@ -216,6 +223,15 @@ class TabTests(object):
             window.press("ctrl+t")
             window.expect("2 /usr")
             AssertEQ(winkeys.foreground_window(), window.handle)
+
+    def test_StartFromShortcut(self):
+        """A window opens each time that mintty is started from a shortcut.
+
+        A bug that prevented this showed itself only about every second time.
+        """
+        for _ in range(8):
+            with Window(from_shortcut=True):
+                pass
 
     def test_NewTab_OpensBelowCurrent(self):
         with Window(2) as window:

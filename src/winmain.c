@@ -5905,7 +5905,7 @@ get_shortcut_icon_location(wchar * iconfile, bool * wdpresent)
 }
 
 static wchar *
-get_shortcut_appid(wchar * shortcut)
+get_shortcut_appid(wstring shortcut)
 {
 #if CYGWIN_VERSION_API_MINOR >= 74
   DWORD win_version = GetVersion();
@@ -5930,7 +5930,7 @@ get_shortcut_appid(wchar * shortcut)
   if (!SUCCEEDED(hres))
     goto rel1;
 
-  hres = file->lpVtbl->Load(file, (LPCOLESTR)shortcut, STGM_READ | STGM_SHARE_DENY_NONE);
+  hres = file->lpVtbl->Load(file, shortcut, STGM_READ | STGM_SHARE_DENY_NONE);
   if (!SUCCEEDED(hres))
     goto rel2;
 
@@ -6813,7 +6813,8 @@ main(int argc, char *argv[])
   cfg.x = cfg.y = CW_USEDEFAULT;
   invoked_from_shortcut = sui.dwFlags & STARTF_TITLEISLINKNAME;
   invoked_with_appid = sui.dwFlags & STARTF_TITLEISAPPID;
-  // shortcut or AppId would be found in sui.lpTitle
+  // shortcut or AppId would be found in sui.lpTitle,
+  // but only until a fork, which doesn't copy the memory that it points to
 # ifdef debuglog
   fprintf(mtlog, "shortcut %d %ls\n", invoked_from_shortcut, sui.lpTitle);
 # endif
@@ -7645,8 +7646,8 @@ static int dynfonts = 0;
 
   // Expand AppID placeholders
   wchar * app_id = 0;
-  if (invoked_from_shortcut && sui.lpTitle)
-    app_id = get_shortcut_appid(sui.lpTitle);
+  if (shortcut)
+    app_id = get_shortcut_appid(shortcut);
   if (!app_id)
     app_id = group_id(cfg.app_id);
 
