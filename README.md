@@ -26,7 +26,7 @@ Speed:
 - ASCII text is drawn without support for ligatures, which makes drawing faster still. `Ligatures=1` turns ligatures on.
 - Output is read in large pieces instead of 256 bytes at a time, programs rarely have to wait while they write it, and Sixel images are decoded about three times faster. In a VM, text was processed about 2.5 times faster, and a photo of 1200x800 pixels took about 30 ms instead of 300 ms.
 - An idle terminal doesn't use any CPU time, unless its cursor blinks. (The list of tabs still wakes up to update its times.) Upstream looks for new output 64 times per second.
-- Programs such as bash and vim notice each key about 10 ms late, because of Cygwin itself. [My fork of Cygwin](https://github.com/ludios/newlib-cygwin/tree/prime) fixes that, and also lets programs write to a terminal about ten times faster, if the terminal keeps up.
+- Programs such as bash and vim notice each key about 10 ms late, because of Cygwin itself. [My fork of Cygwin](https://github.com/ludios/newlib-cygwin/tree/prime) fixes that, and also makes output through a pty faster. You have to build its DLL yourself, and it only works for Cygwin, not for MSYS2.
 
 Other changes:
 
@@ -54,4 +54,4 @@ Bug fixes:
 - Fonts in the `fonts` subdirectory of the config directory are always found.
 - The window title comes back after you hover over a link.
 
-The [manual](docs/mintty.1) describes the new settings; to read it, run `man -l docs/mintty.1`. The top of the [changelog](wiki/Changelog.md) has more details about many of the changes. For everything else, see upstream's [homepage](https://mintty.github.io/) and [wiki](https://github.com/mintty/mintty/wiki). I don't publish releases anymore, so you have to build mintty yourself; see [INSTALL](INSTALL).
+The [manual](docs/mintty.1) describes the new settings; to read it, run `man -l docs/mintty.1`. The top of the [changelog](wiki/Changelog.md) has more details about many of the changes. For everything else, see upstream's [homepage](https://mintty.github.io/) and [wiki](https://github.com/mintty/mintty/wiki). I don't publish releases anymore, and the last one, of 2026-07-12, doesn't have the tabs or most of the bug fixes. So build mintty yourself; see [INSTALL](INSTALL).
