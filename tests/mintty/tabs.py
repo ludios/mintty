@@ -109,8 +109,9 @@ class Window(object):
         if self.from_shortcut:
             shortcut = self.path("mintty.lnk")
             subprocess.run(["mkshortcut", "--name", shortcut, "--workingdir", "/tmp",
-                            "--arguments", " ".join(command[1:]), MINTTY], check=True)
-            command = ["cygstart", shortcut]
+                            "--arguments", subprocess.list2cmdline(command[1:]), MINTTY],
+                           check=True)
+            command = ["cygstart", "--wait", shortcut]
         before = winkeys.foreground_window()
         self.process = subprocess.Popen(
             command, env=dict(os.environ, TABS_DIR=self.directory.name), cwd="/tmp")
