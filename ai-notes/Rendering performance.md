@@ -17,6 +17,10 @@ The order is an estimate from July 2026 for large windows with full-screen updat
 - Cache the result of shaping for non-ASCII text.
 - Fill the backgrounds of adjacent chunks of the same colour at once.
 
+## Key echo with DisplaySpeedup=0
+
+`DisplaySpeedup=0`, the default since 2026-12-28, also turns off `win_update_now` after a pressed key (`child_proc`, `src/child.c`), so the echo waits for a 16 ms timer. Measured from `SendInput` until the pixels in the window changed, with `cat` in the winvm VM, 3 runs of 60 keys each: median 16.3 to 16.5 ms, upper quartile about 32 ms; with `DisplaySpeedup=6`, median 1.7 to 1.8 ms. Removing the condition `if (cfg.display_speedup)` there should give the fast echo without skipping updates; suggested to the user on 2026-12-28, not tried yet.
+
 ## Tried and reverted
 
 Compiling for newer CPUs instead of with `-mtune=atom` (2026-07-07, commit 433effac2830 has all the flags; the tip of its branch `prime-with-failed-cpu-arch-segfault` reverts them). Explained and measured on 2026-12-26:
