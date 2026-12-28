@@ -28,12 +28,12 @@ Terminal features
   * Fix the first character after a reset (RIS) going to the second line if the cursor was waiting to wrap.
   * Fix inline images (iTerm2 protocol) being cropped like an earlier image if they have width, height and preserveAspectRatio=0.
   * Emoji data of Unicode 18.0 again (release 3.8.4 has an older version).
-
   * End the blinking cursor mode (DECSET 12) on a reset (RIS, DECSTR).
+
 Performance
+  * Show the echo of a pressed key at once with DisplaySpeedup=0, too.
   * Read output from the pty in large chunks, which speeds up images and other large output.
   * Give the pty a buffer of 512 KB instead of 128 KB, so that programs rarely have to wait while they write images and other large output.
-  * Show the echo of a pressed key at once with DisplaySpeedup=0, too.
   * Sleep until there is output or input, instead of looking for output 64 times per second. An idle window doesn't use any CPU time (unless its cursor blinks), and shows output sooner.
   * Don't use a whole CPU core while output is held (key functions no-scroll and toggle-no-scroll).
   * Decode sixel images about three times faster, and while they arrive.
