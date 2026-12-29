@@ -30,7 +30,8 @@ Speed:
 
 Other changes:
 
-- `BackgroundColours` is a list of colours, of which each new window takes one, so that you can tell windows apart. This also works without tabs. An example with eight dark colours: `BackgroundColours=22,22,22;7,25,8;8,26,28;6,23,39;0,17,65;28,15,48;42,10,24;45,7,9`
+- `BackgroundColours` is a list of colours, of which each new window takes one, so that you can tell windows apart.
+    - e.g. for IBM Carbon colors: `BackgroundColours=22,22,22;7,25,8;8,26,28;6,23,39;0,17,65;28,15,48;42,10,24;45,7,9`
 - Saving in the Options dialog only writes the options that you changed. Upstream writes all of them, which undoes what you or another window changed in `~/.minttyrc` since mintty was started.
 - Printing is off by default, because otherwise any program's output, even a file shown with `cat`, can print on your default printer. `Printer=*` turns it on.
 - Programs that ask whether the terminal supports synchronized output (mode 2026) now get the answer that it does.
