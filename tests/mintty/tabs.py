@@ -671,6 +671,22 @@ class TabTests(object):
             AssertEQ(wait_for(True, lambda: first in window.terminal_colours()), True)
             AssertEQ(window.order(), [2, 1, 3])
 
+    def test_MoveToOtherWindow_Fades(self):
+        """The background changes gradually, and stays colourful meanwhile."""
+        first, second = (10, 60, 10), (60, 10, 10)
+        colours = "BackgroundColours=10,60,10;60,10,10"
+        with Window(2, colours) as window, Window(1, colours, position=LOWER) as other:
+            window.activate("2 /tmp")
+            window.drag_row(1, other, 1)
+            found = other.background_colours()
+            AssertEQ(found[-1], second)
+            other.expect("2 /tmp")
+            AssertTrue(len(found) > 8)
+            AssertTrue(all(max(colour) - min(colour) > 25 for colour in found[-8:]))
+            # The other window isn't affected.
+            window.activate("1 /tmp")
+            AssertEQ(window.background_colours(0.1), [first])
+
     def test_MoveToNewWindow(self):
         """The menu of a tab can move it to a new window, with another colour and the same size."""
         first, second = (10, 60, 10), (60, 10, 10)

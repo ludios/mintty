@@ -1,6 +1,6 @@
 Windows with tabs
   * Setting `Tabs=yes` gives each new window a vertical list of tabs. For each tab, the list shows its title, in red if there is new output, and how long ago a program wrote something. See the manual, section "Windows with tabs".
-  * Tabs can be dragged to the list of another window, where they take on the colours of that window.
+  * Tabs can be dragged to the list of another window, where they take on the colours of that window. The background fades from one colour to the other.
   * The menu of a tab can move it to a new window.
   * New settings TabsWidth (width of the list) and TabKeys (keys for tabs).
   * New user-definable functions reopen-tab, close-tab, tab-next, tab-prev, tab-recent-next, tab-recent-prev, tab-move-up, tab-move-down, tab-move-top, tab-move-bottom, tab-move-window, tab-mute.

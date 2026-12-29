@@ -22,6 +22,9 @@
 // How long to wait for another frame to say that this tab can move there, in ms.
 #define FRAME_TIMEOUT  500
 
+// About how long Windows takes until a new window is completely visible, in ms.
+#define OPENING_TIME  300
+
 // The environment variable that tells a new process which frame to join, and
 // where in the list: two numbers, for example "263458 3".
 #define FRAME_VARIABLE  "MINTTY_FRAME"
@@ -488,7 +491,9 @@ move_to_frame(HWND frame, int at)
   if (config_wnd) {
     DestroyWindow(config_wnd);  // it shows, and would apply, the old options
   }
+  colour old_background = colours[BG_COLOUR_I];
   use_window_options(told_options);
+  win_fade_background(old_background, IsWindowVisible(frame) ? 0 : OPENING_TIME);
   win_change_dpi(win_get_dpi(frame));
   win_adapt_term_size(false, false);  // to another font
 

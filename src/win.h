@@ -50,6 +50,7 @@ extern char * win_get_title(void);
 
 /* colour */
 extern colour win_get_colour(colour_i);
+extern colour win_settled_colour(colour_i);
 extern void win_set_colour(colour_i, colour);
 extern void win_reset_colours(void);
 extern colour win_get_sys_colour(int colid);

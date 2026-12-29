@@ -4636,7 +4636,7 @@ do_osc_control:
     child_printf("\e]%u", osc_num);
     if (has_index_arg)
       child_printf(";%u", index);
-    print_osc_colour(colours[i]);
+    print_osc_colour(win_settled_colour(i));
     child_printf("%s", osc_fini());
   }
   else if (parse_colour(s, &c))

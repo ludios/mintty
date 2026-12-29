@@ -30,6 +30,13 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - `tab_tell_origin`, on each Enter (so that a closed tab can be reopened in its directory): 0.45 ms.
 - Moving a tab to another window: about 60 ms from releasing the button until the other window shows it. To a new window: about 140 ms from choosing the menu item until that window is active.
 
+## How the background fades when a tab moves
+
+- `src/winfade.c` goes from one colour to the other in OKLCH, which the user suggested (2026-12-29). The user's eight dark background colours (see `Decisions by the user.md`) all have an OKLCH lightness of 0.19 to 0.21, so in this space, only the hue and the chroma change.
+- Compared on all pairs of these colours: a straight line in OKLab changes the most evenly (measured with ΔE ITP) and is the shortest way, but goes through grey between distant hues, e.g. from 0,17,65 to 45,7,9 through 26,18,38. OKLCH goes through 38,6,43 there. Its way is 1.1 times as long on average, at most 1.6 times (7,25,8 to 28,15,48). Some colours between green and blue are slightly outside of what sRGB can show; cutting off each channel at 0 isn't visible.
+- Windows needs about 250 ms to show a new window completely, so there, the fade only begins after 300 ms (`OPENING_TIME`). Otherwise, half of it can't be seen.
+- A program that asks for the background colour meanwhile (OSC 11) gets the final one, because some programs ask when they get the focus or a new size, and a moved tab gets both.
+
 ## Limits
 
 - A tab that has moved to another window keeps what was changed in the Options dialog of its previous window (e.g. the font), unless the new window has changed that, too. Only the look (`frame_options`) is taken from the new window in any case. The tab's Options dialog still saves to the config file that the tab was started with, which only matters if the windows were started with different `--config` files.
