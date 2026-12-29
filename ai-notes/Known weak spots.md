@@ -13,7 +13,7 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 ## Images
 
 - `term_paint` draws the cells of an image as spaces whenever they change, but `winimgs_paint` skips an image that hasn't moved. So the visual bell (`BellFlash=yes`) and (found by reading the code) DECCARA on cells of an image leave it blank until something sets `force_imgs`. If `term_paint` told `winimgs_paint` which images it has drawn over, most of the places that set `force_imgs` wouldn't be needed; measure the cost with many images on the screen.
-- With "Flip Screen", the text of the other screen is shown without its images, because `winimgs_paint` only knows the list of the active screen (`term.imgs.first`, not `altfirst`).
+- With "Flip screen", the text of the other screen is shown without its images, because `winimgs_paint` only knows the list of the active screen (`term.imgs.first`, not `altfirst`).
 - An image that text has overwritten is only freed when the next image arrives or when all images are repainted. Until then, `paint_buffer_usable` keeps the back buffer off.
 - Found by reading the code: `term_do_scroll` adds to `term.virtuallines` also when no line goes into the scrollback (e.g. CSI M, or a scroll region that starts below the top), but only corrects the positions of images on the screen. Images in the scrollback then seem to be too far up.
 - Found by reading the code: `term_resize` switches to the normal screen, but uses the cursor of the alternate screen to decide which lines to drop. If the window gets shorter during a full-screen program, that can lose the lines at the bottom of the normal screen.

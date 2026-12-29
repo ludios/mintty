@@ -8,6 +8,7 @@ Windows with tabs
 Window handling
   * New setting BackgroundColours, a list of background colours; each new window gets the one that the fewest open windows have.
   * Show the window title again after hovering over a hyperlink.
+  * Menu items are no longer written in Title Case. In other languages than English, those that changed appear in English.
   * Fix mintty often not starting from a Windows shortcut with option -D (--daemon) or setting DaemonizeAlways.
   * Fix a possible crash on Ctrl+click in the padding beside the text.
 

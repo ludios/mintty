@@ -945,9 +945,9 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
   }
 
   //__ Context menu of the list of tabs:
-  item(MENU_NEW, _W("&New Tab"), "new-tab-cwd", MF_ENABLED);
+  item(MENU_NEW, _W("&New tab"), "new-tab-cwd", MF_ENABLED);
   //__ Context menu of the list of tabs:
-  item(TAB_REOPEN, _W("Reopen Closed &Tab"), "reopen-tab",
+  item(TAB_REOPEN, _W("Reopen closed &tab"), "reopen-tab",
        closed_count ? MF_ENABLED : MF_GRAYED);
   if (tab) {
     bool first = tab == frame_tabs[0];
@@ -957,12 +957,12 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
     item(TAB_MUTE, _W("&Mute"), "tab-mute", tab->muted ? MF_CHECKED : MF_UNCHECKED);
     separator();
     //__ Context menu of the list of tabs:
-    item(TAB_MOVE_TOP, _W("Move to To&p"), "tab-move-top", first ? MF_GRAYED : MF_ENABLED);
+    item(TAB_MOVE_TOP, _W("Move to to&p"), "tab-move-top", first ? MF_GRAYED : MF_ENABLED);
     //__ Context menu of the list of tabs:
-    item(TAB_MOVE_BOTTOM, _W("Move to &Bottom"), "tab-move-bottom", last ? MF_GRAYED : MF_ENABLED);
+    item(TAB_MOVE_BOTTOM, _W("Move to &bottom"), "tab-move-bottom", last ? MF_GRAYED : MF_ENABLED);
     separator();
     //__ Context menu of the list of tabs:
-    item(TAB_CLOSE, _W("&Close Tab"), "close-tab", MF_ENABLED);
+    item(TAB_CLOSE, _W("&Close tab"), "close-tab", MF_ENABLED);
   }
 
   HWND tab_wnd = tab ? tab->wnd : null;

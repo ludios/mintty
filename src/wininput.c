@@ -488,7 +488,7 @@ win_update_menus(bool callback)
 
   wchar * new_key = frame_tab_count ? tab_key_label("new-window") : null;
   //__ System menu:
-  modify_menu(sysmenu, IDM_NEW, 0, _W("New &Window"),
+  modify_menu(sysmenu, IDM_NEW, 0, _W("New &window"),
     new_key && *new_key ? new_key
     : alt_fn ? W("Alt+F2") : ct_sh ? W("Ctrl+Shift+N") : null
   );
@@ -496,7 +496,7 @@ win_update_menus(bool callback)
   if (frame_tab_count) {
     wchar * tab_key = tab_key_label("new-tab-cwd");
     //__ System menu:
-    modify_menu(sysmenu, IDM_TAB_CWD, 0, _W("New &Tab"), *tab_key ? tab_key : null);
+    modify_menu(sysmenu, IDM_TAB_CWD, 0, _W("New &tab"), *tab_key ? tab_key : null);
     free(tab_key);
   }
 
@@ -527,7 +527,7 @@ win_update_menus(bool callback)
   );
 
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_COPASTE, sel_enabled, _W("Copy → Paste"),
+  modify_menu(ctxmenu, IDM_COPASTE, sel_enabled, _W("Copy → paste"),
     clip ? W("Ctrl+Shift+Ins") : null
   );
 
@@ -539,19 +539,19 @@ win_update_menus(bool callback)
   uint logging_enabled = (logging || *cfg.log) ? MF_ENABLED : MF_GRAYED;
   uint logging_checked = logging ? MF_CHECKED : MF_UNCHECKED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_TOGLOG, logging_enabled | logging_checked, _W("&Log to File"),
+  modify_menu(ctxmenu, IDM_TOGLOG, logging_enabled | logging_checked, _W("&Log to file"),
     null
   );
 
   uint charinfo = show_charinfo ? MF_CHECKED : MF_UNCHECKED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_TOGCHARINFO, charinfo, _W("Character &Info"),
+  modify_menu(ctxmenu, IDM_TOGCHARINFO, charinfo, _W("Character &info"),
     null
   );
 
   uint vt220kb = term.vt220_keys ? MF_CHECKED : MF_UNCHECKED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_TOGVT220KB, vt220kb, _W("VT220 Keyboard"),
+  modify_menu(ctxmenu, IDM_TOGVT220KB, vt220kb, _W("VT220 keyboard"),
     null
   );
 
@@ -564,7 +564,7 @@ win_update_menus(bool callback)
     IsZoomed(top_wnd) || term.cols != cfg.cols || term.rows != cfg.rows
     ? MF_ENABLED : MF_GRAYED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_DEFSIZE_ZOOM, defsize_enabled, _W("&Default Size"),
+  modify_menu(ctxmenu, IDM_DEFSIZE_ZOOM, defsize_enabled, _W("&Default size"),
     alt_fn ? W("Alt+F10") : ct_sh ? W("Ctrl+Shift+D") : null
   );
 
@@ -580,13 +580,13 @@ win_update_menus(bool callback)
 
   uint fullscreen_checked = win_is_fullscreen ? MF_CHECKED : MF_UNCHECKED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_FULLSCREEN_ZOOM, fullscreen_checked, _W("&Full Screen"),
+  modify_menu(ctxmenu, IDM_FULLSCREEN_ZOOM, fullscreen_checked, _W("&Full screen"),
     alt_fn ? W("Alt+F11") : ct_sh ? W("Ctrl+Shift+F") : null
   );
 
   uint otherscreen_checked = term.show_other_screen ? MF_CHECKED : MF_UNCHECKED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_FLIPSCREEN, otherscreen_checked, _W("Flip &Screen"),
+  modify_menu(ctxmenu, IDM_FLIPSCREEN, otherscreen_checked, _W("Flip &screen"),
     alt_fn ? W("Alt+F12") : ct_sh ? W("Ctrl+Shift+S") : null
   );
 
@@ -594,7 +594,7 @@ win_update_menus(bool callback)
                    : term.st_type == 0 ? MF_UNCHECKED
                    : MF_GRAYED;
   //__ Context menu:
-  modify_menu(ctxmenu, IDM_STATUSLINE, status_line, _W("Status Line"),
+  modify_menu(ctxmenu, IDM_STATUSLINE, status_line, _W("Status line"),
     null
   );
 
@@ -604,7 +604,7 @@ win_update_menus(bool callback)
 
   // refresh remaining labels to facilitate (changed) localization
   //__ System menu:
-  modify_menu(sysmenu, IDM_COPYTITLE, 0, _W("Copy &Title"), null);
+  modify_menu(sysmenu, IDM_COPYTITLE, 0, _W("Copy &title"), null);
   //__ System menu:
   modify_menu(sysmenu, IDM_OPTIONS, 0, _W("&Options..."), null);
 
@@ -713,9 +713,9 @@ win_init_ctxmenu(bool extended_menu, bool with_user_commands)
     AppendMenuW(ctxmenu, MF_ENABLED, IDM_COPASTE, 0);
   }
   //__ Context menu:
-  AppendMenuW(ctxmenu, MF_ENABLED, IDM_SELALL, _W("Select &All"));
+  AppendMenuW(ctxmenu, MF_ENABLED, IDM_SELALL, _W("Select &all"));
   //__ Context menu:
-  AppendMenuW(ctxmenu, MF_ENABLED, IDM_SAVEIMG, _W("Save as &Image"));
+  AppendMenuW(ctxmenu, MF_ENABLED, IDM_SAVEIMG, _W("Save as &image"));
   if (tek_mode) {
     AppendMenuW(ctxmenu, MF_SEPARATOR, 0, 0);
     AppendMenuW(ctxmenu, MF_ENABLED, IDM_TEKRESET, W("Tektronix RESET"));
@@ -727,10 +727,10 @@ win_init_ctxmenu(bool extended_menu, bool with_user_commands)
   AppendMenuW(ctxmenu, MF_ENABLED, IDM_SEARCH, 0);
   if (extended_menu) {
     //__ Context menu: write terminal window contents as HTML file
-    AppendMenuW(ctxmenu, MF_ENABLED, IDM_HTML, _W("HTML Screen Dump"));
+    AppendMenuW(ctxmenu, MF_ENABLED, IDM_HTML, _W("HTML screen dump"));
 #ifdef context_menu_offers_HTML_dump_all
     //__ Context menu: write all scrollback and terminal contents as HTML file
-    //AppendMenuW(ctxmenu, MF_ENABLED, IDM_HTML_ALL, _W("HTML Dump All"));
+    //AppendMenuW(ctxmenu, MF_ENABLED, IDM_HTML_ALL, _W("HTML dump all"));
 #endif
     AppendMenuW(ctxmenu, MF_ENABLED, IDM_TOGLOG, 0);
     AppendMenuW(ctxmenu, MF_ENABLED, IDM_TOGCHARINFO, 0);
@@ -739,7 +739,7 @@ win_init_ctxmenu(bool extended_menu, bool with_user_commands)
   AppendMenuW(ctxmenu, MF_ENABLED, IDM_RESET, 0);
   if (extended_menu) {
     //__ Context menu: clear scrollback buffer (lines scrolled off the window)
-    AppendMenuW(ctxmenu, MF_ENABLED, IDM_CLRSCRLBCK, _W("Clear Scrollback"));
+    AppendMenuW(ctxmenu, MF_ENABLED, IDM_CLRSCRLBCK, _W("Clear scrollback"));
   }
   AppendMenuW(ctxmenu, MF_SEPARATOR, 0, 0);
   AppendMenuW(ctxmenu, MF_ENABLED | MF_UNCHECKED, IDM_DEFSIZE_ZOOM, 0);
@@ -750,7 +750,7 @@ win_init_ctxmenu(bool extended_menu, bool with_user_commands)
   AppendMenuW(ctxmenu, MF_SEPARATOR, 0, 0);
   if (extended_menu) {
     //__ Context menu: generate a TTY BRK condition (tty line interrupt)
-    AppendMenuW(ctxmenu, MF_ENABLED, IDM_BREAK, _W("Send Break"));
+    AppendMenuW(ctxmenu, MF_ENABLED, IDM_BREAK, _W("Send break"));
     AppendMenuW(ctxmenu, MF_SEPARATOR, 0, 0);
   }
 
@@ -784,7 +784,7 @@ win_init_menus(bool with_tabs)
     append_commands(sysmenu, cfg.sys_user_commands, IDM_SYSMENUFUNCTION, false, true);
   else {
     //__ System menu:
-    InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_COPYTITLE, _W("Copy &Title"));
+    InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_COPYTITLE, _W("Copy &title"));
     //__ System menu:
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_OPTIONS, _W("&Options..."));
     if (with_tabs) {

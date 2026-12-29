@@ -713,7 +713,7 @@ to be declared in your shell profile (e.g. `$HOME/.bashrc`).
 ## Window title copy ##
 
 The following _OSC_ ("operating system command") sequence can be used to copy 
-the window title to the Windows clipboard (like menu function "Copy Title"):
+the window title to the Windows clipboard (like menu function "Copy title"):
 This sequence is disabled by default setting `AllowSetSelection=no`.
 
 > `^[]7721^G`
