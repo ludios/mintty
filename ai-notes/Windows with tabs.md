@@ -32,13 +32,22 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 ## How the background fades when a tab moves
 
-- `src/winfade.c` goes from one colour to the other in OKLCH, which the user suggested (2026-12-29). The user's eight dark background colours (see `Decisions by the user.md`) all have an OKLCH lightness of 0.19 to 0.21, so in this space, only the hue and the chroma change.
+- `src/winfade.c` goes from one colour to the other in OKLCH, which the user suggested (2026-12-29). The user's eight dark background colours (see `Decisions by the user.md`) all have an OKLCH lightness of 0.19 to 0.21, so in this space, almost only the hue and the chroma change.
 - Compared on all pairs of these colours: a straight line in OKLab changes the most evenly (measured with ΔE ITP) and is the shortest way, but goes through grey between distant hues, e.g. from 0,17,65 to 45,7,9 through 26,18,38. OKLCH goes through 38,6,43 there. Its way is 1.1 times as long on average, at most 1.6 times (7,25,8 to 28,15,48). Some colours between green and blue are slightly outside of what sRGB can show; cutting off each channel at 0 isn't visible.
 - Windows needs about 250 ms to show a new window completely, so there, the fade only begins after 300 ms (`OPENING_TIME`). Otherwise, half of it can't be seen.
-- A program that asks for the background colour meanwhile (OSC 11) gets the final one, because some programs ask when they get the focus or a new size, and a moved tab gets both.
+- A program that asks for the background colour meanwhile (OSC 11) gets the final one, because some programs ask when they get the focus or a new size, as a moved tab often does. Likewise, the parts of a sixel image that have no colour of their own get the final colour, because the image contains it from then on.
+- With a background image (setting `Background`), nothing fades: each step would load the image again.
+
+## Where a tab's new window opens
+
+- Measured (2026-12-29, Windows 11): after Win+Left, `GetWindowPlacement` still returns the normal position from before, so `fetch_tab` only uses it for a maximized window, and `GetWindowRect` otherwise.
+- The new window has its final size before the tab joins it, even if it will be maximized. Otherwise the terminal shrinks and grows again on the way. `WS_MAXIMIZE` can be set for this while the window is hidden, but the size to restore must then be given with `SetWindowPlacement`.
+- A new window for a tab of a full-screen window is maximized, not full-screen.
 
 ## Limits
 
+- Found by reading the code: a new window for a tab begins with the command line of that tab. If the tab came from a window with another `--config` file, the new window gets e.g. the `BorderStyle` and `TabKeys` of that file.
+- If a tab can't move to a new window, e.g. because its Options dialog has a colour chooser open, that window stays invisible for 10 s and then ends. Until then, `win_switch` and `BackgroundColours` still count it.
 - A tab that has moved to another window keeps what was changed in the Options dialog of its previous window (e.g. the font), unless the new window has changed that, too. Only the look (`frame_options`) is taken from the new window in any case. The tab's Options dialog still saves to the config file that the tab was started with, which only matters if the windows were started with different `--config` files.
 - If a tab has colours on its command line, moves to another window, is closed there, and is then reopened from another tab, it has its own colours again, unless that window got its colour from `BackgroundColours`. The other way round, found by reading the code: a session (`SessionCommands`) with colours on its command line doesn't get them if it is opened from a tab that has moved.
 - Found by reading the code: colours other than text, background and cursor (e.g. the ANSI colours) don't change when a tab moves, unless a theme sets them. Setting them again would undo those that programs have set.
