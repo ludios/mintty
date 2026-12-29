@@ -171,7 +171,8 @@ win_fade_background(colour old, uint delay)
 }
 
 /*
- * Return a colour as it is when nothing fades, for programs that ask for it.
+ * Return a colour as it is when nothing fades, for what outlasts a fade: the
+ * answer to a program that asks for the colour, or an image that contains it.
  */
 colour
 win_settled_colour(colour_i i)

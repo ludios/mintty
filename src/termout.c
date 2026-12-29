@@ -4386,7 +4386,8 @@ do_dcs(void)
     otherwise: {
       /* parser status initialization */
       colour fg = win_get_colour(FG_COLOUR_I);
-      colour bg = win_get_colour(BG_COLOUR_I);
+      colour bg = term.rvideo ? win_get_colour(BG_COLOUR_I)
+                              : win_settled_colour(BG_COLOUR_I);
       if (!st) {
         st = term.imgs.parser_state = calloc(1, sizeof(sixel_state_t));
         //printf("alloc state %d -> %p\n", (int)sizeof(sixel_state_t), st);
