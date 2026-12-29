@@ -31,6 +31,21 @@ enum {
 };
 #define SCROLL_INTERVAL  60  // in ms
 
+static const wchar class_name[] = W(APPNAME) W("-tabs");
+
+// Messages from the list of another window, from which a tab is dragged.
+enum {
+  LIST_DRAG_OVER = WM_APP,
+    // the mouse pointer is over this list; WPARAM: the tab's window;
+    // LPARAM: whether to scroll, if the pointer is above or below the list;
+    // returns where the tab would go: 1 for the top, and so on, or 0 if it
+    // can't move here
+  LIST_DRAG_LEAVE,  // the pointer isn't there anymore, or the dragging ended
+};
+
+// How long to wait for the list of another window, in ms.
+#define LIST_TIMEOUT  100
+
 // The "Mute" symbol of the font that Windows 10 and 11 use for symbols.
 #define SYMBOL_FONT  W("Segoe MDL2 Assets")
 #define SYMBOL_MUTE  W("\xE74F")
@@ -51,7 +66,10 @@ static struct frame_tab * middle_pressed;  // likewise for the middle button
 static struct frame_tab * with_menu;       // the tab whose menu is open
 static POINT press_pos;
 static bool dragging = false;
-static int drop_gap;  // where a dragged tab would go: above this row
+static int drop_gap = -1;  // where a dragged tab, which can be one of another
+                           // window, would go: above this row, or -1 if not here
+static HWND other_list;    // the list of another window where the tab dragged
+static int other_gap;      // from here would go, or null, and above which row
 
 static struct {
   bool dark;
@@ -428,7 +446,7 @@ paint(void)
       fill(dc, &r, look.row[row & 1]);
     }
   }
-  if (dragging) {
+  if (drop_gap >= 0) {
     draw_drop_mark(dc);
   }
 
@@ -587,6 +605,92 @@ place_tip(void)
 }
 
 static void
+set_drop_gap(int gap)
+{
+  if (gap != drop_gap) {
+    drop_gap = gap;
+    InvalidateRect(list_wnd, null, false);
+  }
+}
+
+/*
+ * Mark the place in this list where a dragged tab would go now.
+ *
+ *   scroll: whether to scroll, if the mouse pointer is above or below the list
+ */
+static void
+drag_here(bool scroll)
+{
+  POINT pos;
+  GetCursorPos(&pos);
+  ScreenToClient(list_wnd, &pos);
+  if (scroll && pos.y < 0) {
+    scroll_to_row(first_row - 1);
+  }
+  else if (scroll && pos.y >= client_height()) {
+    scroll_to_row(first_row + 1);
+  }
+  int gap = pos.y < 0 ? first_row : first_row + (pos.y + row_height / 2) / row_height;
+  set_drop_gap(max(0, min(gap, frame_tab_count)));
+}
+
+/*
+ * Return the list of another window that the mouse pointer is over, or null.
+ * The title bar above it counts, too, so that a long list can scroll.
+ */
+static HWND
+other_list_at_pointer(void)
+{
+  POINT pos;
+  GetCursorPos(&pos);
+  HWND window = GetAncestor(WindowFromPoint(pos), GA_ROOT);
+  if (!window || window == top_wnd) {
+    return null;
+  }
+  HWND list = FindWindowExW(window, null, class_name, null);
+  RECT r;
+  return list && GetWindowRect(list, &r) && pos.x >= r.left && pos.x < r.right ? list : null;
+}
+
+/*
+ * Choose the list of another window, or none, for the tab that is dragged.
+ */
+static void
+set_other_list(HWND list)
+{
+  if (other_list && other_list != list) {
+    // Unlike PostMessage, this can't be overtaken by a later LIST_DRAG_OVER.
+    SendNotifyMessageW(other_list, LIST_DRAG_LEAVE, 0, 0);
+  }
+  other_list = list;
+}
+
+/*
+ * Follow the mouse with the tab that is dragged.
+ *
+ *   scroll: whether to scroll, if the mouse pointer is above or below a list
+ */
+static void
+drag(bool scroll)
+{
+  HWND list = other_list_at_pointer();
+  DWORD_PTR place = 0;
+  if (list && frame_position_of(pressed) >= 0 && !pressed->hung) {
+    SendMessageTimeoutW(list, LIST_DRAG_OVER, (WPARAM)pressed->wnd, scroll,
+                        SMTO_ABORTIFHUNG, LIST_TIMEOUT, &place);
+  }
+  if (place) {
+    set_other_list(list);
+    other_gap = place - 1;
+    set_drop_gap(-1);
+  }
+  else {
+    set_other_list(null);
+    drag_here(scroll);
+  }
+}
+
+static void
 stop_dragging(void)
 {
   KillTimer(list_wnd, TIMER_SCROLL);
@@ -597,33 +701,29 @@ stop_dragging(void)
     ReleaseCapture();
   }
   if (was_dragging) {
-    InvalidateRect(list_wnd, null, false);
+    set_other_list(null);
+    set_drop_gap(-1);
     frame_focus_terminal();
-  }
-}
-
-static void
-drag_to(int y)
-{
-  int gap = first_row + (y + row_height / 2) / row_height;
-  if (y < 0) {
-    gap = first_row;
-  }
-  gap = max(0, min(gap, frame_tab_count));
-  if (gap != drop_gap) {
-    drop_gap = gap;
-    InvalidateRect(list_wnd, null, false);
   }
 }
 
 static void
 drop(void)
 {
-  int row = frame_position_of(pressed);
-  int gap = drop_gap;
   struct frame_tab * tab = pressed;
+  int row = frame_position_of(tab);
+  int gap = drop_gap;
+  HWND list = other_list;
+  if (list) {
+    // Now, because stop_dragging gives the keyboard to a terminal, and Windows
+    // only lets the process that has the keyboard activate another window.
+    SetForegroundWindow(GetParent(list));
+  }
   stop_dragging();
-  if (row >= 0) {
+  if (row >= 0 && list) {
+    frame_give_tab(tab, GetParent(list), other_gap);
+  }
+  else if (row >= 0) {
     frame_move_tab(tab, gap > row ? gap - 1 : gap);
   }
 }
@@ -632,39 +732,24 @@ static void
 mouse_moved(POINT pos)
 {
   if (pressed && !dragging
-      && (abs(pos.y - press_pos.y) > GetSystemMetrics(SM_CYDRAG) + scale(2)))
+      && (abs(pos.x - press_pos.x) > GetSystemMetrics(SM_CXDRAG) + scale(2)
+          || abs(pos.y - press_pos.y) > GetSystemMetrics(SM_CYDRAG) + scale(2)))
   {
     dragging = true;
-    drop_gap = frame_position_of(pressed);
     hover(null);
     SetFocus(list_wnd);  // to notice Esc
     SetTimer(list_wnd, TIMER_SCROLL, SCROLL_INTERVAL, null);
-    InvalidateRect(list_wnd, null, false);
   }
   if (dragging) {
-    drag_to(pos.y);
+    drag(false);
   }
   else {
+    set_drop_gap(-1);  // in case another window crashed while dragging a tab here
     hover(tab_at(pos.y));
     TrackMouseEvent(&(TRACKMOUSEEVENT){
       .cbSize = sizeof(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE, .hwndTrack = list_wnd,
     });
   }
-}
-
-static void
-scroll_while_dragging(void)
-{
-  POINT pos;
-  GetCursorPos(&pos);
-  ScreenToClient(list_wnd, &pos);
-  if (pos.y < 0) {
-    scroll_to_row(first_row - 1);
-  }
-  else if (pos.y >= client_height()) {
-    scroll_to_row(first_row + 1);
-  }
-  drag_to(pos.y);
 }
 
 static void
@@ -717,7 +802,7 @@ list_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         list_update();
       }
       else {
-        scroll_while_dragging();
+        drag(true);
       }
       return 0;
 
@@ -779,6 +864,15 @@ list_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       return 0;
     when WM_CAPTURECHANGED:
       stop_dragging();
+      return 0;
+    when LIST_DRAG_OVER:
+      if (!frame_accepts((HWND)wp)) {
+        return 0;
+      }
+      drag_here(lp);
+      return drop_gap + 1;
+    when LIST_DRAG_LEAVE:
+      set_drop_gap(-1);
       return 0;
     when WM_KEYDOWN:
       if (wp == VK_ESCAPE) {
@@ -848,7 +942,6 @@ list_set_dpi(int dpi)
 void
 list_create(HWND frame)
 {
-  static const wchar class_name[] = W(APPNAME) W("-tabs");
   RegisterClassExW(&(WNDCLASSEXW){
     .cbSize        = sizeof(WNDCLASSEXW),
     .style         = CS_DBLCLKS,

@@ -1,5 +1,6 @@
 Windows with tabs
   * Setting `Tabs=yes` gives each new window a vertical list of tabs. For each tab, the list shows its title, in red if there is new output, and how long ago a program wrote something. See the manual, section "Windows with tabs".
+  * Tabs can be dragged to the list of another window, where they take on the colours of that window.
   * New settings TabsWidth (width of the list) and TabKeys (keys for tabs).
   * New user-definable functions reopen-tab, close-tab, tab-next, tab-prev, tab-recent-next, tab-recent-prev, tab-move-up, tab-move-down, tab-move-top, tab-move-bottom, tab-mute.
   * Remove the previous tabs, which were windows on top of each other, with their settings TabBar, NewTabs, SessionGeomSync, TabFont, TabForegroundColour and TabBackgroundColour, the command-line options --tabbar and --newtabs, and the user-definable functions tab-left, tab-right and toggle-tabbar. The session switcher stays.

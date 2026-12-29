@@ -199,10 +199,11 @@ def click(x, y, middle=False):
     user32.mouse_event(MOUSEEVENTF_MIDDLEUP if middle else MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
 
 
-def drag(start, end, modifiers=()):
+def drag(start, end, modifiers=(), before_release=lambda: None):
     """Drag the mouse between two positions (x, y) on the screen, in 10 steps.
 
     modifiers: the names of the keys to hold meanwhile.
+    before_release: a function to call at the end, while the button is still held.
     """
     send([key_event(name, False) for name in modifiers])
     try:
@@ -213,6 +214,7 @@ def drag(start, end, modifiers=()):
             time.sleep(0.02)
             user32.SetCursorPos(*(a + (b - a) * step // 10 for a, b in zip(start, end)))
         time.sleep(0.05)
+        before_release()
     finally:
         user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
         time.sleep(0.05)

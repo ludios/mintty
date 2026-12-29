@@ -14,7 +14,7 @@ Tabs, if `~/.minttyrc` has `Tabs=yes`:
     - Ctrl+T opens a tab with the same command in the same directory, Ctrl+W closes a tab, and Ctrl+Shift+T reopens it.
     - Ctrl+PgUp and Ctrl+PgDn go through the list, and Ctrl+Tab goes to the tab that you used last.
     - `TabKeys` changes the keys. For example, `TabKeys=C+W:` gives Ctrl+W back to the shell.
-- Tabs can be dragged to another place in the list, and closed with a middle-click.
+- Tabs can be dragged to another place in the list, or to another window, whose colours they take on. A middle-click closes a tab.
 - Each tab is a process of its own, so if one hangs or crashes, you can still use the others.
 - Upstream's tabs, which are windows on top of each other, are removed, along with their settings (`TabBar`, `SessionGeomSync` etc.) and the options `--tabbar` and `--newtabs`. Remove these two from your shortcuts, or mintty won't start.
 

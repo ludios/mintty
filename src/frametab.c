@@ -51,6 +51,9 @@ static char * new_options = null;
 static size_t new_options_size = 0;
 static bool new_options_saved;
 
+// What another tab told with COPY_WINDOW_OPTIONS, or null.
+static char * told_options = null;
+
 
 /* Coming together */
 
@@ -119,6 +122,75 @@ tab_find_frame(void)
 }
 
 /*
+ * Write options in the form of OPTIONS_VARIABLE.
+ *
+ *   options, size: the options, as in window_options
+ *   returns the text, to be freed, or null if there are no options
+ */
+static char *
+write_options(char * options, size_t size)
+{
+  char * text = null;
+  size_t text_size = 0;
+  char * line = null;
+  while ((line = argz_next(options, size, line))) {
+    argz_add(&text, &text_size,
+             option_is_unsaved(line) ? asform("%c%s", UNSAVED_MARK, line) : line);
+  }
+  if (text) {
+    argz_stringify(text, text_size, OPTIONS_SEPARATOR);
+  }
+  return text;
+}
+
+/*
+ * Use the options of a window that this terminal is new in, and pass them on
+ * to tabs that will be opened from here.
+ *
+ *   text: these options, in the form of OPTIONS_VARIABLE
+ */
+static void
+use_window_options(string text)
+{
+  free(window_options);
+  window_options = null;
+  window_options_size = 0;
+
+  char * marked = null;
+  size_t size = 0;
+  argz_create_sep(text, OPTIONS_SEPARATOR, &marked, &size);
+  char * line = null;
+  while ((line = argz_next(marked, size, line))) {
+    argz_add(&window_options, &window_options_size, line + (*line == UNSAVED_MARK));
+  }
+  if (wnd) {
+    apply_changes(window_options, window_options_size, true);
+  }
+  else {
+    preset_changes(window_options, window_options_size);
+  }
+  while ((line = argz_next(marked, size, line))) {
+    if (*line == UNSAVED_MARK) {
+      note_unsaved_option(line + 1);
+    }
+  }
+  free(marked);
+}
+
+/*
+ * Keep a transparency that was set with keys among the options of the window.
+ */
+static void
+note_transparency(void)
+{
+  if (cfg.transparency != file_cfg.transparency) {
+    char * line = asform("Transparency=%d", cfg.transparency);
+    argz_add(&window_options, &window_options_size, line);
+    free(line);
+  }
+}
+
+/*
  * Set the environment so that a new process becomes a tab of the same frame,
  * with the same options.
  *
@@ -129,21 +201,10 @@ tab_set_environment(int at)
 {
   setenv(FRAME_VARIABLE, asform("%lu %d", (ulong)top_wnd, at), true);
 
-  if (cfg.transparency != file_cfg.transparency) {
-    char * line = asform("Transparency=%d", cfg.transparency);
-    argz_add(&window_options, &window_options_size, line);
-  }
-
-  char * marked = null;
-  size_t size = 0;
-  char * line = null;
-  while ((line = argz_next(window_options, window_options_size, line))) {
-    argz_add(&marked, &size,
-             option_is_unsaved(line) ? asform("%c%s", UNSAVED_MARK, line) : line);
-  }
-  if (marked) {
-    argz_stringify(marked, size, OPTIONS_SEPARATOR);
-    setenv(OPTIONS_VARIABLE, marked, true);
+  note_transparency();
+  char * text = write_options(window_options, window_options_size);
+  if (text) {
+    setenv(OPTIONS_VARIABLE, text, true);
   }
 }
 
@@ -153,25 +214,11 @@ tab_set_environment(int at)
 void
 tab_load_options(void)
 {
-  char * variable = getenv(OPTIONS_VARIABLE);
-  if (!variable) {
-    return;
+  char * text = getenv(OPTIONS_VARIABLE);
+  if (text) {
+    use_window_options(text);
+    unsetenv(OPTIONS_VARIABLE);
   }
-  char * marked = null;
-  size_t size = 0;
-  argz_create_sep(variable, OPTIONS_SEPARATOR, &marked, &size);
-  unsetenv(OPTIONS_VARIABLE);
-
-  char * line = null;
-  while ((line = argz_next(marked, size, line))) {
-    bool unsaved = *line == UNSAVED_MARK;
-    argz_add(&window_options, &window_options_size, line + unsaved);
-    if (unsaved) {
-      note_unsaved_option(line + unsaved);
-    }
-  }
-  free(marked);
-  preset_changes(window_options, window_options_size);
 }
 
 /*
@@ -370,6 +417,75 @@ reopen(char * data, size_t size)
 }
 
 
+/* Moving to another frame */
+
+/*
+ * Tell a tab that has come from another frame which options this window has:
+ * what makes up its look, and what the user has changed here.
+ *
+ *   tab_wnd: the window of that tab
+ */
+static void
+tell_options(HWND tab_wnd)
+{
+  static const string look[] = {
+    "ForegroundColour", "BackgroundColour", "CursorColour",
+    "ThemeFile", "ThemeDark", "ColourScheme", "Background",
+    "Transparency", "OpaqueWhenFocused",
+  };
+  char * options = null;
+  size_t size = 0;
+  for (uint i = 0; i < lengthof(look); i++) {
+    char * line = configured_option(look[i]);
+    argz_add(&options, &size, line);
+    free(line);
+  }
+  note_transparency();
+  argz_append(&options, &size, window_options, window_options_size);
+
+  char * text = write_options(options, size);
+  SendMessageW(tab_wnd, WM_COPYDATA, (WPARAM)wnd,
+               (LPARAM)&(COPYDATASTRUCT){COPY_WINDOW_OPTIONS, strlen(text) + 1, text});
+  free(text);
+  free(options);
+}
+
+/*
+ * Leave the frame for another one, and become the current tab there. The
+ * previous frame has hidden this tab already.
+ *
+ *   frame: the other frame
+ *   at: position in the list there
+ */
+static void
+move_to_frame(HWND frame, int at)
+{
+  if (!SetParent(wnd, frame)) {
+    tab_command(TAB_SELECT);  // that window was closed just now, so stay here
+    return;
+  }
+  HWND old_frame = top_wnd;
+  top_wnd = frame;
+
+  if (config_wnd) {
+    DestroyWindow(config_wnd);  // it shows, and would apply, the old options
+  }
+  SendMessageW(frame, WMF_TELL_OPTIONS, (WPARAM)wnd, 0);
+  if (told_options) {
+    use_window_options(told_options);
+    free(told_options);
+    told_options = null;
+  }
+  win_change_dpi(win_get_dpi(frame));
+  win_adapt_term_size(false, false);  // to another font
+
+  position = at;
+  tab_add();
+  SendMessageW(frame, WMF_SHOW, (WPARAM)wnd, 0);
+  PostMessageW(old_frame, WMF_LEFT, (WPARAM)wnd, (LPARAM)frame);
+}
+
+
 /* Messages from the frame */
 
 /*
@@ -450,6 +566,12 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       reopen((char *)lp, wp);
       free((char *)lp);
       return true;
+    when WMT_MOVE:
+      move_to_frame((HWND)wp, lp);
+      return true;
+    when WMT_TELL_OPTIONS:
+      tell_options((HWND)wp);
+      return true;
     when WM_COPYDATA: {
       COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;
       // Do it later, so that the frame and the other tabs needn't wait.
@@ -457,6 +579,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
         char * copy = newn(char, data->cbData);
         memcpy(copy, data->lpData, data->cbData);
         PostMessageW(wnd, WMT_REOPEN, data->cbData, (LPARAM)copy);
+      }
+      else if (data->dwData == COPY_WINDOW_OPTIONS) {
+        told_options = strdup(data->lpData);
       }
       else {
         tab_remember_options(data->lpData, data->cbData);

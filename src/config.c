@@ -2049,6 +2049,18 @@ option_line(const config * conf, uint i)
 }
 
 /*
+ * Return an option as it is configured, i.e. without what a theme changes, as
+ * name=value, to be freed.
+ */
+char *
+configured_option(string name)
+{
+  int i = find_option(true, name);
+  assert(i >= 0);
+  return option_line(&file_cfg, i);
+}
+
+/*
  * Return which changed option a line of a config file sets, or -1 if it is
  * something else. An option can also be set by an older name.
  */

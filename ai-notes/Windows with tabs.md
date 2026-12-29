@@ -19,15 +19,22 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - The strings of `GetStartupInfo` (`lpTitle` is the path of the shortcut that mintty was started from) are missing after a Cygwin `fork`, too: it only copies the memory that Cygwin manages. Reading them there crashed the first tab in about half of all starts from a shortcut, whenever nothing else happened to be at that address, and then no window appeared at all.
 - `CreateWindow` sends `WM_SIZE` to a child window while `wnd` is still null.
 - `WM_SETTINGCHANGE` (e.g. light or dark theme), `WM_SYSCOLORCHANGE` and `WM_FONTCHANGE` only go to top-level windows. The frame passes them on (`WMT_SYSTEM`).
+- `SetParent` to a window of another process also separates the input queues from the previous parent, even if `AttachThreadInput` had joined them, too. Otherwise a tab that has moved to another window could still block the keyboard of the previous one.
+- `SetForegroundWindow` only works in the process whose window has the keyboard focus. That is usually the current tab, not the frame. If the frame calls it nevertheless, the other window even gets `WM_ACTIVATE` as if it were active.
+- A normal process can open one that runs as administrator with `PROCESS_TERMINATE` and `SYNCHRONIZE`, but its messages don't arrive there. `OpenProcess(PROCESS_SET_INFORMATION)` fails in that case.
 - After Esc in the system menu, Windows stays in menu mode and swallows the next key, until `EndMenu` is called.
 
 ## Measured (2026-12-27, in the VM)
 
 - Going to another tab: 5 to 11 ms. Opening a tab: 123 to 140 ms. Private memory for each tab: 13 MB.
 - `tab_tell_origin`, on each Enter (so that a closed tab can be reopened in its directory): 0.45 ms.
+- Moving a tab to another window: about 60 ms from releasing the button until the other window shows it.
 
 ## Limits
 
+- A tab that has moved to another window keeps what was changed in the Options dialog of its previous window (e.g. the font), unless the new window has changed that, too. Only the look (`tell_options`) is taken from the new window in any case.
+- If a tab has colours on its command line, moves to another window, is closed there, and is then reopened from another tab, it has its own colours again, unless that window got its colour from `BackgroundColours`.
+- Found by reading the code: colours other than text, background and cursor (e.g. the ANSI colours) don't change when a tab moves, unless a theme sets them. Setting them again would undo those that programs have set.
 - Two windows that start at the same moment can get the same background colour from `BackgroundColours`.
 - `OSC I` (icon) doesn't change the icon of a window with tabs.
 - The list draws itself, and doesn't tell screen readers anything.

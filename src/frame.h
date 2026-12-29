@@ -15,6 +15,10 @@
   makes the threads of a window and its child windows do that. A tab that
   hangs is separated from that until it goes on (see frame_tab.hung).
 
+  A tab can move to another frame. The list that it is dragged from finds the
+  list below the mouse pointer (see LIST_DRAG_OVER). Then the frame that has
+  the tab sends it WMT_MOVE, and the tab does the rest (see move_to_frame).
+
   In all of these processes, top_wnd is the frame. In a tab, wnd is the
   tab's own window; in the frame process, wnd is the frame, too.
 */
@@ -37,6 +41,10 @@ enum {
   WMF_BACKDROP,    // sent: LPARAM: arguments for win_update_backdrop, as bits
   WMF_TRANSPARENCY,// posted: LPARAM: new transparency for all tabs
   WMF_SIDE_WIDTH,  // sent: returns the width of everything beside the terminal
+  WMF_TELL_OPTIONS,// sent by a tab that comes from another frame: let another
+                   // tab tell it the options of the window
+  WMF_LEFT,        // posted: the tab has moved to another frame;
+                   // LPARAM: that frame
   WMF_EXITED,      // posted by the frame to itself: the tab's window or process
                    // has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
@@ -60,12 +68,17 @@ enum {
   WMT_OPTIONS,     // posted by a tab to itself: apply the options it got
   WMT_REOPEN,      // likewise: open another tab; LPARAM: a copy of the data of
                    // COPY_REOPEN, to be freed; WPARAM: its length
+  WMT_MOVE,        // posted: move to another frame; WPARAM: that frame;
+                   // LPARAM: position in the list there
+  WMT_TELL_OPTIONS,// sent: tell the options of the window to a tab that comes
+                   // from another frame, with COPY_WINDOW_OPTIONS;
+                   // WPARAM: that tab's window
 };
 
 #define TAB_VISIBLE  0x10000
 
-// What WM_COPYDATA carries (dwData). All are strings that end in a null byte,
-// one after the other (see argz_add).
+// What WM_COPYDATA carries (dwData). Unless noted otherwise, it is strings that
+// end in a null byte, one after the other (see argz_add).
 enum {
   COPY_ORIGIN = 0x6D746164,
     // from a tab to the frame, how to open such a tab again:
@@ -78,6 +91,18 @@ enum {
     // options that the user has changed, each as name=value
   COPY_SAVED_OPTIONS,
     // likewise, if they are also in the config file now
+  COPY_WINDOW_OPTIONS,
+    // from a tab to one that has come from another frame:
+    // the options of the window, as in the environment of a new tab
+  COPY_HISTORY,
+    // from the frame that a tab has left to the one where it is now:
+    // a struct tab_history
+};
+
+// What a frame knows about a tab, besides its origin (see struct frame_tab).
+struct tab_history {
+  uint64_t last_output;
+  bool muted;
 };
 
 // What a tab can ask the frame to do.
@@ -158,6 +183,8 @@ extern int frame_main(wstring window_class, HICON large_icon, HICON small_icon, 
 extern void frame_show_tab(struct frame_tab * tab);
 extern void frame_move_tab(struct frame_tab * tab, int position);
 extern void frame_close_tab(struct frame_tab * tab);
+extern bool frame_accepts(HWND tab_wnd);
+extern void frame_give_tab(struct frame_tab * tab, HWND frame, int position);
 extern int frame_position_of(struct frame_tab * tab);
 extern void frame_new_tab(void);
 extern void frame_open_menu(struct frame_tab * tab, POINT pos);

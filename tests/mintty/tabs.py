@@ -19,6 +19,7 @@ from mintty import winkeys
 from mintty.terminal import MINTTY
 
 ROW_HEIGHT = 17
+LOWER = "700,540"  # see Window
 
 SCRIPT = """#!/bin/sh
 echo >> "$TABS_DIR/count"
@@ -91,13 +92,16 @@ class Window(object):
     tabs: how many tabs to open, at least one.
     options: more command-line options.
     from_shortcut: whether to start mintty from a Windows shortcut (.lnk).
+    position: where to open the window on the screen; at LOWER, it doesn't
+      cover a window at the default position.
     """
 
-    def __init__(self, tabs=1, config="", options=(), from_shortcut=False):
+    def __init__(self, tabs=1, config="", options=(), from_shortcut=False, position="700,50"):
         self.tabs = tabs
         self.config = config
         self.options = options
         self.from_shortcut = from_shortcut
+        self.position = position
 
     def __enter__(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -107,8 +111,8 @@ class Window(object):
         script = os.path.join(self.directory.name, "tab")
         with open(script, "w") as file:
             file.write(SCRIPT)
-        command = [MINTTY, "--config", self.config_path, "--position", "700,50", *self.options,
-                   "--exec", "sh", script]
+        command = [MINTTY, "--config", self.config_path, "--position", self.position,
+                   *self.options, "--exec", "sh", script]
         if self.from_shortcut:
             shortcut = self.path("mintty.lnk")
             subprocess.run(["mkshortcut", "--name", shortcut, "--workingdir", "/tmp",
@@ -222,6 +226,23 @@ class Window(object):
         """Click on a row of the list."""
         rect = self.row_rect(row)
         winkeys.click(rect.left + 50, rect.top + ROW_HEIGHT // 2, middle)
+
+    def drag_row(self, row, target, target_row, before_release=lambda: None):
+        """Drag a tab to the list of a window.
+
+        row: the tab's row in this window.
+        target: the other Window, or this one.
+        target_row: the tab goes above this row there.
+        before_release: see winkeys.drag.
+        """
+        start, end = self.row_rect(row), target.row_rect(target_row)
+        winkeys.drag((start.left + 50, start.top + 10), (end.left + 60, end.top + 3),
+                     before_release=before_release)
+
+    def activate(self, title):
+        """Make this the foreground window, whose title is expected to be the given one."""
+        winkeys.activate(self.handle)
+        self.expect(title)
 
     def is_unread(self, row):
         """Return whether the title in a row is red, because there is new output."""
@@ -567,6 +588,124 @@ class TabTests(object):
             winkeys.drag((first.left + 50, first.top + 10), (last.left + 50, last.bottom - 3))
             window.expect("1 /tmp")
             AssertEQ(window.order(), [1, 4, 2, 3])
+
+    def test_MoveToOtherWindow(self):
+        """A tab that is dragged to another window goes on there, and looks like the others there."""
+        first, second = (10, 60, 10), (60, 10, 10)
+        colours = "BackgroundColours=10,60,10;60,10,10"
+        with Window(3, colours) as window, Window(1, colours, position=LOWER) as other:
+            window.drag_row(1, other, 0)
+            other.expect("2 /tmp")
+            AssertEQ(winkeys.foreground_window(), other.handle)
+            AssertEQ(wait_for(True, lambda: second in other.terminal_colours()), True)
+            AssertEQ(first in other.terminal_colours(), False)
+            winkeys.type_line("cd /usr")
+            other.expect("2 /usr")
+            other.press("ctrl+t")  # which has the same colour
+            other.expect("4 /usr")
+            AssertEQ(wait_for(True, lambda: second in other.terminal_colours()), True)
+            other.press("ctrl+w")
+            other.expect("1 /tmp")
+            AssertEQ(other.order(), [1, 2])
+
+            AssertEQ(winkeys.window_title(window.handle), "3 /tmp")
+            window.activate("3 /tmp")
+            AssertEQ(window.order(), [3, 1])
+            window.press("ctrl+shift+t")  # the tab wasn't closed, so nothing can be reopened
+            time.sleep(0.5)
+            AssertEQ(winkeys.foreground_window_title(), "3 /tmp")
+
+            # It can also go back.
+            other.activate("1 /tmp")
+            other.drag_row(0, window, 2)
+            window.expect("2 /usr")
+            AssertEQ(wait_for(True, lambda: first in window.terminal_colours()), True)
+            AssertEQ(window.order(), [2, 1, 3])
+
+    def test_MoveToOtherWindow_LastTab(self):
+        """A window closes when its last tab moves to another one."""
+        with Window() as window, Window(2, position=LOWER) as other:
+            window.activate("1 /tmp")
+            winkeys.type_line("cd /usr")
+            window.expect("1 /usr")
+            window.drag_row(0, other, 1)
+            AssertEQ(window.process.wait(timeout=5), 0)
+            other.expect("1 /usr")
+            winkeys.type_line("cd /bin")
+            other.expect("1 /bin")
+            other.press("ctrl+w")
+            other.expect("2 /tmp")
+            other.press("ctrl+shift+t")  # which only this window can know how to do
+            time.sleep(0.5)
+            winkeys.type_line("cd /etc")
+            wait_for(True, lambda: winkeys.foreground_window_title().endswith("/etc"))
+            AssertTrue(winkeys.foreground_window_title().endswith("/etc"))
+
+    def test_MoveToOtherWindow_Escape(self):
+        """Esc cancels the dragging, also over another window."""
+        with Window(2) as window, Window(2, position=LOWER) as other:
+            def is_marked():
+                """Return whether the other list has a line that shows where the tab would go."""
+                return (120, 170, 225) in winkeys.colours(other.list_rect())
+
+            def cancel():
+                AssertEQ(wait_for(True, is_marked), True)
+                winkeys.press("escape")
+                AssertEQ(wait_for(False, is_marked), False)
+
+            AssertEQ(is_marked(), False)
+            window.drag_row(0, other, 1, cancel)
+            window.expect("1 /tmp")
+            AssertEQ(window.order(), [1, 2])
+            other.activate("2 /tmp")
+            AssertEQ(other.order(), [2, 1])
+
+    def test_MoveToOtherWindow_KeepsOptions(self):
+        """What the user has changed in the other window also counts for the tab that moves there."""
+        with Window(2) as window, Window(1, position=LOWER) as other:
+            other.open_options()
+            winkeys.press("alt+h")  # high transparency
+            winkeys.press("enter")  # save
+            other.expect("1 /tmp")
+            changed = 255 - 48
+            AssertEQ(wait_for(changed, lambda: winkeys.opacity(other.handle)), changed)
+            window.activate("2 /tmp")
+            window.drag_row(1, other, 1)
+            other.expect("2 /tmp")
+            time.sleep(0.5)
+            AssertEQ(winkeys.opacity(other.handle), changed)
+            AssertEQ(winkeys.opacity(window.handle), 255)
+
+    def test_MoveToOtherWindow_Hung(self):
+        """After that, neither window needs the other one, nor the tab, to respond."""
+        with Window(2) as window, Window(1, position=LOWER) as other:
+            # After a dialog, the window attaches itself to the tab's keyboard input.
+            window.activate("2 /tmp")
+            window.open_options()
+            winkeys.press("escape")
+            window.expect("2 /tmp")
+            time.sleep(0.2)
+            window.drag_row(1, other, 0)
+            other.expect("2 /tmp")
+            winkeys.move_pointer(10, 10)  # because the mouse would wake up the window
+
+            stop_process(window.mintty_pid(2))
+            window.activate("1 /tmp")
+            winkeys.type_line("cd /usr")
+            window.expect("1 /usr")
+            os.kill(window.mintty_pid(2), signal.SIGCONT)
+
+            stop_process(window.frame_pid())
+            other.activate("2 /tmp")
+            winkeys.type_line("cd /bin")
+            other.expect("2 /bin")
+            other.press("ctrl+t")
+            other.expect("3 /bin")
+            os.kill(window.frame_pid(), signal.SIGCONT)
+
+            os.kill(window.frame_pid(), 9)  # the tab isn't one of that window anymore
+            AssertTrue(wait_for_window("1 /usr", window.handle) is not None)
+            AssertEQ(other.order(), [3, 1, 2])
 
     def test_BackgroundColours(self):
         """Each window gets another colour of the list, for all its tabs."""

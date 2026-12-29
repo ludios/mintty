@@ -674,21 +674,13 @@ exit_without_tabs(void)
 }
 
 /*
- * Forget a tab whose window or process has ended.
+ * Remove a tab that isn't in this window anymore, and free it.
  */
 static void
-remove_tab(HWND tab_wnd)
+forget_tab(struct frame_tab * tab)
 {
-  struct frame_tab * tab = tab_of(tab_wnd);
-  if (!tab) {
-    return;
-  }
-
   take_tab(new_tabs, &new_tab_count, tab);
   int position = take_tab(frame_tabs, &frame_tab_count, tab);
-  if (position >= 0) {
-    remember_closed(tab, position);
-  }
   if (tab->wait) {
     UnregisterWait(tab->wait);
   }
@@ -713,6 +705,22 @@ remove_tab(HWND tab_wnd)
   free(tab->origin);
   free(tab);
   list_update();
+}
+
+/*
+ * Remember a tab whose window or process has ended as closed, and forget it.
+ */
+static void
+tab_ended(HWND tab_wnd)
+{
+  struct frame_tab * tab = tab_of(tab_wnd);
+  if (tab) {
+    int position = frame_position_of(tab);
+    if (position >= 0) {
+      remember_closed(tab, position);
+    }
+    forget_tab(tab);
+  }
 }
 
 /*
@@ -756,7 +764,7 @@ close_all(void)
     return;
   }
   if (frame_tab_count == 1) {
-    frame_close_tab(frame_current);
+    frame_close_tab(frame_tabs[0]);
     return;
   }
 
@@ -772,6 +780,82 @@ close_all(void)
     }
   }
   end_all();
+}
+
+
+/* Moving a tab to another window */
+
+/*
+ * Return whether a tab of another window can move to this one.
+ *
+ *   tab_wnd: the tab's window
+ */
+bool
+frame_accepts(HWND tab_wnd)
+{
+  // If the tab runs as administrator, but this process doesn't, Windows
+  // wouldn't deliver messages to the tab. Then it doesn't grant this right
+  // either (but it does grant PROCESS_TERMINATE).
+  DWORD pid = 0;
+  GetWindowThreadProcessId(tab_wnd, &pid);
+  HANDLE process = OpenProcess(PROCESS_SET_INFORMATION, false, pid);
+  if (!process) {
+    return false;
+  }
+  CloseHandle(process);
+  // While the window is disabled, it asks the user something, such as whether
+  // to close all of its tabs.
+  return !closing && IsWindowEnabled(top_wnd);
+}
+
+/*
+ * Move a tab to another window with tabs, where it becomes the current one.
+ *
+ *   frame: that window, which should be active already
+ *   position: where to put the tab in the list there
+ */
+void
+frame_give_tab(struct frame_tab * tab, HWND frame, int position)
+{
+  if (!responds(tab)) {
+    return;
+  }
+  if (tab == frame_current) {
+    // If the tab can't move, it asks to be shown again.
+    int row = frame_position_of(tab);
+    if (frame_tab_count > 1) {
+      frame_show_tab(frame_tabs[row + 1 < frame_tab_count ? row + 1 : row - 1]);
+    }
+    else {
+      frame_current = null;
+      SendNotifyMessageW(tab->wnd, WMT_HIDE, 0, 0);
+    }
+  }
+  PostMessageW(tab->wnd, WMT_MOVE, (WPARAM)frame, position);
+}
+
+/*
+ * Forget a tab that has moved to another window, after telling that window
+ * what is known about the tab here.
+ *
+ *   frame: the other window
+ */
+static void
+tab_left(struct frame_tab * tab, HWND frame)
+{
+  void tell_frame(int type, void * data, size_t size)
+  {
+    SendMessageTimeoutW(frame, WM_COPYDATA, (WPARAM)tab->wnd,
+                        (LPARAM)&(COPYDATASTRUCT){type, size, data},
+                        SMTO_ABORTIFHUNG, TAB_TIMEOUT, null);
+  }
+
+  struct tab_history history = {tab->last_output, tab->muted};
+  tell_frame(COPY_HISTORY, &history, sizeof history);
+  if (tab->origin) {
+    tell_frame(COPY_ORIGIN, tab->origin, tab->origin_size);
+  }
+  forget_tab(tab);
 }
 
 
@@ -944,6 +1028,12 @@ receive_data(struct frame_tab * tab, COPYDATASTRUCT * data)
     tab->origin = newn(char, data->cbData);
     memcpy(tab->origin, data->lpData, data->cbData);
   }
+  else if (tab && data->dwData == COPY_HISTORY) {
+    struct tab_history * history = data->lpData;
+    tab->last_output = history->last_output;
+    tab->muted       = history->muted;
+    list_update();
+  }
   else if (data->dwData == COPY_OPTIONS || data->dwData == COPY_SAVED_OPTIONS) {
     for (int i = 0; i < frame_tab_count; i++) {
       if (frame_tabs[i] != tab) {
@@ -1067,7 +1157,7 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     when WMF_EXITED:
       check_first_tab();
       if (wp) {
-        remove_tab((HWND)wp);
+        tab_ended((HWND)wp);
       }
       else {
         exit_without_tabs();  // the first one may have ended before it joined
@@ -1075,6 +1165,20 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       return 0;
     when WMF_CLOSE:
       end_all();
+      return 0;
+    when WMF_LEFT: {
+      struct frame_tab * tab = tab_of((HWND)wp);
+      if (tab) {
+        tab_left(tab, (HWND)lp);
+      }
+      return 0;
+    }
+    when WMF_TELL_OPTIONS:
+      for (int i = 0; i < frame_tab_count; i++) {
+        if (tell(frame_tabs[i], WMT_TELL_OPTIONS, wp, 0)) {
+          break;  // they are the same in all tabs
+        }
+      }
       return 0;
     when WM_PARENTNOTIFY:
       if (LOWORD(wp) == WM_DESTROY) {
