@@ -262,7 +262,7 @@ class Window(object):
         new.handle = winkeys.foreground_window()
         return new
 
-    def background_colours(self, seconds=1):
+    def background_colours(self, seconds=1.5):
         """Watch the terminal's background, and return the colours that it has, one after the other."""
         rect = self.terminal_rect()
         rect.left, rect.top = rect.right - 60, rect.bottom - 30
@@ -682,7 +682,8 @@ class TabTests(object):
             AssertEQ(found[-1], second)
             other.expect("2 /tmp")
             AssertTrue(len(found) > 8)
-            AssertTrue(all(max(colour) - min(colour) > 25 for colour in found[-8:]))
+            # Halfway between these colours, a mix of red, green and blue has 25.
+            AssertTrue(all(max(colour) - min(colour) > 40 for colour in found))
             # The other window isn't affected.
             window.activate("1 /tmp")
             AssertEQ(window.background_colours(0.1), [first])
