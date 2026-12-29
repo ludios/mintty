@@ -18,6 +18,8 @@
   A tab can move to another frame. The list that it is dragged from finds the
   list below the mouse pointer (see LIST_DRAG_OVER). Then the frame that has
   the tab sends it WMT_MOVE, and the tab does the rest (see move_to_frame).
+  To move to a new window, the tab starts a process that opens a frame, and that
+  frame then fetches the tab (see fetch_tab).
 
   In all of these processes, top_wnd is the frame. In a tab, wnd is the
   tab's own window; in the frame process, wnd is the frame, too.
@@ -46,6 +48,8 @@ enum {
                    // COPY_WINDOW_OPTIONS
   WMF_LEFT,        // posted: the tab has moved to another frame;
                    // LPARAM: that frame
+  WMF_FETCH,       // posted by a new frame to the one that has the tab: give it
+                   // that tab; LPARAM: the new frame
   WMF_EXITED,      // posted by the frame to itself: the tab's window or process
                    // has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
@@ -71,6 +75,7 @@ enum {
                    // COPY_REOPEN, to be freed; WPARAM: its length
   WMT_MOVE,        // posted: move to another frame; WPARAM: that frame;
                    // LPARAM: position in the list there
+  WMT_MOVE_OUT,    // posted: open a new frame, which then fetches this tab
 };
 
 #define TAB_VISIBLE  0x10000
@@ -115,6 +120,7 @@ enum tab_command {
   TAB_MOVE_DOWN,
   TAB_MOVE_TOP,
   TAB_MOVE_BOTTOM,
+  TAB_MOVE_WINDOW,    // move the tab to a new window
   TAB_MUTE,           // don't show new output of the current tab, or do so again
   TAB_REOPEN,         // open the last closed tab again
   TAB_CLOSE,
@@ -129,10 +135,14 @@ extern bool tab_is_new;  // whether this tab joins a frame that has tabs already
 
 extern pid_t first_tab_pid;  // in the frame's process: that of its first tab
 
+extern HWND tab_to_fetch;  // in the process of a new frame: the tab of another
+                           // frame that it is opened for, or null
+
 // Where a new tab can go in the list, other than at a position (from 0).
 enum {
   TAB_BELOW = -1,      // below the current one
   TAB_NOWHERE = -2,    // into a window of its own
+  TAB_FETCHED = -3,    // not a new tab, but a window that this one moves to
 };
 
 extern bool fork_frame(void);

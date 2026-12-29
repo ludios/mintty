@@ -28,7 +28,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 - Going to another tab: 5 to 11 ms. Opening a tab: 123 to 140 ms. Private memory for each tab: 13 MB.
 - `tab_tell_origin`, on each Enter (so that a closed tab can be reopened in its directory): 0.45 ms.
-- Moving a tab to another window: about 60 ms from releasing the button until the other window shows it.
+- Moving a tab to another window: about 60 ms from releasing the button until the other window shows it. To a new window: about 140 ms from choosing the menu item until that window is active.
 
 ## Limits
 
@@ -42,7 +42,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - While the current tab hangs, no tab can be opened, because a tab opens the next one. A tab that hangs while options are changed in another tab keeps the old ones.
 - `-w hide` opens a window without tabs.
 - If the first tab crashes before the window is shown, the frame's process shows an error. If a later tab crashes before it joins, nothing appears, because it isn't a child process of the frame.
-- Found by reading the code: only the first tab knows the shortcut (.lnk) that mintty was started from. So `LoginFromShortcut` and the shortcut's AppID have no effect in later tabs, and Ctrl+N there starts mintty itself instead of the shortcut.
+- Found by reading the code: only the first tab knows the shortcut (.lnk) that mintty was started from. So `LoginFromShortcut` and the shortcut's AppID have no effect in later tabs, nor in a new window that a tab was moved to, and Ctrl+N in later tabs starts mintty itself instead of the shortcut.
 - Found by reading the code: the "Shortcut key" of a shortcut (`WM_SETHOTKEY`) can't minimize a window with tabs, because the frame doesn't handle it.
 - A Ctrl+Alt+click in a terminal makes the window follow the pointer until the next click, if the frame's process only gets to it after the button was released (it waits up to 0.5 s for a tab that is slow). The frame could check the button, but only for this case, because `SC_MOVE` can also come from touch.
 - A tab that hasn't joined the frame yet, up to about 80 ms after Ctrl+T, gets a window of its own if the frame's last tab ends meanwhile.

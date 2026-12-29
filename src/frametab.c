@@ -26,6 +26,10 @@
 // where in the list: two numbers, for example "263458 3".
 #define FRAME_VARIABLE  "MINTTY_FRAME"
 
+// The environment variable that tells a new process to open a frame for an
+// existing tab: the tab's window, as a number.
+#define FETCH_VARIABLE  "MINTTY_FRAME_FETCH"
+
 // The environment variable with the options that differ in this window from
 // what a new process finds out itself, each written as name=value. Those that
 // the user has applied, but not saved, have a mark in front.
@@ -36,6 +40,7 @@
 bool in_frame = false;
 bool tab_is_new = false;
 pid_t first_tab_pid = 0;
+HWND tab_to_fetch = null;
 
 static bool was_shown = false;   // whether this tab was the current one already
 static int position = TAB_BELOW;  // where in the list to open
@@ -98,13 +103,19 @@ frame_announce(HWND frame)
 
 /*
  * Find the frame that this process shall be a tab of, if any, and keep it
- * in top_wnd. Without a frame, the terminal gets a window of its own.
+ * in top_wnd. Without a frame, the terminal gets a window of its own, unless
+ * this process is only for the frame of an existing tab (see tab_to_fetch).
  *
  *   returns whether there is such a frame
  */
 bool
 tab_find_frame(void)
 {
+  char * fetch = getenv(FETCH_VARIABLE);
+  if (fetch) {
+    tab_to_fetch = (HWND)strtoul(fetch, null, 10);
+    unsetenv(FETCH_VARIABLE);
+  }
   char * variable = getenv(FRAME_VARIABLE);
   if (variable) {
     ulong handle;
@@ -191,14 +202,19 @@ use_window_options(string text)
 
 /*
  * Set the environment so that a new process becomes a tab of the same frame,
- * with the same options.
+ * or a new frame for this tab, with the same options.
  *
- *   at: its position in the list, or TAB_BELOW
+ *   at: the position of the new tab in the list, TAB_BELOW or TAB_FETCHED
  */
 void
 tab_set_environment(int at)
 {
-  setenv(FRAME_VARIABLE, asform("%lu %d", (ulong)top_wnd, at), true);
+  if (at == TAB_FETCHED) {
+    setenv(FETCH_VARIABLE, asform("%lu", (ulong)wnd), true);
+  }
+  else {
+    setenv(FRAME_VARIABLE, asform("%lu %d", (ulong)top_wnd, at), true);
+  }
 
   char * text = write_options(null, 0);
   if (text) {
@@ -478,7 +494,8 @@ move_to_frame(HWND frame, int at)
 
   position = at;
   tab_add();
-  SendMessageW(frame, WMF_SHOW, (WPARAM)tab_wnd, 0);
+  SendMessageW(frame, WMF_SHOW, (WPARAM)tab_wnd,
+               IsZoomed(old_frame) ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
   PostMessageW(old_frame, WMF_LEFT, (WPARAM)tab_wnd, (LPARAM)frame);
 }
 
@@ -565,6 +582,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WMT_MOVE:
       move_to_frame((HWND)wp, lp);
+      return true;
+    when WMT_MOVE_OUT:
+      child_fork_tab(main_argc, main_argv, null, TAB_FETCHED);
       return true;
     when WM_COPYDATA: {
       COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;

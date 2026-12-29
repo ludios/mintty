@@ -33,9 +33,17 @@
 // How often to check whether the tabs respond, in ms.
 #define WATCH_INTERVAL  1000
 
+// How long a new window waits for the tab that it was opened for, in ms.
+#define FETCH_TIMEOUT  10000
+
+// How far such a window is from the one that has the tab, to the right and down,
+// in pixels at 96 dpi; further if another window is there.
+#define CASCADE  32
+
 enum {
   TIMER_CLOSING = 1,
   TIMER_WATCH = 2,
+  TIMER_FETCH = 3,
 };
 
 // How many closed tabs can be opened again.
@@ -830,7 +838,7 @@ tell_options(HWND tab_wnd)
 /*
  * Move a tab to another window with tabs, where it becomes the current one.
  *
- *   frame: that window, which should be active already
+ *   frame: that window, which should be active already, or new
  *   position: where to put the tab in the list there
  */
 void
@@ -851,6 +859,51 @@ frame_give_tab(struct frame_tab * tab, HWND frame, int position)
     }
   }
   PostMessageW(tab->wnd, WMT_MOVE, (WPARAM)frame, position);
+}
+
+/*
+ * Return whether the top left corner of any visible window is at a position on
+ * the screen.
+ */
+static bool
+is_window_at(int x, int y)
+{
+  HWND window = null;
+  while ((window = FindWindowExW(null, window, null, null))) {
+    RECT r;
+    if (IsWindowVisible(window) && GetWindowRect(window, &r) && r.left == x && r.top == y) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
+ * Let this window, which is new, have a tab of another one. It gets the size
+ * of that window, and stays invisible until the tab is here.
+ *
+ *   tab_wnd: the tab's window
+ */
+static void
+fetch_tab(HWND tab_wnd)
+{
+  HWND frame = GetAncestor(tab_wnd, GA_ROOT);
+  WINDOWPLACEMENT place = {.length = sizeof place};
+  if (!GetWindowPlacement(frame, &place)) {
+    exit(0);  // the tab has ended just now
+  }
+  win_set_border_style();
+  place.flags = 0;
+  place.showCmd = SW_HIDE;
+  RECT * r = &place.rcNormalPosition;
+  do {
+    OffsetRect(r, scale(CASCADE), scale(CASCADE));
+  } while (is_window_at(r->left, r->top));
+  SetWindowPlacement(top_wnd, &place);
+  win_fix_position(false);
+
+  SetTimer(top_wnd, TIMER_FETCH, FETCH_TIMEOUT, null);
+  PostMessageW(frame, WMF_FETCH, (WPARAM)tab_wnd, (LPARAM)top_wnd);
 }
 
 /*
@@ -906,6 +959,10 @@ handle_command(struct frame_tab * tab, enum tab_command command)
     when TAB_MOVE_DOWN:      frame_move_tab(tab, position + 1);
     when TAB_MOVE_TOP:       frame_move_tab(tab, 0);
     when TAB_MOVE_BOTTOM:    frame_move_tab(tab, frame_tab_count - 1);
+    when TAB_MOVE_WINDOW:
+      if (frame_tab_count > 1 && responds(tab)) {
+        PostMessageW(tab->wnd, WMT_MOVE_OUT, 0, 0);
+      }
     when TAB_MUTE:
       tab->muted = !tab->muted;
       tab->unread = false;
@@ -960,6 +1017,9 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
     item(TAB_MOVE_TOP, _W("Move to to&p"), "tab-move-top", first ? MF_GRAYED : MF_ENABLED);
     //__ Context menu of the list of tabs:
     item(TAB_MOVE_BOTTOM, _W("Move to &bottom"), "tab-move-bottom", last ? MF_GRAYED : MF_ENABLED);
+    //__ Context menu of the list of tabs:
+    item(TAB_MOVE_WINDOW, _W("Move tab to new &window"), "tab-move-window",
+         frame_tab_count > 1 ? MF_ENABLED : MF_GRAYED);
     separator();
     //__ Context menu of the list of tabs:
     item(TAB_CLOSE, _W("&Close tab"), "close-tab", MF_ENABLED);
@@ -1193,6 +1253,13 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       }
       return 0;
     }
+    when WMF_FETCH: {
+      struct frame_tab * tab = tab_of((HWND)wp);
+      if (tab && frame_tab_count > 1) {
+        frame_give_tab(tab, (HWND)lp, 0);
+      }
+      return 0;
+    }
     when WMF_TELL_OPTIONS:
       tell_options((HWND)wp);
       return 0;
@@ -1302,6 +1369,12 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       if (wp == TIMER_CLOSING) {
         closing_failed();
       }
+      else if (wp == TIMER_FETCH) {
+        KillTimer(hwnd, TIMER_FETCH);
+        if (!was_shown) {
+          exit(0);  // the tab has ended, or stays where it is
+        }
+      }
       else {
         watch_tabs();
       }
@@ -1371,7 +1444,7 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
     .hCursor       = LoadCursor(null, IDC_ARROW),
     .lpszClassName = window_class,
   });
-  // The first tab gives it a size and a position.
+  // The first tab, or fetch_tab, gives it a size and a position.
   wnd = top_wnd = CreateWindowExW(0, window_class, W(APPNAME),
                                   WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                   CW_USEDEFAULT, 0, 0, 0,
@@ -1397,8 +1470,13 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
   catch_sigchld(child_ended);
   signal(SIGPIPE, SIG_IGN);  // else frame_announce would end this process if
                              // the first tab has ended already
-  frame_announce(top_wnd);
-  child_ended(0);  // it may have ended before there was a signal handler
+  if (tab_to_fetch) {
+    fetch_tab(tab_to_fetch);
+  }
+  else {
+    frame_announce(top_wnd);
+    child_ended(0);  // it may have ended before there was a signal handler
+  }
 
   // Wait with select instead of GetMessage, because Cygwin can't deliver any
   // signals to the process, not even SIGKILL, while it is in GetMessage.

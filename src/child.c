@@ -1635,8 +1635,8 @@ setenvi(char * env, int val)
 /*
   Called from Alt+F2 (or session launcher via child_launch).
     dir: the directory to start in, instead of what in_cwd says; or null
-    tab_position: where to insert it in the list of tabs, or TAB_BELOW or
-      TAB_NOWHERE
+    tab_position: where to insert it in the list of tabs, or TAB_BELOW,
+      TAB_NOWHERE or TAB_FETCHED
  */
 static void
 do_child_fork(int argc, char *argv[], int moni, bool launch, bool config_size, bool in_cwd, bool cloning, string dir, int tab_position)
@@ -1831,9 +1831,10 @@ child_fork(int argc, char *argv[], int moni, bool config_size, bool in_cwd, bool
 }
 
 /*
-  Open another tab in the frame that this one belongs to.
+  Open another tab in the frame that this one belongs to, or a new frame for
+  this tab.
     dir: the directory to start in; if empty, that of the foreground process
-    position: where to insert the tab in the list
+    position: where to insert the tab in the list, or TAB_FETCHED
  */
 void
 child_fork_tab(int argc, char *argv[], string dir, int position)

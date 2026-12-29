@@ -8,6 +8,7 @@ order in which they were opened, and the shell's current directory, such as
 The tests assume a resolution of 96 dpi, as in the winvm VM.
 """
 
+import copy
 import os
 import signal
 import subprocess
@@ -239,10 +240,41 @@ class Window(object):
         with open(self.config_path) as file:
             return file.read()
 
-    def click_row(self, row, middle=False):
-        """Click on a row of the list."""
+    def click_row(self, row, button="left"):
+        """Click on a row of the list. See winkeys.click for the button."""
         rect = self.row_rect(row)
-        winkeys.click(rect.left + 50, rect.top + ROW_HEIGHT // 2, middle)
+        winkeys.click(rect.left + 50, rect.top + ROW_HEIGHT // 2, button)
+
+    def move_to_new_window(self, row, title):
+        """Move a tab to a new window with its menu.
+
+        row: the tab's row.
+        title: the title that the new window will have.
+
+        Returns another Window for it. This one still closes all tabs at the end.
+        """
+        self.click_row(row, "right")
+        time.sleep(0.3)
+        winkeys.press("w")
+        AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != self.handle), True)
+        self.expect(title)
+        new = copy.copy(self)
+        new.handle = winkeys.foreground_window()
+        return new
+
+    def background_colours(self, seconds=1):
+        """Watch the terminal's background, and return the colours that it has, one after the other."""
+        rect = self.terminal_rect()
+        rect.left, rect.top = rect.right - 60, rect.bottom - 30
+        rect.right, rect.bottom = rect.left + 1, rect.top + 1
+        found = []
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            colour, = winkeys.colours(rect)
+            if found[-1:] != [colour]:
+                found.append(colour)
+            time.sleep(0.005)
+        return found
 
     def drag_row(self, row, target, target_row, before_release=lambda: None):
         """Drag a tab to the list of a window.
@@ -596,7 +628,7 @@ class TabTests(object):
 
     def test_Mouse_MiddleClickCloses(self):
         with Window(3) as window:
-            window.click_row(0, middle=True)
+            window.click_row(0, "middle")
             AssertEQ(wait_for(True, lambda: window.order() == [3, 2]), True)
 
     def test_Mouse_DragMoves(self):
@@ -638,6 +670,68 @@ class TabTests(object):
             window.expect("2 /usr")
             AssertEQ(wait_for(True, lambda: first in window.terminal_colours()), True)
             AssertEQ(window.order(), [2, 1, 3])
+
+    def test_MoveToNewWindow(self):
+        """The menu of a tab can move it to a new window, with another colour and the same size."""
+        first, second = (10, 60, 10), (60, 10, 10)
+        with Window(3, "BackgroundColours=10,60,10;60,10,10") as window:
+            new = window.move_to_new_window(1, "2 /tmp")
+            AssertEQ(new.background_colours()[-1], second)
+            old_rect, rect = winkeys.window_rect(window.handle), winkeys.window_rect(new.handle)
+            AssertEQ((rect.left - old_rect.left, rect.top - old_rect.top), (32, 32))
+            AssertEQ((rect.right - old_rect.right, rect.bottom - old_rect.bottom), (32, 32))
+            winkeys.type_line("cd /usr")
+            new.expect("2 /usr")
+            new.press("ctrl+t")
+            new.expect("4 /usr")
+            AssertEQ(new.background_colours(0.1), [second])
+            AssertEQ(new.order(), [4, 2])
+
+            window.activate("3 /tmp")
+            AssertEQ(window.background_colours(0.1), [first])
+            AssertEQ(window.order(), [3, 1])
+            new.activate("4 /usr")
+            new.press("ctrl+w")
+            new.expect("2 /usr")
+            new.press("ctrl+w")
+            AssertEQ(wait_for(None, lambda: winkeys.window_with_title("2 /usr")), None)
+            window.activate("3 /tmp")
+
+    def test_MoveToNewWindow_KeepsOptions(self):
+        """The new window begins with what the user has changed in the old one."""
+        with Window(2) as window:
+            window.apply_high_transparency()
+            new = window.move_to_new_window(0, "1 /tmp")
+            changed = 255 - 48
+            AssertEQ(wait_for(changed, lambda: winkeys.opacity(new.handle)), changed)
+            new.press("ctrl+t")
+            new.expect("3 /tmp")
+            AssertEQ(winkeys.opacity(new.handle), changed)
+
+    def test_MoveToNewWindow_Cascade(self):
+        """Several new windows don't lie exactly on top of each other."""
+        with Window(3) as window:
+            start = winkeys.window_rect(window.handle)
+            for number in (1, 2):
+                window.activate("3 /tmp")
+                new = window.move_to_new_window(0, "%d /tmp" % number)
+                rect = winkeys.window_rect(new.handle)
+                AssertEQ((rect.left - start.left, rect.top - start.top), (32 * number, 32 * number))
+
+    def test_MoveToNewWindow_OnlyTab(self):
+        """That would only replace the window, so it does nothing."""
+        with Window(1, "TabKeys=C+M:tab-move-window") as window:
+            window.press("ctrl+m")
+            time.sleep(1)
+            AssertEQ(winkeys.foreground_window(), window.handle)
+            AssertEQ(window.order(), [1])
+            window.press("ctrl+t")
+            window.expect("2 /tmp")
+            window.press("ctrl+m")
+            wait_for(True, lambda: winkeys.foreground_window() != window.handle)
+            window.expect("2 /tmp")
+            AssertTrue(winkeys.foreground_window() != window.handle)
+            AssertEQ(winkeys.window_title(window.handle), "1 /tmp")
 
     def test_MoveToOtherWindow_LastTab(self):
         """A window closes when its last tab moves to another one."""

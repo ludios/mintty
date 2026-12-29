@@ -108,6 +108,8 @@ extern void set_dpi_auto_scaling(bool on);
 extern void win_update_transparency(int transparency, bool opaque);
 extern void win_update_backdrop(bool blur, bool glass);
 extern void win_publish_background(void);
+extern void win_fix_position(bool scrollbar);
+extern void win_set_border_style(void);
 extern void win_set_window_theme(HWND w, bool dark);
 extern void win_leave_fullscreen(void);
 extern void win_leave_frame(wstring title);

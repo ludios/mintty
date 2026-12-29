@@ -12,6 +12,7 @@ INPUT_KEYBOARD = 1
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
+MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x0008, 0x0010
 MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP = 0x0020, 0x0040
 SRCCOPY = 0x00CC0020
 MAPVK_VK_TO_VSC = 0
@@ -196,11 +197,16 @@ def double_click(x, y):
     click(x, y)
 
 
-def click(x, y, middle=False):
-    """Click at a position on the screen, with the left or middle button."""
+def click(x, y, button="left"):
+    """Click at a position on the screen, with the "left", "middle" or "right" button."""
+    down, up = {
+        "left": (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+        "middle": (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+        "right": (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+    }[button]
     user32.SetCursorPos(x, y)
-    user32.mouse_event(MOUSEEVENTF_MIDDLEDOWN if middle else MOUSEEVENTF_LEFTDOWN, 0, 0, 0, None)
-    user32.mouse_event(MOUSEEVENTF_MIDDLEUP if middle else MOUSEEVENTF_LEFTUP, 0, 0, 0, None)
+    user32.mouse_event(down, 0, 0, 0, None)
+    user32.mouse_event(up, 0, 0, 0, None)
 
 
 def drag(start, end, modifiers=(), before_release=lambda: None):

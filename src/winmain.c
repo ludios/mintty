@@ -1735,7 +1735,6 @@ horscrollto(int clip)
   horflush();
 }
 
-static void win_fix_position(bool);
 
 #ifdef try_to_hook_resizing
 static bool hor_resizing = false;
@@ -1973,7 +1972,7 @@ win_get_screen_chars(int *rows_p, int *cols_p)
   *cols_p = (fr.right - fr.left - 2 * PADDING) / cell_width;
 }
 
-static void
+void
 win_fix_position(bool scrollbar)
 {
   // DPI handling V2
@@ -2171,6 +2170,29 @@ win_update_blur_and_glass(bool opaque)
 
 // The window property with a window's background colour plus 1.
 #define BACKGROUND_PROPERTY  W("mintty-background")
+
+/*
+ * Take away from the window what the setting BorderStyle leaves out.
+ */
+void
+win_set_border_style(void)
+{
+  if (cfg.border_style == BORDER_NORMAL) {
+    return;
+  }
+  LONG style = GetWindowLong(top_wnd, GWL_STYLE);
+  if (cfg.border_style == BORDER_VOID) {
+    style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
+  }
+  else {
+    style &= ~(WS_CAPTION | WS_BORDER);
+  }
+  SetWindowLong(top_wnd, GWL_STYLE, style);
+  SetWindowPos(top_wnd, null, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
+               | SWP_NOACTIVATE);
+  trace_winsize("border_style");
+}
 
 /*
  * Let other mintty processes know which background colour this window has.
@@ -7270,11 +7292,14 @@ static int dynfonts = 0;
   }
 
   tab_find_frame();
-  if (!in_frame) {
-    choose_background();
-  }
   copy_config("main after -o", &file_cfg, &cfg);
   tab_load_options();
+  if (!in_frame) {
+    // After loading the options, because a window that is opened for a tab of
+    // another window gets the options of that one, but a colour of its own.
+    choose_background();
+    copy_config("background", &file_cfg, &cfg);
+  }
   load_configured_theme();
 
   if (!wdpresent) {  // shortcut start directory is empty
@@ -7354,8 +7379,9 @@ static int dynfonts = 0;
     setsid();  // detach child process
   }
 
-  // with tabs, this process owns the window, and a new one is the first tab
-  bool is_frame = cfg.tabs && !in_frame && cfg.window && fork_frame();
+  // with tabs, this process owns the window, and a new one is the first tab,
+  // unless there is a tab already
+  bool is_frame = tab_to_fetch || (cfg.tabs && !in_frame && cfg.window && fork_frame());
 
   // A process doesn't inherit these fonts from the one that it was forked from.
   if (!is_frame) {
@@ -8061,19 +8087,8 @@ static int dynfonts = 0;
   }
 
 
-  if (cfg.border_style != BORDER_NORMAL && !tab_is_new) {
-    LONG style = GetWindowLong(top_wnd, GWL_STYLE);
-    if (cfg.border_style == BORDER_VOID) {
-      style &= ~(WS_CAPTION | WS_BORDER | WS_THICKFRAME);
-    }
-    else {
-      style &= ~(WS_CAPTION | WS_BORDER);
-    }
-    SetWindowLong(top_wnd, GWL_STYLE, style);
-    SetWindowPos(top_wnd, null, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
-                 | SWP_NOACTIVATE);
-    trace_winsize("border_style");
+  if (!tab_is_new) {
+    win_set_border_style();
   }
 
   set_up_window();

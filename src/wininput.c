@@ -1474,6 +1474,7 @@ tab_function(tab_move_up,     TAB_MOVE_UP)
 tab_function(tab_move_down,   TAB_MOVE_DOWN)
 tab_function(tab_move_top,    TAB_MOVE_TOP)
 tab_function(tab_move_bottom, TAB_MOVE_BOTTOM)
+tab_function(tab_move_window, TAB_MOVE_WINDOW)
 tab_function(tab_mute,        TAB_MUTE)
 tab_function(tab_reopen,      TAB_REOPEN)
 tab_function(tab_close,       TAB_CLOSE)
@@ -1932,6 +1933,7 @@ static struct function_def cmd_defs[] = {
   {"tab-move-down", {.fct = tab_move_down}, 0},
   {"tab-move-top", {.fct = tab_move_top}, 0},
   {"tab-move-bottom", {.fct = tab_move_bottom}, 0},
+  {"tab-move-window", {.fct = tab_move_window}, 0},
   {"tab-mute", {.fct = tab_mute}, 0},
 
   {"hor-left-1", {.fct = hor_left_1}, 0},
