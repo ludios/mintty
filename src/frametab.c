@@ -491,7 +491,7 @@ move_to_frame(HWND frame, int at)
   if (config_wnd) {
     DestroyWindow(config_wnd);  // it shows, and would apply, the old options
   }
-  colour old_background = colours[BG_COLOUR_I];
+  colour old_background = win_end_fade();
   use_window_options(told_options);
   win_fade_background(old_background, IsWindowVisible(frame) ? 0 : OPENING_TIME);
   win_change_dpi(win_get_dpi(frame));

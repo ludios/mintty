@@ -124,6 +124,9 @@ colour_between(colour a, colour b, double part)
 static void
 step(void)
 {
+  if (!fading) {
+    return;
+  }
   if (colours[BG_COLOUR_I] != shown) {
     fading = false;  // a program or the user has changed it meanwhile
     return;
@@ -173,4 +176,18 @@ colour
 win_settled_colour(colour_i i)
 {
   return fading && i == BG_COLOUR_I && colours[i] == shown ? to : colours[i];
+}
+
+/*
+ * Give the background its final colour now, if it is fading.
+ *
+ *   returns the colour that it had until now
+ */
+colour
+win_end_fade(void)
+{
+  colour current = colours[BG_COLOUR_I];
+  win_set_colour(BG_COLOUR_I, win_settled_colour(BG_COLOUR_I));
+  fading = false;
+  return current;
 }

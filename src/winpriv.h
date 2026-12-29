@@ -111,6 +111,7 @@ extern void win_publish_background(void);
 extern void win_fix_position(bool scrollbar);
 extern void win_set_border_style(void);
 extern void win_fade_background(colour old, uint delay);
+extern colour win_end_fade(void);
 extern void win_set_window_theme(HWND w, bool dark);
 extern void win_leave_fullscreen(void);
 extern void win_leave_frame(wstring title);
