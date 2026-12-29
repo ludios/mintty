@@ -8,7 +8,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 - A child window in another process shares its input queue with the parent window. If the tab's process hangs, `SetFocus`, `SetWindowPos` and the keyboard hang in the frame's process, too. `AttachThreadInput(tab, frame, false)` separates them, and keys that were pressed before that then go to the frame. But Windows only delivers them after another event (a movement of the mouse is enough, so this is easy to miss); `tell` therefore sends the release of `VK_NONAME`, a key that doesn't exist.
 - So never call a function that waits for a tab, except through `tell`, which has a time limit. In the other direction, a tab must not send (only post) what can open a menu or a dialog in the frame.
-- While `SendMessageTimeout` waits, it handles messages that other threads send, such as `WM_PARENTNOTIFY` when a tab ends. So the frame only frees a tab when it handles a posted message (`WMF_EXITED`).
+- While `SendMessageTimeout` waits, it handles messages that other threads send, such as `WM_PARENTNOTIFY` when a tab ends. So the frame only frees a tab when it handles a posted message (`WMF_EXITED`, `WMF_LEFT`).
 - `SendNotifyMessage` to another process doesn't wait either, but keeps the order with messages that are sent later. `ShowWindowAsync` doesn't.
 - Windows also separates the queues when a tab destroys a dialog that the frame owns. They must be attached again then, or the keyboard goes nowhere.
 - `IsHungAppWindow` only becomes true about 5 s after a message was left unanswered. A stopped process that isn't sent anything doesn't count as hung.
@@ -32,8 +32,8 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 ## Limits
 
-- A tab that has moved to another window keeps what was changed in the Options dialog of its previous window (e.g. the font), unless the new window has changed that, too. Only the look (`tell_options`) is taken from the new window in any case.
-- If a tab has colours on its command line, moves to another window, is closed there, and is then reopened from another tab, it has its own colours again, unless that window got its colour from `BackgroundColours`.
+- A tab that has moved to another window keeps what was changed in the Options dialog of its previous window (e.g. the font), unless the new window has changed that, too. Only the look (`frame_options`) is taken from the new window in any case. The tab's Options dialog still saves to the config file that the tab was started with, which only matters if the windows were started with different `--config` files.
+- If a tab has colours on its command line, moves to another window, is closed there, and is then reopened from another tab, it has its own colours again, unless that window got its colour from `BackgroundColours`. The other way round, found by reading the code: a session (`SessionCommands`) with colours on its command line doesn't get them if it is opened from a tab that has moved.
 - Found by reading the code: colours other than text, background and cursor (e.g. the ANSI colours) don't change when a tab moves, unless a theme sets them. Setting them again would undo those that programs have set.
 - Two windows that start at the same moment can get the same background colour from `BackgroundColours`.
 - `OSC I` (icon) doesn't change the icon of a window with tabs.
