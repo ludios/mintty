@@ -147,8 +147,8 @@ step(void)
 
 /*
  * Let the background change gradually from a colour to the one that it has
- * now. It has the first colour when this returns. If the user has turned off
- * animations in Windows, this does nothing.
+ * now. It has the first colour when this returns. This does nothing if there is
+ * a background image, or if the user has turned off animations in Windows.
  *
  *   old: the first colour
  *   delay: when to begin, in ms from now; but not before the main loop goes on
@@ -158,7 +158,8 @@ win_fade_background(colour old, uint delay)
 {
   BOOL animate = true;
   SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
-  if (!animate || old == colours[BG_COLOUR_I]) {
+  // An image would be loaded again for each step, and often hides the colour.
+  if (!animate || *cfg.background || old == colours[BG_COLOUR_I]) {
     return;
   }
   to = colours[BG_COLOUR_I];
