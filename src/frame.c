@@ -1412,7 +1412,7 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       }
       else if (wp == TIMER_FETCH) {
         KillTimer(hwnd, TIMER_FETCH);
-        if (!was_shown) {
+        if (!frame_tab_count && !new_tab_count) {
           exit(0);  // the tab has ended, or stays where it is
         }
       }
