@@ -53,8 +53,8 @@ def wait_for_window(title, closing=None):
 
     closing: a window that doesn't count, because its process was just killed.
     """
-    wait_for(True, lambda: winkeys.window_with_title(title) not in (None, closing))
-    return winkeys.window_with_title(title)
+    wait_for(True, lambda: winkeys.window_with_title(title, closing) is not None)
+    return winkeys.window_with_title(title, closing)
 
 
 def parent_process(pid):
@@ -221,6 +221,21 @@ class Window(object):
         time.sleep(0.3)
         winkeys.press("o")
         self.expect("Options")
+
+    def apply_high_transparency(self):
+        """Change an option in the Options dialog, without saving it."""
+        self.open_options()
+        time.sleep(0.3)  # a click while the dialog appears doesn't activate any window
+        winkeys.press("alt+h")
+        apply = winkeys.window_rect(winkeys.button(winkeys.foreground_window(), "Apply"))
+        winkeys.click(apply.left + 10, apply.top + 10)
+        time.sleep(0.3)
+        winkeys.press("escape")
+
+    def read_config(self):
+        """Return the text of the config file."""
+        with open(self.config_path) as file:
+            return file.read()
 
     def click_row(self, row, middle=False):
         """Click on a row of the list."""
@@ -636,10 +651,8 @@ class TabTests(object):
             other.press("ctrl+w")
             other.expect("2 /tmp")
             other.press("ctrl+shift+t")  # which only this window can know how to do
-            time.sleep(0.5)
-            winkeys.type_line("cd /etc")
-            wait_for(True, lambda: winkeys.foreground_window_title().endswith("/etc"))
-            AssertTrue(winkeys.foreground_window_title().endswith("/etc"))
+            other.expect("3 /bin")
+            AssertEQ(other.order(), [3, 2, 1])
 
     def test_MoveToOtherWindow_Escape(self):
         """Esc cancels the dragging, also over another window."""
@@ -662,11 +675,10 @@ class TabTests(object):
 
     def test_MoveToOtherWindow_KeepsOptions(self):
         """What the user has changed in the other window also counts for the tab that moves there."""
-        with Window(2) as window, Window(1, position=LOWER) as other:
-            other.open_options()
-            winkeys.press("alt+h")  # high transparency
-            winkeys.press("enter")  # save
-            other.expect("1 /tmp")
+        # The window that the tab comes from is closed first, with that tab.
+        with Window(1, position=LOWER) as other, Window(2) as window:
+            other.activate("1 /tmp")
+            other.apply_high_transparency()
             changed = 255 - 48
             AssertEQ(wait_for(changed, lambda: winkeys.opacity(other.handle)), changed)
             window.activate("2 /tmp")
@@ -675,10 +687,34 @@ class TabTests(object):
             time.sleep(0.5)
             AssertEQ(winkeys.opacity(other.handle), changed)
             AssertEQ(winkeys.opacity(window.handle), 255)
+            other.open_options()
+            winkeys.press("enter")  # save, in the config file that this tab was started with
+            other.expect("2 /tmp")
+            AssertEQ(wait_for(True, lambda: "Transparency=high\n" in window.read_config()), True)
+
+    def test_MoveToOtherWindow_Closing(self):
+        """A tab stays in its window if the other one closes at the moment when it is dropped there."""
+        with Window(2) as window:
+            def close_other():
+                # The first window only notices this after the button was released.
+                stop_process(window.frame_pid())
+                other.__exit__()
+
+            other = Window(1, position=LOWER).__enter__()
+            window.activate("2 /tmp")
+            try:
+                window.drag_row(1, other, 1, close_other)
+            finally:
+                os.kill(window.frame_pid(), signal.SIGCONT)
+            window.activate("2 /tmp")
+            winkeys.type_line("cd /usr")
+            window.expect("2 /usr")
+            AssertEQ(window.order(), [2, 1])
 
     def test_MoveToOtherWindow_Hung(self):
         """After that, neither window needs the other one, nor the tab, to respond."""
-        with Window(2) as window, Window(1, position=LOWER) as other:
+        # The window that the tab comes from is closed first, with that tab.
+        with Window(1, position=LOWER) as other, Window(2) as window:
             # After a dialog, the window attaches itself to the tab's keyboard input.
             window.activate("2 /tmp")
             window.open_options()
@@ -734,33 +770,20 @@ class TabTests(object):
             window.expect("3 /tmp")
             time.sleep(0.3)
             AssertEQ(winkeys.opacity(window.handle), changed)
-            with open(window.config_path) as file:
-                AssertEQ(file.read(), "# a comment\nTabs=yes\nTransparency=high\n")
+            AssertEQ(window.read_config(), "# a comment\nTabs=yes\nTransparency=high\n")
 
     def test_Options_SaveInNewTab(self):
         """What was applied, but not saved, in one tab can be saved from a new one."""
         with Window(1) as window:
-            window.open_options()
-            time.sleep(0.3)  # a click while the dialog appears doesn't activate any window
-            winkeys.press("alt+h")  # high transparency
-            apply = winkeys.window_rect(winkeys.button(winkeys.foreground_window(), "Apply"))
-            winkeys.click(apply.left + 10, apply.top + 10)
-            time.sleep(0.3)
-            winkeys.press("escape")
+            window.apply_high_transparency()
             window.expect("1 /tmp")
-            with open(window.config_path) as file:
-                AssertTrue("Transparency" not in file.read())
+            AssertTrue("Transparency" not in window.read_config())
             window.press("ctrl+t")
             window.expect("2 /tmp")
             window.open_options()
             winkeys.press("enter")  # save
             window.expect("2 /tmp")
-
-            def is_saved():
-                with open(window.config_path) as file:
-                    return "Transparency=high\n" in file.read()
-
-            AssertEQ(wait_for(True, is_saved), True)
+            AssertEQ(wait_for(True, lambda: "Transparency=high\n" in window.read_config()), True)
 
     def test_ListWidth_IsSaved(self):
         """Dragging the line beside the list saves only the width."""
@@ -771,6 +794,6 @@ class TabTests(object):
                 file.write("Rows=20\nNonsense=1\n")
             winkeys.drag((rect.right, rect.top + 200), (rect.right + 33, rect.top + 200))
             expected = "# a comment\nColumns=70\nTabsWidth=183\nTabs=yes\nRows=20\nNonsense=1\n"
-            AssertEQ(wait_for(expected, lambda: open(window.config_path).read()), expected)
+            AssertEQ(wait_for(expected, window.read_config), expected)
             rect = window.list_rect()
             AssertEQ(rect.right - rect.left, 183)

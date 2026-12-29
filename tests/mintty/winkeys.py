@@ -117,10 +117,14 @@ def foreground_window_title():
     return window_title(foreground_window())
 
 
-def window_with_title(title):
-    """Return a visible top-level window with a title, or None."""
+def window_with_title(title, ignored=None):
+    """Return a visible top-level window with a title, or None.
+
+    ignored: a window that isn't meant, or None.
+    """
     window = user32.FindWindowExW(None, None, None, None)
-    while window and not (user32.IsWindowVisible(window) and window_title(window) == title):
+    while window and not (window != ignored and user32.IsWindowVisible(window)
+                          and window_title(window) == title):
         window = user32.FindWindowExW(None, window, None, None)
     return window
 
