@@ -2172,7 +2172,8 @@ save_config(void)
 
 
 /*
- * Change one numeric option and save it, without a dialog.
+ * Change one numeric option and save it, without a dialog. Other options that
+ * aren't saved yet remain so.
  */
 void
 save_int_option(string name, int value)
@@ -2181,8 +2182,13 @@ save_int_option(string name, int value)
   assert(i >= 0 && (options[i].type & OPT_TYPE_MASK) == OPT_INT);
   *(int *)((void *)&cfg      + options[i].offset) = value;
   *(int *)((void *)&file_cfg + options[i].offset) = value;
+
+  bool others[lengthof(options)];
+  memcpy(others, changed_opts, sizeof others);
+  memset(changed_opts, 0, sizeof changed_opts);
   remember_changed_option("save", i);
   save_config();
+  memcpy(changed_opts, others, sizeof others);
 }
 
 
@@ -2288,14 +2294,20 @@ apply_changes(char * changes, size_t size, bool saved)
  * Change options in a process that doesn't show a terminal (yet). A theme
  * needs to be loaded again afterwards.
  *
- *   changes, size: as for apply_changes
+ *   changes, size, saved: as for apply_changes
  */
 void
-preset_changes(char * changes, size_t size)
+preset_changes(char * changes, size_t size, bool saved)
 {
   char * line = null;
   while ((line = argz_next(changes, size, line))) {
-    parse_option(&file_cfg, line, true);
+    int i = parse_option(&file_cfg, line, true);
+    if (i >= 0) {
+      remember_changed_option("preset", i);
+    }
+  }
+  if (saved) {
+    memset(changed_opts, 0, sizeof changed_opts);
   }
   copy_config("preset", &cfg, &file_cfg);
 }

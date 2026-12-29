@@ -41,8 +41,8 @@ enum {
   WMF_BACKDROP,    // sent: LPARAM: arguments for win_update_backdrop, as bits
   WMF_TRANSPARENCY,// posted: LPARAM: new transparency for all tabs
   WMF_SIDE_WIDTH,  // sent: returns the width of everything beside the terminal
-  WMF_TELL_OPTIONS,// sent by a tab that comes from another frame: let another
-                   // tab tell it the options of the window
+  WMF_TELL_OPTIONS,// sent by a tab that comes from another frame: tell it the
+                   // options of this window, with COPY_WINDOW_OPTIONS
   WMF_LEFT,        // posted: the tab has moved to another frame;
                    // LPARAM: that frame
   WMF_EXITED,      // posted by the frame to itself: the tab's window or process
@@ -70,9 +70,6 @@ enum {
                    // COPY_REOPEN, to be freed; WPARAM: its length
   WMT_MOVE,        // posted: move to another frame; WPARAM: that frame;
                    // LPARAM: position in the list there
-  WMT_TELL_OPTIONS,// sent: tell the options of the window to a tab that comes
-                   // from another frame, with COPY_WINDOW_OPTIONS;
-                   // WPARAM: that tab's window
 };
 
 #define TAB_VISIBLE  0x10000
@@ -92,7 +89,7 @@ enum {
   COPY_SAVED_OPTIONS,
     // likewise, if they are also in the config file now
   COPY_WINDOW_OPTIONS,
-    // from a tab to one that has come from another frame:
+    // from a frame to a tab that comes from another one:
     // the options of the window, as in the environment of a new tab
   COPY_HISTORY,
     // from the frame that a tab has left to the one where it is now:
@@ -139,6 +136,7 @@ enum {
 
 extern bool fork_frame(void);
 extern void frame_announce(HWND frame);
+extern char * frame_options(void);
 extern bool tab_find_frame(void);
 extern bool tab_is_shown(void);
 extern bool tab_may_resize_frame(void);

@@ -309,7 +309,7 @@ extern void finish_config(void);
 extern void copy_config(char * tag, config * dst, const config * src);
 extern void apply_config(bool save);
 extern void apply_changes(char * changes, size_t size, bool saved);
-extern void preset_changes(char * changes, size_t size);
+extern void preset_changes(char * changes, size_t size, bool saved);
 extern bool option_is_unsaved(string line);
 extern void note_unsaved_option(string line);
 extern char * configured_option(string name);

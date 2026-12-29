@@ -44,14 +44,15 @@ static bool output_unseen = false;  // whether some of that came while hidden
 static uint64_t redraw_until = 0;   // when output counts again
 
 // Which options the user has changed since the frame was opened (see
-// COPY_OPTIONS), and those of them that this tab doesn't use yet.
+// COPY_OPTIONS; the frame's process knows them, too), and those of them that
+// this tab doesn't use yet.
 static char * window_options = null;
 static size_t window_options_size = 0;
 static char * new_options = null;
 static size_t new_options_size = 0;
 static bool new_options_saved;
 
-// What another tab told with COPY_WINDOW_OPTIONS, or null.
+// What another frame told with COPY_WINDOW_OPTIONS, or null.
 static char * told_options = null;
 
 
@@ -122,23 +123,31 @@ tab_find_frame(void)
 }
 
 /*
- * Write options in the form of OPTIONS_VARIABLE.
+ * Write the options that the user has changed, for a tab that is new here.
  *
- *   options, size: the options, as in window_options
- *   returns the text, to be freed, or null if there are no options
+ *   text, size: options to begin with, as in argz_add, or null and 0; this
+ *     function changes them into the result
+ *   returns the text, in the form of OPTIONS_VARIABLE, to be freed; null if
+ *     there are no options
  */
 static char *
-write_options(char * options, size_t size)
+write_options(char * text, size_t size)
 {
-  char * text = null;
-  size_t text_size = 0;
+  void add(char * line)
+  {
+    argz_add(&text, &size, line);
+    free(line);
+  }
+
   char * line = null;
-  while ((line = argz_next(options, size, line))) {
-    argz_add(&text, &text_size,
-             option_is_unsaved(line) ? asform("%c%s", UNSAVED_MARK, line) : line);
+  while ((line = argz_next(window_options, window_options_size, line))) {
+    add(option_is_unsaved(line) ? asform("%c%s", UNSAVED_MARK, line) : strdup(line));
+  }
+  if (cfg.transparency != file_cfg.transparency) {  // which was set with keys
+    add(asform("Transparency=%d", cfg.transparency));
   }
   if (text) {
-    argz_stringify(text, text_size, OPTIONS_SEPARATOR);
+    argz_stringify(text, size, OPTIONS_SEPARATOR);
   }
   return text;
 }
@@ -167,7 +176,7 @@ use_window_options(string text)
     apply_changes(window_options, window_options_size, true);
   }
   else {
-    preset_changes(window_options, window_options_size);
+    preset_changes(window_options, window_options_size, true);
   }
   while ((line = argz_next(marked, size, line))) {
     if (*line == UNSAVED_MARK) {
@@ -175,19 +184,6 @@ use_window_options(string text)
     }
   }
   free(marked);
-}
-
-/*
- * Keep a transparency that was set with keys among the options of the window.
- */
-static void
-note_transparency(void)
-{
-  if (cfg.transparency != file_cfg.transparency) {
-    char * line = asform("Transparency=%d", cfg.transparency);
-    argz_add(&window_options, &window_options_size, line);
-    free(line);
-  }
 }
 
 /*
@@ -201,8 +197,7 @@ tab_set_environment(int at)
 {
   setenv(FRAME_VARIABLE, asform("%lu %d", (ulong)top_wnd, at), true);
 
-  note_transparency();
-  char * text = write_options(window_options, window_options_size);
+  char * text = write_options(null, 0);
   if (text) {
     setenv(OPTIONS_VARIABLE, text, true);
   }
@@ -348,7 +343,7 @@ tab_note_output(void)
 }
 
 /*
- * Remember changed options for tabs that will be opened from here.
+ * Remember changed options for tabs that will be new in this window.
  *
  *   changes, size: the options (see COPY_OPTIONS)
  */
@@ -420,13 +415,14 @@ reopen(char * data, size_t size)
 /* Moving to another frame */
 
 /*
- * Tell a tab that has come from another frame which options this window has:
- * what makes up its look, and what the user has changed here.
+ * In the frame's process, return which options a tab gets that comes from
+ * another frame: what makes up the look of this window, and what the user has
+ * changed here.
  *
- *   tab_wnd: the window of that tab
+ *   returns them in the form of OPTIONS_VARIABLE, to be freed
  */
-static void
-tell_options(HWND tab_wnd)
+char *
+frame_options(void)
 {
   static const string look[] = {
     "ForegroundColour", "BackgroundColour", "CursorColour",
@@ -440,14 +436,7 @@ tell_options(HWND tab_wnd)
     argz_add(&options, &size, line);
     free(line);
   }
-  note_transparency();
-  argz_append(&options, &size, window_options, window_options_size);
-
-  char * text = write_options(options, size);
-  SendMessageW(tab_wnd, WM_COPYDATA, (WPARAM)wnd,
-               (LPARAM)&(COPYDATASTRUCT){COPY_WINDOW_OPTIONS, strlen(text) + 1, text});
-  free(text);
-  free(options);
+  return write_options(options, size);
 }
 
 /*
@@ -568,9 +557,6 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WMT_MOVE:
       move_to_frame((HWND)wp, lp);
-      return true;
-    when WMT_TELL_OPTIONS:
-      tell_options((HWND)wp);
       return true;
     when WM_COPYDATA: {
       COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;

@@ -809,6 +809,21 @@ frame_accepts(HWND tab_wnd)
 }
 
 /*
+ * Tell a tab of another window the options that it needs in this one.
+ *
+ *   tab_wnd: the tab's window
+ */
+static void
+tell_options(HWND tab_wnd)
+{
+  char * text = frame_options();
+  SendMessageTimeoutW(tab_wnd, WM_COPYDATA, (WPARAM)top_wnd,
+                      (LPARAM)&(COPYDATASTRUCT){COPY_WINDOW_OPTIONS, strlen(text) + 1, text},
+                      SMTO_ABORTIFHUNG, TAB_TIMEOUT, null);
+  free(text);
+}
+
+/*
  * Move a tab to another window with tabs, where it becomes the current one.
  *
  *   frame: that window, which should be active already
@@ -1040,7 +1055,8 @@ receive_data(struct frame_tab * tab, COPYDATASTRUCT * data)
         tell(frame_tabs[i], WM_COPYDATA, (WPARAM)top_wnd, (LPARAM)data);
       }
     }
-    preset_changes(data->lpData, data->cbData);
+    tab_remember_options(data->lpData, data->cbData);
+    preset_changes(data->lpData, data->cbData, data->dwData == COPY_SAVED_OPTIONS);
     load_configured_theme();
     win_publish_background();
     list_reconfig();
@@ -1174,11 +1190,7 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       return 0;
     }
     when WMF_TELL_OPTIONS:
-      for (int i = 0; i < frame_tab_count; i++) {
-        if (tell(frame_tabs[i], WMT_TELL_OPTIONS, wp, 0)) {
-          break;  // they are the same in all tabs
-        }
-      }
+      tell_options((HWND)wp);
       return 0;
     when WM_PARENTNOTIFY:
       if (LOWORD(wp) == WM_DESTROY) {
