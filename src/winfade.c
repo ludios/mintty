@@ -6,8 +6,8 @@
  *
  * The colours in between are chosen in OKLCH, where equal steps look about
  * equally large: lightness, chroma (how colourful it is) and hue change at the
- * same pace. So a fade from blue to red goes through purple, and not through a
- * dull grey, as it would if red, green and blue were mixed.
+ * same pace. So a fade from blue to yellow goes through green, and not through
+ * grey, as it would if red, green and blue were mixed.
  */
 
 #include "winpriv.h"
