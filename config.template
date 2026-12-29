@@ -43,14 +43,14 @@
 #Log=/tmp/mintty.$h.%Y-%m-%d_%H-%M-%S.$p.log
 
 # add some useful actions to the extended context menu
-#CtxMenuFunctions=Reverse Video:toggle-reverse-video;\
+#CtxMenuFunctions=Reverse video:toggle-reverse-video;\
 	Status line:toggle-status-line;\
 	BiDi:toggle-bidi;\
 	ScrollLock:toggle-no-scroll;\
 	Dim margins:toggle-dim-margins;\
 	Opaque override:toggle-opaque;\
 	Send Intr:intr;\
-	New Window here:new-window-cwd;\
+	New window here:new-window-cwd;\
 	Show config files:config-log;\
 	Suspend screen saver:win-toggle-keep-screen-on;
 
