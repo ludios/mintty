@@ -68,8 +68,10 @@ static POINT press_pos;
 static bool dragging = false;
 static int drop_gap = -1;  // where a dragged tab, which can be one of another
                            // window, would go: above this row, or -1 if not here
-static HWND other_list;    // the list of another window where the tab dragged
-static int other_gap;      // from here would go, or null, and above which row
+static HWND other_list;    // the list of another window that a tab dragged from
+                           // here is over, or null
+static int other_gap;      // if so, above which row there the tab would go, or
+                           // -1 if that window doesn't take it
 
 static struct {
   bool dark;
@@ -673,21 +675,20 @@ set_other_list(HWND list)
 static void
 drag(bool scroll)
 {
-  HWND list = other_list_at_pointer();
+  // Before asking that list, because it may mark a place even if its answer
+  // comes too late.
+  set_other_list(other_list_at_pointer());
+  if (!other_list) {
+    drag_here(scroll);
+    return;
+  }
+  set_drop_gap(-1);
   DWORD_PTR place = 0;
-  if (list && frame_position_of(pressed) >= 0 && !pressed->hung) {
-    SendMessageTimeoutW(list, LIST_DRAG_OVER, (WPARAM)pressed->wnd, scroll,
+  if (frame_position_of(pressed) >= 0 && !pressed->hung) {
+    SendMessageTimeoutW(other_list, LIST_DRAG_OVER, (WPARAM)pressed->wnd, scroll,
                         SMTO_ABORTIFHUNG, LIST_TIMEOUT, &place);
   }
-  if (place) {
-    set_other_list(list);
-    other_gap = place - 1;
-    set_drop_gap(-1);
-  }
-  else {
-    set_other_list(null);
-    drag_here(scroll);
-  }
+  other_gap = place - 1;
 }
 
 static void
@@ -707,23 +708,27 @@ stop_dragging(void)
   }
 }
 
+/*
+ * Put the tab that is dragged where the mark is. If there isn't any, because
+ * another window doesn't take the tab, it stays where it is.
+ */
 static void
 drop(void)
 {
   struct frame_tab * tab = pressed;
   int row = frame_position_of(tab);
   int gap = drop_gap;
-  HWND list = other_list;
-  if (list) {
+  HWND frame = other_list && other_gap >= 0 ? GetParent(other_list) : null;
+  if (frame) {
     // Now, because stop_dragging gives the keyboard to a terminal, and Windows
     // only lets the process that has the keyboard activate another window.
-    SetForegroundWindow(GetParent(list));
+    SetForegroundWindow(frame);
   }
   stop_dragging();
-  if (row >= 0 && list) {
-    frame_give_tab(tab, GetParent(list), other_gap);
+  if (row >= 0 && frame) {
+    frame_give_tab(tab, frame, other_gap);
   }
-  else if (row >= 0) {
+  else if (row >= 0 && gap >= 0) {
     frame_move_tab(tab, gap > row ? gap - 1 : gap);
   }
 }
