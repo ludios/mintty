@@ -231,6 +231,8 @@ class Window(object):
         winkeys.click(apply.left + 10, apply.top + 10)
         time.sleep(0.3)
         winkeys.press("escape")
+        # Until then, the dialog can still take the focus away from another window.
+        AssertEQ(wait_for(self.handle, winkeys.foreground_window), self.handle)
 
     def read_config(self):
         """Return the text of the config file."""
@@ -776,7 +778,6 @@ class TabTests(object):
         """What was applied, but not saved, in one tab can be saved from a new one."""
         with Window(1) as window:
             window.apply_high_transparency()
-            window.expect("1 /tmp")
             AssertTrue("Transparency" not in window.read_config())
             window.press("ctrl+t")
             window.expect("2 /tmp")
