@@ -1833,13 +1833,15 @@ child_fork(int argc, char *argv[], int moni, bool config_size, bool in_cwd, bool
 /*
   Open another tab in the frame that this one belongs to, or a new frame for
   this tab.
-    dir: the directory to start in; if empty, that of the foreground process
+    dir: the directory to start in; if empty, that of the foreground process;
+      a new frame has no use for either
     position: where to insert the tab in the list, or TAB_FETCHED
  */
 void
 child_fork_tab(int argc, char *argv[], string dir, int position)
 {
-  do_child_fork(argc, argv, 0, false, false, true, true, dir, position);
+  bool in_cwd = position != TAB_FETCHED;
+  do_child_fork(argc, argv, 0, false, false, in_cwd, true, dir, position);
 }
 
 /*
