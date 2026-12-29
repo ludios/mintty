@@ -19,6 +19,9 @@
 // it draw again what it shows, in ms.
 #define REDRAW_TIME  500
 
+// How long to wait for another frame to say that this tab can move there, in ms.
+#define FRAME_TIMEOUT  500
+
 // The environment variable that tells a new process which frame to join, and
 // where in the list: two numbers, for example "263458 3".
 #define FRAME_VARIABLE  "MINTTY_FRAME"
@@ -441,7 +444,8 @@ frame_options(void)
 
 /*
  * Leave the frame for another one, and become the current tab there. The
- * previous frame has hidden this tab already.
+ * previous frame has hidden this tab already. If the other one doesn't take
+ * it, because it was closed just now, for example, the tab stays here.
  *
  *   frame: the other frame
  *   at: position in the list there
@@ -449,29 +453,33 @@ frame_options(void)
 static void
 move_to_frame(HWND frame, int at)
 {
-  if (!SetParent(wnd, frame)) {
-    tab_command(TAB_SELECT);  // that window was closed just now, so stay here
+  free(told_options);
+  told_options = null;
+  // The Options dialog can't be closed while a dialog that it has opened, such
+  // as the one for a colour, is open.
+  if (!config_wnd || IsWindowEnabled(config_wnd)) {
+    SendMessageTimeoutW(frame, WMF_TELL_OPTIONS, (WPARAM)wnd, 0,
+                        SMTO_ABORTIFHUNG, FRAME_TIMEOUT, null);
+  }
+  if (!told_options || !SetParent(wnd, frame)) {
+    tab_command(TAB_SELECT);
     return;
   }
   HWND old_frame = top_wnd;
+  HWND tab_wnd = wnd;  // which changes if the other frame's process ends now
   top_wnd = frame;
 
   if (config_wnd) {
     DestroyWindow(config_wnd);  // it shows, and would apply, the old options
   }
-  SendMessageW(frame, WMF_TELL_OPTIONS, (WPARAM)wnd, 0);
-  if (told_options) {
-    use_window_options(told_options);
-    free(told_options);
-    told_options = null;
-  }
+  use_window_options(told_options);
   win_change_dpi(win_get_dpi(frame));
   win_adapt_term_size(false, false);  // to another font
 
   position = at;
   tab_add();
-  SendMessageW(frame, WMF_SHOW, (WPARAM)wnd, 0);
-  PostMessageW(old_frame, WMF_LEFT, (WPARAM)wnd, (LPARAM)frame);
+  SendMessageW(frame, WMF_SHOW, (WPARAM)tab_wnd, 0);
+  PostMessageW(old_frame, WMF_LEFT, (WPARAM)tab_wnd, (LPARAM)frame);
 }
 
 
@@ -567,6 +575,7 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
         PostMessageW(wnd, WMT_REOPEN, data->cbData, (LPARAM)copy);
       }
       else if (data->dwData == COPY_WINDOW_OPTIONS) {
+        free(told_options);
         told_options = strdup(data->lpData);
       }
       else {

@@ -809,13 +809,17 @@ frame_accepts(HWND tab_wnd)
 }
 
 /*
- * Tell a tab of another window the options that it needs in this one.
+ * Tell a tab of another window the options that it needs in this one, unless
+ * it can't move here.
  *
  *   tab_wnd: the tab's window
  */
 static void
 tell_options(HWND tab_wnd)
 {
+  if (!frame_accepts(tab_wnd)) {
+    return;
+  }
   char * text = frame_options();
   SendMessageTimeoutW(tab_wnd, WM_COPYDATA, (WPARAM)top_wnd,
                       (LPARAM)&(COPYDATASTRUCT){COPY_WINDOW_OPTIONS, strlen(text) + 1, text},

@@ -41,8 +41,9 @@ enum {
   WMF_BACKDROP,    // sent: LPARAM: arguments for win_update_backdrop, as bits
   WMF_TRANSPARENCY,// posted: LPARAM: new transparency for all tabs
   WMF_SIDE_WIDTH,  // sent: returns the width of everything beside the terminal
-  WMF_TELL_OPTIONS,// sent by a tab that comes from another frame: tell it the
-                   // options of this window, with COPY_WINDOW_OPTIONS
+  WMF_TELL_OPTIONS,// sent by a tab of another frame: if it can move to this one
+                   // now, tell it the options of this window, with
+                   // COPY_WINDOW_OPTIONS
   WMF_LEFT,        // posted: the tab has moved to another frame;
                    // LPARAM: that frame
   WMF_EXITED,      // posted by the frame to itself: the tab's window or process
@@ -89,7 +90,7 @@ enum {
   COPY_SAVED_OPTIONS,
     // likewise, if they are also in the config file now
   COPY_WINDOW_OPTIONS,
-    // from a frame to a tab that comes from another one:
+    // from a frame to a tab that is about to come from another one:
     // the options of the window, as in the environment of a new tab
   COPY_HISTORY,
     // from the frame that a tab has left to the one where it is now:
