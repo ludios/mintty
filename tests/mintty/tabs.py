@@ -47,9 +47,12 @@ def wait_for(what, get, timeout=15):
     return value
 
 
-def wait_for_window(title):
-    """Return the visible top-level window with a title, once there is one, or None."""
-    wait_for(True, lambda: winkeys.window_with_title(title) is not None)
+def wait_for_window(title, closing=None):
+    """Return the visible top-level window with a title, once there is one, or None.
+
+    closing: a window that doesn't count, because its process was just killed.
+    """
+    wait_for(True, lambda: winkeys.window_with_title(title) not in (None, closing))
     return winkeys.window_with_title(title)
 
 
@@ -502,7 +505,8 @@ class TabTests(object):
         """If the process that owns the window dies, each tab gets a window of its own."""
         with Window(2) as window:
             os.kill(window.frame_pid(), 9)
-            handles = {number: wait_for_window("%d /tmp" % number) for number in (1, 2)}
+            handles = {number: wait_for_window("%d /tmp" % number, window.handle)
+                       for number in (1, 2)}
             AssertTrue(None not in handles.values())
             for number, handle in handles.items():
                 winkeys.activate(handle)
