@@ -734,6 +734,43 @@ class TabTests(object):
                 rect = winkeys.window_rect(new.handle)
                 AssertEQ((rect.left - start.left, rect.top - start.top), (32 * number, 32 * number))
 
+    def test_MoveToNewWindow_AtScreenCorner(self):
+        """There, the new windows go up and to the left, instead of all to the same place."""
+        corner = ("--position", "right", "--position", "bottom")
+        with Window(4, position="0,0", options=corner) as window:
+            rects = [winkeys.window_rect(window.handle)]
+            for number in (1, 2, 3):
+                window.activate("4 /tmp")
+                new = window.move_to_new_window(0, "%d /tmp" % number)
+                rects.append(winkeys.window_rect(new.handle))
+            for previous, rect in zip(rects, rects[1:]):
+                AssertEQ((rect.left - previous.left, rect.top - previous.top), (-32, -32))
+
+    def test_MoveToNewWindow_Maximized(self):
+        """The new window is maximized, too, and the terminal always keeps its size."""
+        with Window(2) as window:
+            normal = winkeys.window_rect(window.handle)
+            winkeys.user32.ShowWindow(window.handle, winkeys.SW_MAXIMIZE)
+            time.sleep(0.5)
+            maximized = winkeys.window_rect(window.handle)
+            sizes = window.path("sizes")
+            window.add_command("watch", "trap 'stty size >> %s' WINCH\n: > %s\n"
+                               "while :; do sleep 0.05; done" % (sizes, sizes))
+            winkeys.type_line("watch")
+            AssertEQ(wait_for(True, lambda: os.path.exists(sizes)), True)
+            new = window.move_to_new_window(1, "2 /tmp")
+            time.sleep(0.5)
+            AssertEQ(bool(winkeys.user32.IsZoomed(new.handle)), True)
+            rect = winkeys.window_rect(new.handle)
+            AssertEQ((rect.right, rect.bottom), (maximized.right, maximized.bottom))
+            with open(sizes) as file:
+                AssertEQ(file.read(), "")
+            winkeys.user32.ShowWindow(new.handle, winkeys.SW_RESTORE)
+            time.sleep(0.5)
+            rect = winkeys.window_rect(new.handle)
+            AssertEQ((rect.left - normal.left, rect.top - normal.top), (32, 32))
+            AssertEQ((rect.right - normal.right, rect.bottom - normal.bottom), (32, 32))
+
     def test_MoveToNewWindow_OnlyTab(self):
         """That would only replace the window, so it does nothing."""
         with Window(1, "TabKeys=C+M:tab-move-window") as window:

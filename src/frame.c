@@ -37,7 +37,7 @@
 #define FETCH_TIMEOUT  10000
 
 // How far such a window is from the one that has the tab, to the right and down,
-// in pixels at 96 dpi; further if another window is there.
+// in pixels at 96 dpi; further if another window is there (see cascade).
 #define CASCADE  32
 
 enum {
@@ -863,19 +863,47 @@ frame_give_tab(struct frame_tab * tab, HWND frame, int position)
 
 /*
  * Return whether the top left corner of any visible window is at a position on
- * the screen.
+ * the screen, or so close to it that the windows would look like one.
  */
 static bool
 is_window_at(int x, int y)
 {
+  int distance = scale(CASCADE) / 2;
   HWND window = null;
   while ((window = FindWindowExW(null, window, null, null))) {
     RECT r;
-    if (IsWindowVisible(window) && GetWindowRect(window, &r) && r.left == x && r.top == y) {
+    if (IsWindowVisible(window) && GetWindowRect(window, &r)
+        && abs(r.left - x) < distance && abs(r.top - y) < distance)
+    {
       return true;
     }
   }
   return false;
+}
+
+/*
+ * Move this window, which is still invisible, to the right and down until it
+ * isn't at the place of another one. Where the screen ends, go the other way.
+ */
+static void
+cascade(void)
+{
+  int step = scale(CASCADE);
+  RECT r, previous;
+  GetWindowRect(top_wnd, &r);
+  do {
+    previous = r;
+    SetWindowPos(top_wnd, null, r.left + step, r.top + step, 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    win_fix_position(false);
+    GetWindowRect(top_wnd, &r);
+    if (r.left == previous.left && r.top == previous.top) {
+      if (step < 0) {
+        break;  // the window is as large as the screen
+      }
+      step = -step;
+    }
+  } while (is_window_at(r.left, r.top));
 }
 
 /*
@@ -889,18 +917,31 @@ fetch_tab(HWND tab_wnd)
 {
   HWND frame = GetAncestor(tab_wnd, GA_ROOT);
   WINDOWPLACEMENT place = {.length = sizeof place};
-  if (!GetWindowPlacement(frame, &place)) {
+  RECT current;
+  if (!GetWindowPlacement(frame, &place) || !GetWindowRect(frame, &current)) {
     exit(0);  // the tab has ended just now
   }
+  void set_rect(RECT r)
+  {
+    SetWindowPos(top_wnd, null, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+
   win_set_border_style();
-  place.flags = 0;
-  place.showCmd = SW_HIDE;
-  RECT * r = &place.rcNormalPosition;
-  do {
-    OffsetRect(r, scale(CASCADE), scale(CASCADE));
-  } while (is_window_at(r->left, r->top));
-  SetWindowPlacement(top_wnd, &place);
-  win_fix_position(false);
+  // A window that was snapped to a side of the screen has a normal position,
+  // too, but isn't there.
+  bool maximized = IsZoomed(frame);
+  set_rect(maximized ? place.rcNormalPosition : current);
+  cascade();
+  if (maximized) {
+    // It is that large before the tab comes, so that the terminal doesn't
+    // shrink and grow again, which can cut off lines below the cursor.
+    GetWindowPlacement(top_wnd, &place);
+    SetWindowLong(top_wnd, GWL_STYLE, GetWindowLong(top_wnd, GWL_STYLE) | WS_MAXIMIZE);
+    set_rect(current);
+    place.showCmd = SW_HIDE;
+    SetWindowPlacement(top_wnd, &place);  // for when the user restores it
+  }
 
   SetTimer(top_wnd, TIMER_FETCH, FETCH_TIMEOUT, null);
   PostMessageW(frame, WMF_FETCH, (WPARAM)tab_wnd, (LPARAM)top_wnd);
