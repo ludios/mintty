@@ -1,13 +1,14 @@
 ---
 name: winvm
-description: Build mintty with Cygwin, then run, screenshot, and drive it on Windows 11, in the local QEMU/KVM VM that the winvm tool manages. Use this when a change needs a real build (linking, -Werror), a look at how mintty renders something, or a check of its behavior (replies to escape sequences, keyboard input, menus, dialogs).
+description: Build mintty with Cygwin, then run, screenshot, and drive it on Windows 11, in the QEMU/KVM VM that the winvm tool manages. Use this when a change needs a real build (linking, -Werror), a look at how mintty renders something, or a check of its behavior (replies to escape sequences, keyboard input, menus, dialogs).
 ---
 
 # Testing mintty in the Windows VM (winvm)
 
 This Linux machine has no Cygwin. Real builds and real mintty windows
 happen in a Windows 11 VM with Cygwin, which `~/code/system/winvm` manages;
-its README.md documents every command. The guest's Cygwin sshd runs inside
+its README.md documents every command. The VM runs on the machine aclank,
+and the commands below work from here. The guest's Cygwin sshd runs inside
 the logged-on desktop session, so a mintty started over SSH opens its
 window on the screen that `winvm screenshot` captures.
 
