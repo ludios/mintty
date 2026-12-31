@@ -1,6 +1,6 @@
 # Speed of pty output and sixel images
 
-This table is from before 24e3665885636c, which made it faster still (see below). Measured on 2026-12-25 in the winvm VM (Windows 11, Cygwin 3.6.12). Milliseconds per image; repeated runs differ by up to 30–50%, so interleave the builds that you compare, and use medians.
+This table is from before 24e3665885636c, which made it faster still (see below). Measured on 2026-12-25 in the winvm VM (Windows 11, Cygwin 3.6.12). Milliseconds per image; repeated runs differ by up to 30–50%, so interleave the builds that you compare, and use medians. Until 2026-12-31, the VM ran on xclank (Ryzen 9 9950X3D). Now it runs on aclank (Ryzen 9 9955HX), so measure the old build again there before you compare.
 
 | | before | with 41b631b530fd (pty) | with the new decoder too |
 |---|---|---|---|
