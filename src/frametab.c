@@ -554,9 +554,14 @@ move_to_frame(HWND frame, int at)
 void
 tab_become_tabbed(void)
 {
-  if (!in_frame && can_leave()) {
-    child_fork_tab(main_argc, main_argv, null, TAB_FETCHED);
+  if (in_frame || !can_leave()) {
+    return;
   }
+
+  if (IsIconic(top_wnd)) {
+    ShowWindow(top_wnd, SW_RESTORE);  // the frame takes its place on the screen
+  }
+  child_fork_tab(main_argc, main_argv, null, TAB_FETCHED);
 }
 
 /*

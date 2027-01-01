@@ -74,6 +74,8 @@ free_place(RECT r, HWND replaced)
   if (replaced) {
     RECT old = normal_rect(replaced);
     UnionRect(&area, &area, &old);
+    // With the list beside it, the terminal may be too wide for the screen.
+    r.left = max(r.left, r.right - (area.right - area.left));
   }
 
   void move(int distance)
@@ -104,7 +106,8 @@ free_place(RECT r, HWND replaced)
  * and a place near that.
  *
  *   narrower: how much to leave out of it on the left, for example the list of
- *     tabs, unless the other window is maximized
+ *     tabs; or if negative, how much to add there. If the other window is
+ *     maximized, this is only for when the user restores the new one.
  *   replace: whether the other window will vanish, so that its place is free
  */
 void
@@ -127,7 +130,7 @@ win_place_near(HWND other, int narrower, bool replace)
   // The window is as large as a maximized one before it is shown, so that the
   // terminal doesn't shrink and grow again, which can cut off lines below the
   // cursor.
-  RECT maximized;
+  RECT maximized = normal;
   GetWindowRect(other, &maximized);
   SetWindowLong(top_wnd, GWL_STYLE, GetWindowLong(top_wnd, GWL_STYLE) | WS_MAXIMIZE);
   set_rect(maximized);

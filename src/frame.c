@@ -944,6 +944,9 @@ become_tabless(void)
   if (!last || closing) {
     return;
   }
+  if (IsIconic(top_wnd)) {
+    ShowWindow(top_wnd, SW_RESTORE);  // the tabs take its place on the screen
+  }
   // So that it isn't told anymore whether this window is active.
   frame_current = null;
 
