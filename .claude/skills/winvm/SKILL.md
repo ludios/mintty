@@ -91,7 +91,7 @@ $W screenshot "/tmp/$N-screen.png"    # then Read that file
   dialog writes ~/.minttyrc, which every later mintty in the guest reads;
   to test saving, start mintty with `-c /tmp/$N-minttyrc`, so that it
   saves to that file instead.
-- The screen is 1920x1080, and Read may show you a scaled-down copy. To
+- The screen is 3840x2160, and Read may show you a scaled-down copy. To
   look closer, or to get exact pixel coordinates for `click`, crop it (here
   600x200 pixels from the top left corner, enlarged twice):
   `nix run nixpkgs#imagemagick -- /tmp/$N-screen.png -crop 600x200+0+0 +repage -scale 200% /tmp/$N-crop.png`.
