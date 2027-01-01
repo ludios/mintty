@@ -10,6 +10,7 @@
 	- Upstream's own tabs were removed (1529e57227bd): `TabBar`, `NewTabs`, `SessionGeomSync`, `src/wintab.c`. The list of windows in the context menu stays.
 	- "dw about agents, I really just care about 'new output of any sort' for now": any output in a tab that isn't shown makes its title red, and the duration counts from the last output. Viewing a tab clears its red, also when the user only pages through ("that's fine"). So there is no OSC 7501 yet; for what it would bring, see `Terminal features that mintty lacks.md`.
 	- After closing a tab, the next one in the list is shown, not the one used last.
+	- "Become tabless" in the context menu of the list (2027-01-01): "it should disperse the tabs into new windows which do not have a tab bar; background color should be picked at random again if that's configured"; "then 'Become tabbed' in the top-left-corner window menu". The colours aren't really random: they follow the rule of `BackgroundColours`.
 	- Tabs can be dragged between windows; "the moved tab should take the color of the destination window" (2026-12-29).
 	- Windows of an older build needn't work together with new ones: "I'll just restart them all" (2026-12-29).
 	- Starting mintty while a window is open makes a new window with its own list.

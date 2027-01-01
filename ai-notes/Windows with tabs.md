@@ -1,6 +1,6 @@
 # Windows with tabs
 
-How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (the process that owns the window), `src/framelist.c` (the list), `src/frametab.c` (a tab's side). What the user wants: `Decisions by the user.md`. Tests: `tests/mintty/tabs.py`. `test_Mouse_ClickRemovesSelection` fails now and then, because its double-click doesn't select anything (3 of 24 runs on 2026-12-28); the reason isn't known.
+How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (the process that owns the window), `src/framelist.c` (the list), `src/frametab.c` (a tab's side). What the user wants: `Decisions by the user.md`. Tests: `tests/mintty/tabs.py`. `test_Mouse_ClickRemovesSelection` fails now and then, because its double-click doesn't select anything (3 of 24 runs on 2026-12-28); the reason isn't known. Since the VM has 168 dpi (2027-01-01), other tests that use the mouse fail now and then, too, because a click or a drag has no effect: `test_Mouse_MiddleClickCloses`, `test_MoveToOtherWindow` and `test_MoveToNewWindow_AtScreenCorner` in 5 of 30 runs before "Become tabless" was added, and in 2 of 27 after that.
 
 `top_wnd` is the top-level window and `wnd` the terminal's window. Code that comes from upstream says `wnd` for both, so each new use of `wnd` from there must be checked: titles, icons, taskbar, menus, moving and sizing belong to `top_wnd`.
 
@@ -12,7 +12,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - `SendNotifyMessage` to another process doesn't wait either, but keeps the order with messages that are sent later. `ShowWindowAsync` doesn't.
 - Windows also separates the queues when a tab destroys a dialog that the frame owns. They must be attached again then, or the keyboard goes nowhere.
 - `IsHungAppWindow` only becomes true about 5 s after a message was left unanswered. A stopped process that isn't sent anything doesn't count as hung.
-- When the frame's process dies, Windows sends its child windows nothing but `WM_NCDESTROY`. A tab then opens a window of its own (`win_leave_frame`). The timers of the old window and messages to it are lost, so timers and the wake-up for output use a window that is never shown (`win_helper_window`).
+- When the frame's process dies, Windows sends its child windows nothing but `WM_NCDESTROY`. A tab then opens a window of its own (`win_replace_window`). The timers of the old window and messages to it are lost, so timers and the wake-up for output use a window that is never shown (`win_helper_window`).
 - A child window gets `WM_MOUSEACTIVATE` for each click, not only for the one that activates the window.
 - Cygwin can't deliver a signal while the main thread waits in `GetMessage`, in a menu, or in `SendMessage` to another process. The frame's main loop uses `select` on `/dev/windows` therefore. A process that is stuck there can't be killed with `kill -9` either; PowerShell's `Stop-Process` can do it.
 - Fonts added with `AddFontResourceEx(FR_PRIVATE)` and libraries loaded with `LoadLibrary` are missing after a Cygwin `fork`.
@@ -44,7 +44,20 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - The new window has its final size before the tab joins it, even if it will be maximized. Otherwise the terminal shrinks and grows again on the way. `WS_MAXIMIZE` can be set for this while the window is hidden, but the size to restore must then be given with `SetWindowPlacement`.
 - A new window for a tab of a full-screen window is maximized, not full-screen.
 
+## "Become tabless" and "Become tabbed"
+
+- The user asked for both (see `Decisions by the user.md`). The terminal keeps its window (`wnd`) both ways, which goes out of the frame (`win_leave_frame`) or into one (`win_enter_frame`) with `SetParent`. So nothing that belongs to that window has to be made again: clipboard listener, drop target, input method, search bar.
+- "Become tabbed" is the same as moving a tab to a new window: the terminal starts a process that opens a frame, and `fetch_tab` lets the terminal come. Only, the new frame takes the place and the colour of the window that it replaces, and is already visible behind it meanwhile. Otherwise, one sees the desktop for 250 to 450 ms (measured).
+- The terminal keeps its size and its place on the screen: the width of the list is taken off the window on the left, or added there. A maximized window stays as it is, so the terminal gets wider or narrower.
+- While a top-level window goes into a frame, it loses its title bar and borders before the frame gives it its size. Without the exception for `WM_SIZE` in `tab_proc`, the program in the terminal gets a `SIGWINCH`.
+- A new top-level window is white at first. `win_show_drawn` hides it from the screen (`DWMWA_CLOAK`) until everything is drawn. `RedrawWindow` isn't enough for a terminal: `win_paint` leaves out the text and its background while an update is pending, so `win_update_now` must follow. Checked by reading one pixel again and again, about every 20 ms: after that, no other colour appeared there in 30 changes.
+- `DwmFlush` is necessary after uncovering the frame, or the terminal is sometimes gone before the frame is on the screen (in 2 of 3 runs, for about 30 ms).
+- Each tab chooses a colour from `BackgroundColours` by the usual rule: the first of those that the fewest windows have. The frame that it leaves doesn't count.
+
 ## Limits
+
+- "Become tabless" forgets the closed tabs that could be reopened. Both ways, a full-screen window becomes a maximized one.
+- "Become tabbed" only changes the window whose menu was used. To gather several windows, drag their tabs into one.
 
 - Found by reading the code: a new window for a tab begins with the command line of that tab. If the tab came from a window with another `--config` file, the new window gets e.g. the `BorderStyle` and `TabKeys` of that file.
 - If a tab can't move to a new window, e.g. because its Options dialog has a colour chooser open, that window stays invisible for 10 s and then ends. Until then, `win_switch` and `BackgroundColours` still count it.
