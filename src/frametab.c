@@ -616,7 +616,8 @@ bool
 tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
 {
   static wchar * title = null;  // Windows forgets it before WM_NCDESTROY
-  if (!in_frame && message != WMT_MOVE
+  // WMT_OPTIONS can still come from the time in a frame.
+  if (!in_frame && message != WMT_MOVE && message != WMT_OPTIONS
       && !(message == WM_COPYDATA && ((COPYDATASTRUCT *)lp)->dwData == COPY_WINDOW_OPTIONS))
   {
     return false;

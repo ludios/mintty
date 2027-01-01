@@ -414,5 +414,6 @@ win_paint_exclude_search(HDC dc)
 bool
 win_search_visible(void)
 {
-  return IsWindowVisible(search_wnd);
+  // IsWindowVisible would be false while the terminal's window is hidden
+  return GetWindowLong(search_wnd, GWL_STYLE) & WS_VISIBLE;
 }

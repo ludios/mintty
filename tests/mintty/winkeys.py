@@ -172,6 +172,11 @@ def window_rect(window):
     return rect
 
 
+def is_on_top(window):
+    """Return whether a window is always in front of normal ones."""
+    return bool(user32.GetWindowLongW(window, -20) & 8)  # GWL_EXSTYLE, WS_EX_TOPMOST
+
+
 def opacity(window):
     """Return how opaque a window is, from 0 to 255."""
     alpha, flags = ctypes.c_ubyte(255), ctypes.c_uint(0)

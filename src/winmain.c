@@ -6736,6 +6736,7 @@ forget_frame(void)
 {
   in_frame = false;
   win_is_fullscreen = false;
+  go_fullscr_on_max = false;
   win_adjust_borders(cell_width * term.cols, cell_height * (term.rows + term.st_rows));
 }
 
@@ -6746,16 +6747,14 @@ forget_frame(void)
 void
 win_leave_frame(void)
 {
-  bool on_top = win_is_always_on_top();
+  HWND level = win_is_always_on_top() ? HWND_TOPMOST : HWND_NOTOPMOST;
   forget_frame();
   ShowWindow(wnd, SW_HIDE);
   LONG scrollbar = GetWindowLong(wnd, GWL_STYLE) & WS_VSCROLL;
   SetParent(wnd, null);
   SetWindowLong(wnd, GWL_STYLE, window_style | scrollbar);
   top_wnd = wnd;
-  if (on_top) {
-    win_toggle_on_top();
-  }
+  SetWindowPos(wnd, level, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 /*

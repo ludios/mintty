@@ -911,6 +911,16 @@ class TabTests(object):
             window.expect("2 /usr")
             AssertEQ(window.order(), [2])
 
+    def test_BecomeTabless_KeepsSearchBar(self):
+        """The terminal keeps its size, also if the search bar covers a part of the window."""
+        with Window(1) as window:
+            sizes = window.watch_size()
+            window.press("alt+f3")
+            with_bar = sizes()
+            AssertTrue(with_bar != "")
+            window.become_tabless(["1 /tmp"])
+            AssertEQ(sizes(), with_bar)
+
     def test_BecomeTabbed(self):
         """A window can get a list again. Meanwhile, the terminal keeps its size, place and colour."""
         with Window(1, "BackgroundColours=10,60,10;60,10,10") as window:
@@ -935,10 +945,10 @@ class TabTests(object):
 
     def test_BecomeTabbed_Repeatedly(self):
         """A window that began without a list can change both ways, also with keys."""
-        config = "KeyFunctions=F8:become-tabless;F9:become-tabbed"
+        config = "KeyFunctions=F7:win-toggle-always-on-top;F8:become-tabless;F9:become-tabbed"
         with Window(1, config, options=("--option", "Tabs=no")) as window:
             start = winkeys.window_rect(window.handle)
-            for _ in range(3):
+            for on_top in (True, False, True):
                 before = window.handle
                 window.press("f9")
                 winkeys.press("f9")  # which must not open another window
@@ -946,10 +956,12 @@ class TabTests(object):
                 window.expect("1 /tmp")
                 window = window.with_handle(winkeys.foreground_window())
                 AssertEQ(window.order(), [1])
+                window.press("f7")
                 window.press("f8")
                 AssertEQ(wait_for(before, winkeys.foreground_window), before)
                 window = window.with_handle(before)
                 AssertEQ(edges(winkeys.window_rect(window.handle)), edges(start))
+                AssertEQ(winkeys.is_on_top(window.handle), on_top)
             window.press("f9")
             AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != before), True)
             window.expect("1 /tmp")
