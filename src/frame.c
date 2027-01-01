@@ -867,7 +867,7 @@ frame_give_tab(struct frame_tab * tab, HWND frame, int position)
 
 /*
  * Let this window, which is new, have a tab of another one, or replace a window
- * without a list. It stays invisible until the tab is here.
+ * without a list. A window for a tab stays invisible until the tab is here.
  *
  *   tab_wnd: the window of the tab, or the one to replace
  */

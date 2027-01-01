@@ -1,6 +1,6 @@
 # Windows with tabs
 
-How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (the process that owns the window), `src/framelist.c` (the list), `src/frametab.c` (a tab's side). What the user wants: `Decisions by the user.md`. Tests: `tests/mintty/tabs.py`. `test_Mouse_ClickRemovesSelection` fails now and then, because its double-click doesn't select anything (3 of 24 runs on 2026-12-28); the reason isn't known. Since the VM has 168 dpi (2027-01-01), other tests that use the mouse fail now and then, too, because a click or a drag has no effect: `test_Mouse_MiddleClickCloses`, `test_MoveToOtherWindow` and `test_MoveToNewWindow_AtScreenCorner` in 5 of 30 runs before "Become tabless" was added, and in 2 of 27 after that.
+How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (the process that owns the window), `src/framelist.c` (the list), `src/frametab.c` (a tab's side). What the user wants: `Decisions by the user.md`. Tests: `tests/mintty/tabs.py`. `test_Mouse_ClickRemovesSelection` fails now and then, because its double-click doesn't select anything (3 of 24 runs on 2026-12-28); the reason isn't known. Since the VM has 168 dpi (2027-01-01), other tests that use the mouse fail now and then, too, because a click or a drag has no effect: `test_Mouse_MiddleClickCloses`, `test_MoveToOtherWindow` and `test_MoveToNewWindow_AtScreenCorner`. Each of them ran 10 times before "Become tabless" was added (5 of these 30 failed), and 9 times after that (2 of 27).
 
 `top_wnd` is the top-level window and `wnd` the terminal's window. Code that comes from upstream says `wnd` for both, so each new use of `wnd` from there must be checked: titles, icons, taskbar, menus, moving and sizing belong to `top_wnd`.
 
@@ -8,7 +8,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 - A child window in another process shares its input queue with the parent window. If the tab's process hangs, `SetFocus`, `SetWindowPos` and the keyboard hang in the frame's process, too. `AttachThreadInput(tab, frame, false)` separates them, and keys that were pressed before that then go to the frame. But Windows only delivers them after another event (a movement of the mouse is enough, so this is easy to miss); `tell` therefore sends the release of `VK_NONAME`, a key that doesn't exist.
 - So never call a function that waits for a tab, except through `tell`, which has a time limit. In the other direction, a tab must not send (only post) what can open a menu or a dialog in the frame.
-- While `SendMessageTimeout` waits, it handles messages that other threads send, such as `WM_PARENTNOTIFY` when a tab ends. So the frame only frees a tab when it handles a posted message (`WMF_EXITED`, `WMF_LEFT`).
+- While `SendMessageTimeout` waits, it handles messages that other threads send, such as `WM_PARENTNOTIFY` when a tab ends. So the frame only frees a tab when it handles a posted message (`WMF_EXITED`, `WMF_LEFT`), or in `release_tab`, which also only runs while nothing waits for a tab.
 - `SendNotifyMessage` to another process doesn't wait either, but keeps the order with messages that are sent later. `ShowWindowAsync` doesn't.
 - Windows also separates the queues when a tab destroys a dialog that the frame owns. They must be attached again then, or the keyboard goes nowhere.
 - `IsHungAppWindow` only becomes true about 5 s after a message was left unanswered. A stopped process that isn't sent anything doesn't count as hung.
@@ -40,7 +40,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 
 ## Where a tab's new window opens
 
-- Measured (2026-12-29, Windows 11): after Win+Left, `GetWindowPlacement` still returns the normal position from before, so `fetch_tab` only uses it for a maximized window, and `GetWindowRect` otherwise.
+- Measured (2026-12-29, Windows 11): after Win+Left, `GetWindowPlacement` still returns the normal position from before, so `normal_rect` (`src/winplace.c`) only uses it for a maximized window, and `GetWindowRect` otherwise.
 - The new window has its final size before the tab joins it, even if it will be maximized. Otherwise the terminal shrinks and grows again on the way. `WS_MAXIMIZE` can be set for this while the window is hidden, but the size to restore must then be given with `SetWindowPlacement`.
 - A new window for a tab of a full-screen window is maximized, not full-screen.
 
@@ -57,6 +57,9 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 ## Limits
 
 - "Become tabless" forgets the closed tabs that could be reopened. Both ways, a full-screen window becomes a maximized one.
+- A window that goes from tabless to tabbed and back is unmuted then, and has lost the horizontal scrollbar of `--horbar`.
+- With `Tabs=yes` and `Window=full`, Alt+F11 can't leave full screen (2027-01-01; also before "Become tabless" was added). Found by reading the code: the first tab isn't told that the window is in full screen, because it isn't in the list yet at that moment.
+- If the taskbar is at the top or on the left (not possible in Windows 11), windows that come from a maximized one can be off by its size when the user restores them: `rcNormalPosition` doesn't count the taskbar, but `free_place` compares it with positions on the screen.
 - "Become tabbed" only changes the window whose menu was used. To gather several windows, drag their tabs into one.
 
 - Found by reading the code: a new window for a tab begins with the command line of that tab. If the tab came from a window with another `--config` file, the new window gets e.g. the `BorderStyle` and `TabKeys` of that file.

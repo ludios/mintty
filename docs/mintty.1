@@ -801,7 +801,7 @@ Right-click on a tab: open its menu, which can also move the tab to a new window
 \fBBecome tabless\fP in that menu, or in the menu of the space below the tabs: 
 give each tab a window of its own, without a list. If the setting 
 \fBBackgroundColours\fP is used, each of them gets a colour from it again. 
-A tab that hangs stays in the window.
+A tab that hangs stays in the window. The closed tabs are forgotten.
 .en
 Double-click below the tabs: open a new tab
 .en
@@ -847,6 +847,8 @@ that are opened with the session launcher (see below) get a new tab, too.
 The window menu of a window without a list, also with \fBTabs=no\fP, has an 
 entry \fBBecome tabbed\fP, which gives the window a list with the terminal as 
 its only tab. Tabs of other windows can then be dragged there.
+(If \fBSysMenuFunctions\fP replaces that menu, the function 
+\fBbecome\-tabbed\fP can be added there.)
 
 Changes in the Options dialog apply to all tabs of the window.
 Each window can get a background colour of its own, which all of its tabs 

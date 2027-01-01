@@ -51,7 +51,7 @@ enum {
   WMF_TELL_OPTIONS,// sent by a tab of another frame: if it can move to this one
                    // now, tell it the options of this window, with
                    // COPY_WINDOW_OPTIONS
-  WMF_LEFT,        // posted: the tab has moved to another frame;
+  WMF_LEFT,        // posted: the tab has moved to another window;
                    // LPARAM: that frame, or null for a window of its own
   WMF_FETCH,       // posted by a new frame to the one that has the tab: give it
                    // that tab; LPARAM: the new frame
