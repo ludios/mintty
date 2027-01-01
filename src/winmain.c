@@ -5160,8 +5160,9 @@ static int olddelta;
         bool scale_font = (cfg.zoom_font_with_window || zoom_token > 2)
                        && (zoom_token > 0) && (GetKeyState(VK_SHIFT) & 0x80)
                        && !default_size_token
-                       // showing another tab doesn't change its font
-                       && tab_is_shown()
+                       // neither showing another tab nor leaving a frame
+                       // changes the font
+                       && GetWindowLong(wnd, GWL_STYLE) & WS_VISIBLE
                        // override font zooming to support FancyZones
                        // (#487, microsoft/PowerToys#1050)
                        && !ctrl

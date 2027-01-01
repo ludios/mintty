@@ -923,6 +923,25 @@ class TabTests(object):
             window.become_tabless(["1 /tmp"])
             AssertEQ(sizes(), with_bar)
 
+    def test_BecomeTabless_WithShift(self):
+        """Although Shift zooms the font when a window is resized, this doesn't count here."""
+        config = "KeyFunctions=S+F8:become-tabless;S+F9:become-tabbed"
+        with Window(1, config) as window:
+            winkeys.user32.ShowWindow(window.handle, winkeys.SW_MAXIMIZE)
+            time.sleep(0.5)
+            sizes = window.watch_size()
+            for _ in range(2):
+                for key in ("shift+f8", "shift+f9"):
+                    before = winkeys.foreground_window()
+                    winkeys.press(key)
+                    AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != before), True)
+                    window.expect("1 /tmp")
+                    time.sleep(0.5)
+            without_list, with_list, *again = sizes().splitlines()
+            AssertEQ(without_list.split()[0], with_list.split()[0])  # as many lines
+            AssertEQ(again, [without_list, with_list])
+            window.handle = winkeys.foreground_window()
+
     def test_BecomeTabbed(self):
         """A window can get a list again. Meanwhile, the terminal keeps its size, place and colour."""
         with Window(1, "BackgroundColours=10,60,10;60,10,10") as window:
