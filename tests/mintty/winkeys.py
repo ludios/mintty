@@ -67,6 +67,11 @@ class SCROLLINFO(ctypes.Structure):
 
 user32 = ctypes.CDLL("user32.dll")
 gdi32 = ctypes.CDLL("gdi32.dll")
+# Without this, Windows would scale the positions of windows for this process,
+# but not the positions of pixels on the screen.
+user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+user32.SetProcessDpiAwarenessContext(-4)  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+DPI = user32.GetDpiForSystem()
 user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.SendInput.restype = ctypes.c_uint
 user32.MapVirtualKeyW.argtypes = [ctypes.c_uint, ctypes.c_uint]
@@ -97,6 +102,11 @@ gdi32.BitBlt.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_void_
 gdi32.GetBitmapBits.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
 gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
 gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
+
+
+def scaled(pixels):
+    """Return how many pixels of the screen mintty uses for a size that is given for 96 dpi."""
+    return (pixels * DPI + 48) // 96
 
 
 def foreground_window():

@@ -5,7 +5,7 @@ there. Every tab runs a shell, whose title is the number of the tab, in the
 order in which they were opened, and the shell's current directory, such as
 "2 /tmp". The title of the window is that of its current tab.
 
-The tests assume a resolution of 96 dpi, as in the winvm VM.
+Sizes and positions are given for a resolution of 96 dpi; see winkeys.scaled.
 """
 
 import copy
@@ -18,9 +18,13 @@ import time
 from escutil import AssertEQ, AssertTrue
 from mintty import winkeys
 from mintty.terminal import MINTTY
+from mintty.winkeys import scaled
 
-ROW_HEIGHT = 17
-LOWER = "700,540"  # see Window
+# By the resolution, because it depends on the font that Windows uses for menus.
+# The VM has 168 dpi.
+ROW_HEIGHT = {96: 17, 168: 34}[winkeys.DPI]
+CASCADE = scaled(32)  # how far a tab's new window is from the previous one
+LOWER = (700, 540)  # see Window
 
 SCRIPT = """#!/bin/sh
 echo >> "$TABS_DIR/count"
@@ -93,11 +97,11 @@ class Window(object):
     tabs: how many tabs to open, at least one.
     options: more command-line options.
     from_shortcut: whether to start mintty from a Windows shortcut (.lnk).
-    position: where to open the window on the screen; at LOWER, it doesn't
+    position: where to open the window on the screen, as (x, y); at LOWER, it doesn't
       cover a window at the default position.
     """
 
-    def __init__(self, tabs=1, config="", options=(), from_shortcut=False, position="700,50"):
+    def __init__(self, tabs=1, config="", options=(), from_shortcut=False, position=(700, 50)):
         self.tabs = tabs
         self.config = config
         self.options = options
@@ -112,7 +116,8 @@ class Window(object):
         script = os.path.join(self.directory.name, "tab")
         with open(script, "w") as file:
             file.write(SCRIPT)
-        command = [MINTTY, "--config", self.config_path, "--position", self.position,
+        x, y = map(scaled, self.position)
+        command = [MINTTY, "--config", self.config_path, "--position", "%d,%d" % (x, y),
                    *self.options, "--exec", "sh", script]
         if self.from_shortcut:
             shortcut = self.path("mintty.lnk")
@@ -229,7 +234,7 @@ class Window(object):
         time.sleep(0.3)  # a click while the dialog appears doesn't activate any window
         winkeys.press("alt+h")
         apply = winkeys.window_rect(winkeys.button(winkeys.foreground_window(), "Apply"))
-        winkeys.click(apply.left + 10, apply.top + 10)
+        winkeys.click(apply.left + scaled(10), apply.top + scaled(10))
         time.sleep(0.3)
         winkeys.press("escape")
         # Until then, the dialog can still take the focus away from another window.
@@ -243,7 +248,7 @@ class Window(object):
     def click_row(self, row, button="left"):
         """Click on a row of the list. See winkeys.click for the button."""
         rect = self.row_rect(row)
-        winkeys.click(rect.left + 50, rect.top + ROW_HEIGHT // 2, button)
+        winkeys.click(rect.left + scaled(50), rect.top + ROW_HEIGHT // 2, button)
 
     def move_to_new_window(self, row, title):
         """Move a tab to a new window with its menu.
@@ -265,7 +270,7 @@ class Window(object):
     def background_colours(self, seconds=1.5):
         """Watch the terminal's background, and return the colours that it has, one after the other."""
         rect = self.terminal_rect()
-        rect.left, rect.top = rect.right - 60, rect.bottom - 30
+        rect.left, rect.top = rect.right - scaled(60), rect.bottom - scaled(30)
         rect.right, rect.bottom = rect.left + 1, rect.top + 1
         found = []
         end = time.monotonic() + seconds
@@ -285,7 +290,8 @@ class Window(object):
         before_release: see winkeys.drag.
         """
         start, end = self.row_rect(row), target.row_rect(target_row)
-        winkeys.drag((start.left + 50, start.top + 10), (end.left + 60, end.top + 3),
+        winkeys.drag((start.left + scaled(50), start.top + scaled(10)),
+                     (end.left + scaled(60), end.top + scaled(3)),
                      before_release=before_release)
 
     def activate(self, title):
@@ -599,7 +605,7 @@ class TabTests(object):
             winkeys.double_click(rect.left + 5, rect.top + 10)  # on the prompt
             AssertEQ(wait_for(True, lambda: blue in window.terminal_colours()), True)
             time.sleep(1)  # so that the next click isn't the third of a series
-            winkeys.click(rect.right - 60, rect.bottom - 30)
+            winkeys.click(rect.right - scaled(60), rect.bottom - scaled(30))
             AssertEQ(wait_for(False, lambda: blue in window.terminal_colours()), False)
 
     def test_Mouse_CtrlAltDragMovesWindow(self):
@@ -622,7 +628,7 @@ class TabTests(object):
             AssertEQ(wait_for(True, lambda: winkeys.scroll_position(terminal) > 100), True)
             before, end = winkeys.window_rect(window.handle), winkeys.scroll_position(terminal)
             rect = window.terminal_rect()
-            winkeys.click(rect.right - 8, rect.top + 8)  # the arrow at the top
+            winkeys.click(rect.right - scaled(8), rect.top + scaled(8))  # the arrow at the top
             AssertEQ(wait_for(end - 1, lambda: winkeys.scroll_position(terminal)), end - 1)
             AssertEQ(winkeys.window_rect(window.handle).left, before.left)
 
@@ -634,7 +640,8 @@ class TabTests(object):
     def test_Mouse_DragMoves(self):
         with Window(4) as window:
             first, last = window.row_rect(0), window.row_rect(2)
-            winkeys.drag((first.left + 50, first.top + 10), (last.left + 50, last.bottom - 3))
+            winkeys.drag((first.left + scaled(50), first.top + scaled(10)),
+                         (last.left + scaled(50), last.bottom - scaled(3)))
             window.expect("1 /tmp")
             AssertEQ(window.order(), [1, 4, 2, 3])
 
@@ -695,8 +702,8 @@ class TabTests(object):
             new = window.move_to_new_window(1, "2 /tmp")
             AssertEQ(new.background_colours()[-1], second)
             old_rect, rect = winkeys.window_rect(window.handle), winkeys.window_rect(new.handle)
-            AssertEQ((rect.left - old_rect.left, rect.top - old_rect.top), (32, 32))
-            AssertEQ((rect.right - old_rect.right, rect.bottom - old_rect.bottom), (32, 32))
+            AssertEQ((rect.left - old_rect.left, rect.top - old_rect.top), (CASCADE, CASCADE))
+            AssertEQ((rect.right - old_rect.right, rect.bottom - old_rect.bottom), (CASCADE, CASCADE))
             winkeys.type_line("cd /usr")
             new.expect("2 /usr")
             new.press("ctrl+t")
@@ -733,19 +740,20 @@ class TabTests(object):
                 window.activate("3 /tmp")
                 new = window.move_to_new_window(0, "%d /tmp" % number)
                 rect = winkeys.window_rect(new.handle)
-                AssertEQ((rect.left - start.left, rect.top - start.top), (32 * number, 32 * number))
+                distance = number * CASCADE
+                AssertEQ((rect.left - start.left, rect.top - start.top), (distance, distance))
 
     def test_MoveToNewWindow_AtScreenCorner(self):
         """There, the new windows go up and to the left, instead of all to the same place."""
         corner = ("--position", "right", "--position", "bottom")
-        with Window(4, position="0,0", options=corner) as window:
+        with Window(4, position=(0, 0), options=corner) as window:
             rects = [winkeys.window_rect(window.handle)]
             for number in (1, 2, 3):
                 window.activate("4 /tmp")
                 new = window.move_to_new_window(0, "%d /tmp" % number)
                 rects.append(winkeys.window_rect(new.handle))
             for previous, rect in zip(rects, rects[1:]):
-                AssertEQ((rect.left - previous.left, rect.top - previous.top), (-32, -32))
+                AssertEQ((rect.left - previous.left, rect.top - previous.top), (-CASCADE, -CASCADE))
 
     def test_MoveToNewWindow_Maximized(self):
         """The new window is maximized, too, and the terminal always keeps its size."""
@@ -769,8 +777,8 @@ class TabTests(object):
             winkeys.user32.ShowWindow(new.handle, winkeys.SW_RESTORE)
             time.sleep(0.5)
             rect = winkeys.window_rect(new.handle)
-            AssertEQ((rect.left - normal.left, rect.top - normal.top), (32, 32))
-            AssertEQ((rect.right - normal.right, rect.bottom - normal.bottom), (32, 32))
+            AssertEQ((rect.left - normal.left, rect.top - normal.top), (CASCADE, CASCADE))
+            AssertEQ((rect.right - normal.right, rect.bottom - normal.bottom), (CASCADE, CASCADE))
 
     def test_MoveToNewWindow_OnlyTab(self):
         """That would only replace the window, so it does nothing."""
@@ -938,11 +946,11 @@ class TabTests(object):
         """Dragging the line beside the list saves only the width."""
         with Window(1, "# a comment\nColumns=70\nTabsWidth=150") as window:
             rect = window.list_rect()
-            AssertEQ(rect.right - rect.left, 150)
+            AssertEQ(rect.right - rect.left, scaled(150))
             with open(window.config_path, "a") as file:
                 file.write("Rows=20\nNonsense=1\n")
-            winkeys.drag((rect.right, rect.top + 200), (rect.right + 33, rect.top + 200))
+            winkeys.drag((rect.right, rect.top + 200), (rect.left + scaled(183), rect.top + 200))
             expected = "# a comment\nColumns=70\nTabsWidth=183\nTabs=yes\nRows=20\nNonsense=1\n"
             AssertEQ(wait_for(expected, window.read_config), expected)
             rect = window.list_rect()
-            AssertEQ(rect.right - rect.left, 183)
+            AssertEQ(rect.right - rect.left, scaled(183))
