@@ -33,6 +33,10 @@
 // How often to check whether the tabs respond, in ms.
 #define WATCH_INTERVAL  1000
 
+// How long to wait at most until a tab has left for a window of its own, in ms.
+// The tab also draws that window meanwhile.
+#define LEAVING_TIMEOUT  5000
+
 // How long a new window waits for the tab that it was opened for, in ms.
 #define FETCH_TIMEOUT  10000
 
@@ -920,6 +924,7 @@ tab_left(struct frame_tab * tab, HWND frame)
  * Let a tab go on in a window of its own, without a list, if it responds and
  * can leave. This must not be called while something waits for a tab.
  *
+ *   tab: it must be in the list
  *   activate: whether that becomes the active window
  *   returns whether the tab has left, and is freed
  */
@@ -929,7 +934,8 @@ release_tab(struct frame_tab * tab, bool activate)
   if (!responds(tab)) {
     return false;
   }
-  tell(tab, WMT_LEAVE, terminal_rect().left, activate);
+  SendMessageTimeoutW(tab->wnd, WMT_LEAVE, terminal_rect().left, activate,
+                      SMTO_ABORTIFHUNG, LEAVING_TIMEOUT, null);
   if (GetAncestor(tab->wnd, GA_PARENT) == top_wnd) {
     return false;  // if it is only slow, WMF_LEFT will come
   }
@@ -965,6 +971,7 @@ become_tabless(void)
     last = null;
   }
   if (frame_tab_count) {
+    win_publish_background();  // a tab that left has published its new colour
     frame_show_tab(last ?: frame_tabs[0]);
   }
 }

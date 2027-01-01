@@ -6707,7 +6707,6 @@ set_up_top_window(void)
   win_init_menus(false);
   win_note_opening();
   configure_taskbar(app_id);
-  win_publish_background();
 }
 
 /*
@@ -6719,6 +6718,7 @@ void
 win_show_without_frame(bool activate)
 {
   set_up_top_window();
+  win_publish_background();
   win_dark_mode(wnd);
   win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
   win_show_drawn(HWND_TOP, win_update_now);  // win_paint leaves out a pending update
@@ -7975,6 +7975,7 @@ static int dynfonts = 0;
                           x, y, width - horsqueeze(), height + horex('w'),
                           null, null, inst, null);
     top_wnd = wnd;
+    win_publish_background();
   }
   trace_winsize("createwindow");
   if (horbar) {
