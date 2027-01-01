@@ -452,7 +452,19 @@ reopen(char * data, size_t size)
 }
 
 
-/* Moving to another frame */
+/* Moving to another window */
+
+/*
+ * Return whether this tab can leave its frame now. If so, it must close the
+ * Options dialog, which belongs to that window.
+ */
+static bool
+can_leave(void)
+{
+  // The dialog can't be closed while a dialog that it has opened, such as the
+  // one for a colour, is open.
+  return !config_wnd || IsWindowEnabled(config_wnd);
+}
 
 /*
  * In the frame's process, return which options a tab gets that comes from
@@ -492,9 +504,7 @@ move_to_frame(HWND frame, int at)
 {
   free(told_options);
   told_options = null;
-  // The Options dialog can't be closed while a dialog that it has opened, such
-  // as the one for a colour, is open.
-  if (!config_wnd || IsWindowEnabled(config_wnd)) {
+  if (can_leave()) {
     SendMessageTimeoutW(frame, WMF_TELL_OPTIONS, (WPARAM)wnd, 0,
                         SMTO_ABORTIFHUNG, FRAME_TIMEOUT, null);
   }
@@ -522,6 +532,34 @@ move_to_frame(HWND frame, int at)
   PostMessageW(old_frame, WMF_LEFT, (WPARAM)tab_wnd, (LPARAM)frame);
 }
 
+/*
+ * Leave the frame for a window of its own, without a list. The terminal keeps
+ * its size, unless the frame is maximized.
+ *
+ *   side: the width of everything beside the terminal in the frame
+ *   activate: whether to make that the active window
+ */
+static void
+leave_frame(int side, bool activate)
+{
+  if (!can_leave()) {
+    return;
+  }
+  if (config_wnd) {
+    DestroyWindow(config_wnd);
+  }
+  HWND frame = top_wnd;
+  colour old_background = win_end_fade();
+  tab_choose_background();
+  win_fade_background(old_background, OPENING_TIME);
+
+  win_leave_frame();
+  win_place_near(frame, side, true);
+  win_adapt_term_size(false, false);
+  win_show_without_frame(activate);
+  PostMessageW(frame, WMF_LEFT, (WPARAM)wnd, 0);
+}
+
 
 /* Messages from the frame */
 
@@ -543,7 +581,7 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
     when WM_NCDESTROY:
       // exit_mintty clears in_frame first, so the frame's process has ended,
       // and Windows destroys this window with the frame.
-      win_leave_frame(title ?: W(""));
+      win_replace_window(title ?: W(""));
       return true;
     when WM_SETTEXT:
       delete(title);
@@ -608,6 +646,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WMT_MOVE_OUT:
       child_fork_tab(main_argc, main_argv, null, TAB_FETCHED);
+      return true;
+    when WMT_LEAVE:
+      leave_frame(wp, lp);
       return true;
     when WM_COPYDATA: {
       COPYDATASTRUCT * data = (COPYDATASTRUCT *)lp;

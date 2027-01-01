@@ -76,6 +76,7 @@ HIMC imc;
 ATOM class_atom;
 HICON large_icon = 0;
 HICON small_icon = 0;
+static wchar * app_id = 0;  // see configure_taskbar
 
 char **main_argv;
 int main_argc;
@@ -213,6 +214,7 @@ static HRESULT (WINAPI * pDwmIsCompositionEnabled)(BOOL *) = 0;
 static HRESULT (WINAPI * pDwmExtendFrameIntoClientArea)(HWND, const MARGINS *) = 0;
 static HRESULT (WINAPI * pDwmEnableBlurBehindWindow)(HWND, void *) = 0;
 static HRESULT (WINAPI * pDwmSetWindowAttribute)(HWND, DWORD, LPCVOID, DWORD) = 0;
+static HRESULT (WINAPI * pDwmFlush)(void) = 0;
 
 static HRESULT (WINAPI * pSetWindowCompositionAttribute)(HWND, void *) = 0;
 static BOOL (WINAPI * pSystemParametersInfo)(UINT, UINT, PVOID, UINT) = 0;
@@ -709,6 +711,8 @@ load_dwm_funcs(void)
       (void *)GetProcAddress(dwm, "DwmEnableBlurBehindWindow");
     pDwmSetWindowAttribute = 
       (void *)GetProcAddress(dwm, "DwmSetWindowAttribute");
+    pDwmFlush =
+      (void *)GetProcAddress(dwm, "DwmFlush");
   }
   if (user32) {
     pSetWindowCompositionAttribute =
@@ -886,7 +890,7 @@ helper_proc(HWND helper, UINT message, WPARAM wp, LPARAM lp)
 
 /*
    Return a window that is never shown. It receives what must also arrive
-   after a tab has lost its window with that of the frame (win_leave_frame):
+   after a tab has lost its window with that of the frame (win_replace_window):
    timers, and the message that there is output.
  */
 HWND
@@ -2240,7 +2244,8 @@ win_choose_background(void)
 
   BOOL CALLBACK count_window(HWND w, LPARAM unused(lp))
   {
-    colour used = (ULONG_PTR)GetPropW(w, BACKGROUND_PROPERTY);
+    // top_wnd is the frame that this terminal is about to leave, if any.
+    colour used = w == top_wnd ? 0 : (ULONG_PTR)GetPropW(w, BACKGROUND_PROPERTY);
     for (int i = 0; used && i < count; i++) {
       if (choices[i] == used - 1) {
         uses[i]++;
@@ -2277,6 +2282,39 @@ win_dark_mode(HWND w)
     // SetWindowTheme needs to be called to adjust the scrollbar
     // it causes WM_THEMECHANGED sent
     win_set_window_theme(w, dark);
+  }
+}
+
+/*
+ * Show the top-level window as soon as everything in it is drawn. With
+ * ShowWindow, it would be white at first, and appear gradually.
+ *
+ *   previous: the window that is to be in front of it, or HWND_TOP
+ *   draw_rest: draws what WM_PAINT may leave out, or null
+ */
+void
+win_show_drawn(HWND previous, void (* draw_rest)(void))
+{
+  void cloak(BOOL on)
+  {
+    if (pDwmSetWindowAttribute) {
+      pDwmSetWindowAttribute(top_wnd, 13, &on, sizeof on);  // DWMWA_CLOAK
+    }
+  }
+
+  cloak(true);
+  SetWindowPos(top_wnd, previous, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  RedrawWindow(top_wnd, null, null, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+  if (draw_rest) {
+    draw_rest();
+  }
+  if (pDwmFlush) {
+    pDwmFlush();  // wait until Windows has taken over what was drawn
+  }
+  cloak(false);
+  if (pDwmFlush) {
+    pDwmFlush();  // wait until it is on the screen
   }
 }
 
@@ -6652,37 +6690,88 @@ set_up_window(void)
       // send WM_CLIPBOARDUPDATE
       pAddClipboardFormatListener(wnd);
   }
-
-  if (!in_frame) {
-    win_init_menus(false);
-    win_note_opening();
-  }
 }
 
 /*
- * Let a terminal that was a tab go on in a window of its own.
+ * Prepare the terminal's window for being a top-level one.
+ */
+static void
+set_up_top_window(void)
+{
+  win_init_menus(false);
+  win_note_opening();
+  configure_taskbar(app_id);
+  win_publish_background();
+}
+
+/*
+ * Show the terminal's window, which isn't in a frame anymore.
  *
- *   title: for that window
+ *   activate: whether to make it the active window
  */
 void
-win_leave_frame(wstring title)
+win_show_without_frame(bool activate)
+{
+  set_up_top_window();
+  win_dark_mode(wnd);
+  win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
+  win_show_drawn(HWND_TOP, win_update_now);  // win_paint leaves out a pending update
+  if (activate) {
+    SetForegroundWindow(wnd);
+  }
+  taskbar_restore_progress();
+}
+
+/*
+ * Note that the terminal isn't in a frame anymore, and compute the style and
+ * the size of its window.
+ */
+static void
+forget_frame(void)
 {
   in_frame = false;
   win_is_fullscreen = false;
   win_adjust_borders(cell_width * term.cols, cell_height * (term.rows + term.st_rows));
+}
+
+/*
+ * Take the terminal's window out of its frame, and make it a top-level one. It
+ * is invisible then, and still needs a place.
+ */
+void
+win_leave_frame(void)
+{
+  bool on_top = win_is_always_on_top();
+  forget_frame();
+  ShowWindow(wnd, SW_HIDE);
+  LONG scrollbar = GetWindowLong(wnd, GWL_STYLE) & WS_VSCROLL;
+  SetParent(wnd, null);
+  SetWindowLong(wnd, GWL_STYLE, window_style | scrollbar);
+  top_wnd = wnd;
+  if (on_top) {
+    win_toggle_on_top();
+  }
+}
+
+/*
+ * Let the terminal go on in a new window after Windows has destroyed the
+ * previous one together with the frame.
+ *
+ *   title: for that window
+ */
+void
+win_replace_window(wstring title)
+{
+  forget_frame();
   wnd = top_wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
                                   window_class, null,
                                   window_style | (cfg.scrollbar ? WS_VSCROLL : 0),
                                   CW_USEDEFAULT, 0, width, height,
                                   null, null, inst, null);
   SetWindowTextW(wnd, title);
-  win_dark_mode(wnd);
   set_up_window();
   win_init_drop_target();
-  win_publish_background();
-  win_update_transparency(cfg.transparency, cfg.opaque_when_focused);
-  ShowWindow(wnd, SW_SHOWNOACTIVATE);
-  taskbar_restore_progress();
+  win_show_without_frame(false);
 }
 
 
@@ -7668,7 +7757,6 @@ static int dynfonts = 0;
   }
 
   // Expand AppID placeholders
-  wchar * app_id = 0;
   if (shortcut) {
     app_id = get_shortcut_appid(shortcut);
   }
@@ -7854,7 +7942,6 @@ static int dynfonts = 0;
                           null, null, inst, null);
     top_wnd = wnd;
   }
-  win_publish_background();
   trace_winsize("createwindow");
   if (horbar) {
     // fix broken height
@@ -8090,7 +8177,7 @@ static int dynfonts = 0;
 
   set_up_window();
   if (!in_frame) {
-    configure_taskbar(app_id);
+    set_up_top_window();
   }
 
   // Correct autoplacement, which likes to put part of the window under the

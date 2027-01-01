@@ -21,6 +21,9 @@
   To move to a new window, the tab starts a process that opens a frame, and that
   frame then fetches the tab (see fetch_tab).
 
+  The user can also do without the list: then each tab makes its window a
+  top-level one (see become_tabless), and the frame's process ends.
+
   In all of these processes, top_wnd is the frame. In a tab, wnd is the
   tab's own window; in the frame process, wnd is the frame, too.
 */
@@ -47,12 +50,13 @@ enum {
                    // now, tell it the options of this window, with
                    // COPY_WINDOW_OPTIONS
   WMF_LEFT,        // posted: the tab has moved to another frame;
-                   // LPARAM: that frame
+                   // LPARAM: that frame, or null for a window of its own
   WMF_FETCH,       // posted by a new frame to the one that has the tab: give it
                    // that tab; LPARAM: the new frame
   WMF_EXITED,      // posted by the frame to itself: the tab's window or process
                    // has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
+  WMF_TABLESS,     // likewise: let each tab have a window of its own
   WMF_FOCUS,       // likewise: give the keyboard to the current tab
   WMF_MENU_CLOSED, // likewise: the system menu isn't shown anymore
 
@@ -76,6 +80,9 @@ enum {
   WMT_MOVE,        // posted: move to another frame; WPARAM: that frame;
                    // LPARAM: position in the list there
   WMT_MOVE_OUT,    // posted: open a new frame, which then fetches this tab
+  WMT_LEAVE,       // sent: go on in a window of its own, without a list;
+                   // WPARAM: the width of everything beside the terminal here;
+                   // LPARAM: whether to make that the active window
 };
 
 #define TAB_VISIBLE  0x10000
@@ -123,6 +130,7 @@ enum tab_command {
   TAB_MOVE_WINDOW,    // move the tab to a new window
   TAB_MUTE,           // don't show new output of the current tab, or do so again
   TAB_REOPEN,         // open the last closed tab again
+  TAB_BECOME_TABLESS, // give each tab a window of its own, without a list
   TAB_CLOSE,
 };
 

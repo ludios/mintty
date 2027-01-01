@@ -880,7 +880,7 @@ fetch_tab(HWND tab_wnd)
  * Forget a tab that has moved to another window, after telling that window
  * what is known about the tab here.
  *
- *   frame: the other window
+ *   frame: the other window, or null if it has no list
  */
 static void
 tab_left(struct frame_tab * tab, HWND frame)
@@ -892,12 +892,65 @@ tab_left(struct frame_tab * tab, HWND frame)
                         SMTO_ABORTIFHUNG, TAB_TIMEOUT, null);
   }
 
-  struct tab_history history = {tab->last_output, tab->muted};
-  tell_frame(COPY_HISTORY, &history, sizeof history);
-  if (tab->origin) {
-    tell_frame(COPY_ORIGIN, tab->origin, tab->origin_size);
+  if (frame) {
+    struct tab_history history = {tab->last_output, tab->muted};
+    tell_frame(COPY_HISTORY, &history, sizeof history);
+    if (tab->origin) {
+      tell_frame(COPY_ORIGIN, tab->origin, tab->origin_size);
+    }
   }
   forget_tab(tab);
+}
+
+
+/*
+ * Let a tab go on in a window of its own, without a list, if it responds and
+ * can leave. This must not be called while something waits for a tab.
+ *
+ *   activate: whether that becomes the active window
+ *   returns whether the tab has left, and is freed
+ */
+static bool
+release_tab(struct frame_tab * tab, bool activate)
+{
+  if (!responds(tab)) {
+    return false;
+  }
+  tell(tab, WMT_LEAVE, terminal_rect().left, activate);
+  if (GetAncestor(tab->wnd, GA_PARENT) == top_wnd) {
+    return false;  // if it is only slow, WMF_LEFT will come
+  }
+  forget_tab(tab);
+  return true;
+}
+
+/*
+ * Let each tab go on in a window of its own. This window ends then, unless
+ * there are tabs that can't leave.
+ */
+static void
+become_tabless(void)
+{
+  struct frame_tab * last = frame_current;
+  if (!last || closing) {
+    return;
+  }
+  // So that it isn't told anymore whether this window is active.
+  frame_current = null;
+
+  // One after the other, because each tab chooses a place and a colour that the
+  // previous ones don't have. The current one goes last, and so on top.
+  for (int i = 0; i < frame_tab_count;) {
+    if (frame_tabs[i] == last || !release_tab(frame_tabs[i], false)) {
+      i++;
+    }
+  }
+  if (release_tab(last, active)) {
+    last = null;
+  }
+  if (frame_tab_count) {
+    frame_show_tab(last ?: frame_tabs[0]);
+  }
 }
 
 
@@ -938,6 +991,9 @@ handle_command(struct frame_tab * tab, enum tab_command command)
       tab->unread = false;
       list_update();
     when TAB_REOPEN:         reopen_tab();
+    when TAB_BECOME_TABLESS:
+      // later, because a tab may wait for this, or this process for a tab
+      PostMessageW(top_wnd, WMF_TABLESS, 0, 0);
     when TAB_CLOSE:          frame_close_tab(tab);
   }
 }
@@ -976,6 +1032,8 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
   //__ Context menu of the list of tabs:
   item(TAB_REOPEN, _W("Reopen closed &tab"), "reopen-tab",
        closed_count ? MF_ENABLED : MF_GRAYED);
+  //__ Context menu of the list of tabs: give each tab a window without a list
+  item(TAB_BECOME_TABLESS, _W("Become tab&less"), "become-tabless", MF_ENABLED);
   if (tab) {
     bool first = tab == frame_tabs[0];
     bool last = tab == frame_tabs[frame_tab_count - 1];
@@ -1007,6 +1065,9 @@ frame_open_menu(struct frame_tab * tab, POINT pos)
   }
   else if (id == TAB_REOPEN) {
     reopen_tab();
+  }
+  else if (id == TAB_BECOME_TABLESS) {
+    become_tabless();
   }
   else if (tab && id) {
     handle_command(tab, id);
@@ -1216,6 +1277,9 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     when WMF_CLOSE:
       end_all();
       return 0;
+    when WMF_TABLESS:
+      become_tabless();
+      return 0;
     when WMF_LEFT: {
       struct frame_tab * tab = tab_of((HWND)wp);
       if (tab) {
@@ -1421,7 +1485,7 @@ frame_main(wstring window_class, HICON large_icon, HICON small_icon, wchar * app
                                   null, null, inst, null);
   win_note_opening();
   win_publish_background();
-  dpi = win_get_dpi(top_wnd);
+  dpi = win_get_dpi(tab_to_fetch ?: top_wnd);  // which it will be near
   list_create(top_wnd);
   note_wnd = CreateWindowExW(0, W("STATIC"),
                              //__ Shown instead of the terminal of a tab whose mintty hangs

@@ -68,6 +68,11 @@ def parent_process(pid):
         return int(file.read())
 
 
+def edges(rect, move=0):
+    """Return a RECT as a tuple, moved to the right and down by a number of pixels."""
+    return tuple(edge + move for edge in (rect.left, rect.top, rect.right, rect.bottom))
+
+
 def child_process(pid):
     """Return the ID of a process that another process has started, or None."""
     for name in os.listdir("/proc"):
@@ -214,8 +219,12 @@ class Window(object):
         return rect
 
     def terminal_rect(self):
-        """Return where the current tab's terminal is on the screen."""
-        return winkeys.window_rect(winkeys.child_window(self.handle, "mintty"))  # the topmost one
+        """Return where the current tab's terminal is on the screen.
+
+        In a window without a list, this is the whole window.
+        """
+        terminal = winkeys.child_window(self.handle, "mintty")  # the topmost one
+        return winkeys.window_rect(terminal or self.handle)
 
     def terminal_colours(self):
         """Return the set of the colours in the current tab's terminal."""
@@ -263,9 +272,28 @@ class Window(object):
         winkeys.press("w")
         AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != self.handle), True)
         self.expect(title)
+        return self.with_handle(winkeys.foreground_window())
+
+    def with_handle(self, handle):
+        """Return another Window for a window that has tabs of this one."""
         new = copy.copy(self)
-        new.handle = winkeys.foreground_window()
+        new.handle = handle
         return new
+
+    def become_tabless(self, titles):
+        """Give each tab a window without a list, with the menu of the list.
+
+        titles: the titles of the tabs, from the top, but that of the current
+          one last.
+
+        Returns another Window for each title. This one still closes all tabs at the end.
+        """
+        self.click_row(0, "right")
+        time.sleep(0.3)
+        winkeys.press("l")
+        AssertEQ(wait_for(0, lambda: winkeys.user32.IsWindow(self.handle)), 0)
+        self.expect(titles[-1])
+        return [self.with_handle(wait_for_window(title)) for title in titles]
 
     def background_colours(self, seconds=1.5):
         """Watch the terminal's background, and return the colours that it has, one after the other."""
@@ -794,6 +822,66 @@ class TabTests(object):
             window.expect("2 /tmp")
             AssertTrue(winkeys.foreground_window() != window.handle)
             AssertEQ(winkeys.window_title(window.handle), "1 /tmp")
+
+    def test_BecomeTabless(self):
+        """Each tab gets a window without a list, with another colour, beside the previous one."""
+        colours = [(10, 60, 10), (60, 10, 10), (10, 10, 60)]
+        with Window(3, "BackgroundColours=10,60,10;60,10,10;10,10,60") as window:
+            window.press("ctrl+pageup")
+            window.expect("2 /tmp")
+            expected = winkeys.window_rect(window.handle)
+            expected.left += window.terminal_rect().left - window.list_rect().left
+            titles = ["1 /tmp", "3 /tmp", "2 /tmp"]
+            windows = window.become_tabless(titles)
+            AssertEQ(window.process.wait(timeout=5), 0)
+            for number in (2, 0, 1):  # the current tab is the active window already
+                new = windows[number]
+                if number < 2:
+                    new.activate(titles[number])
+                winkeys.type_line("cd /bin")
+                new.expect(titles[number].replace("tmp", "bin"))
+                AssertEQ(new.background_colours()[-1], colours[number])
+                AssertEQ(edges(winkeys.window_rect(new.handle)), edges(expected, number * CASCADE))
+                AssertEQ(winkeys.child_window(new.handle, "mintty-tabs"), None)
+            windows[0].activate("1 /bin")
+            winkeys.type_line("exit")
+            AssertEQ(wait_for(0, lambda: winkeys.user32.IsWindow(windows[0].handle)), 0)
+
+    def test_BecomeTabless_Maximized(self):
+        """The new windows are maximized, too, and don't lie on top of each other when restored."""
+        with Window(2) as window:
+            expected = winkeys.window_rect(window.handle)
+            expected.left += window.terminal_rect().left - window.list_rect().left
+            winkeys.user32.ShowWindow(window.handle, winkeys.SW_MAXIMIZE)
+            time.sleep(0.5)
+            maximized = winkeys.window_rect(window.handle)
+            windows = window.become_tabless(["1 /tmp", "2 /tmp"])
+            for number, new in enumerate(windows):
+                AssertEQ(bool(winkeys.user32.IsZoomed(new.handle)), True)
+                AssertEQ(edges(winkeys.window_rect(new.handle)), edges(maximized))
+                winkeys.user32.ShowWindow(new.handle, winkeys.SW_RESTORE)
+                time.sleep(0.5)
+                AssertEQ(edges(winkeys.window_rect(new.handle)), edges(expected, number * CASCADE))
+
+    def test_BecomeTabless_Hung(self):
+        """A tab that doesn't respond stays in the window, and goes on there later."""
+        with Window(3) as window:
+            stop_process(window.mintty_pid(2))
+            window.click_row(0, "right")
+            time.sleep(0.3)
+            winkeys.press("l")
+            others = [window.with_handle(wait_for_window(title, window.handle))
+                      for title in ("1 /tmp", "3 /tmp")]
+            AssertEQ(wait_for(others[1].handle, winkeys.foreground_window), others[1].handle)
+            others[0].activate("1 /tmp")
+            winkeys.type_line("cd /usr")
+            others[0].expect("1 /usr")
+            os.kill(window.mintty_pid(2), signal.SIGCONT)
+            window.activate("2 /tmp")
+            time.sleep(1.5)  # the window asks each second whether the tab responds
+            winkeys.type_line("cd /usr")
+            window.expect("2 /usr")
+            AssertEQ(window.order(), [2])
 
     def test_MoveToOtherWindow_LastTab(self):
         """A window closes when its last tab moves to another one."""
