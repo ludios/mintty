@@ -982,13 +982,13 @@ win_copy_as(const wchar *data, cattr *cattrs, int len, char what)
       char * html = term_get_html(level);
       char * htmlpre = "<html><!--StartFragment-->";
       char * htmlpost = "<!--EndFragment--></html>";
-      int htmldescrlen = 92;
+      size_t htmldescrlen = 92;
       char * htmlcb = asform(
              "Version:0.9\n"
-             "StartHTML:%08d\n"
-             "EndHTML:%08d\n"
-             "StartFragment:%08d\n"
-             "EndFragment:%08d\n"
+             "StartHTML:%08zu\n"
+             "EndHTML:%08zu\n"
+             "StartFragment:%08zu\n"
+             "EndFragment:%08zu\n"
              "%s%s%s",
              htmldescrlen,
              htmldescrlen + strlen(htmlpre) + strlen(html) + strlen(htmlpost),

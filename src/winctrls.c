@@ -2150,7 +2150,7 @@ dlg_fontsel_set(control *ctrl, font_spec *fs)
   char * boldstr = boldnesses[boldness];
   char * stylestr =
     fs->size ? asform(", %s%d%s", boldstr, abs(fs->size), fs->size < 0 ? "px" : "pt")
-             : asform(", %sdefault size", fs->name, boldstr);
+             : asform(", %sdefault size", boldstr);
   wchar * wstylestr = cs__utftowcs(stylestr);
   int wsize = wcslen(fs->name) + wcslen(wstylestr) + 1;
   wchar * wbuf = newn(wchar, wsize);

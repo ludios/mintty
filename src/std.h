@@ -69,7 +69,7 @@ extern int asprintf(char **, const char *, ...);
 extern int vasprintf(char **, const char *, va_list);
 #endif
 
-extern char *asform(const char *fmt, ...);
+extern char *asform(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 
 //#define WINVER 0x0500	// Windows 2000
