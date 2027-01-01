@@ -497,8 +497,8 @@ frame_options(void)
 
 /*
  * Leave the frame, if any, for another one, and become the current tab there.
- * The previous frame has hidden this tab already. If the other one doesn't take
- * it, because it was closed just now, for example, the tab stays here.
+ * The previous frame, if any, has hidden this tab already. If the other one
+ * doesn't take it, because it was closed just now, for example, it stays here.
  *
  *   frame: the other frame
  *   at: position in the list there
@@ -516,7 +516,12 @@ move_to_frame(HWND frame, int at)
   bool maximized = IsZoomed(top_wnd);
   HWND tab_wnd = wnd;  // which changes if the other frame's process ends now
   if (!told_options || !win_enter_frame(frame)) {
-    tab_command(TAB_SELECT);
+    if (in_frame) {
+      tab_command(TAB_SELECT);
+    }
+    else {
+      PostMessageW(frame, WM_CLOSE, 0, 0);  // it is new, and has no tabs
+    }
     return;
   }
 
@@ -554,7 +559,12 @@ move_to_frame(HWND frame, int at)
 void
 tab_become_tabbed(void)
 {
-  if (in_frame || !can_leave()) {
+  // While the key for this is held, don't start one process after the other.
+  static ULONGLONG previous = 0;
+  ULONGLONG now = GetTickCount64();
+  bool repeated = now - previous < 1000;
+  previous = now;
+  if (in_frame || repeated || !can_leave()) {
     return;
   }
 

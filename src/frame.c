@@ -759,7 +759,8 @@ closing_failed(void)
 }
 
 /*
- * Close the window with all its tabs, after asking if there are several.
+ * Close the window with all its tabs, after asking if there are several. A new
+ * window whose tab hasn't come has none yet.
  */
 static void
 close_all(void)
@@ -770,6 +771,9 @@ close_all(void)
   if (frame_tab_count == 1) {
     frame_close_tab(frame_tabs[0]);
     return;
+  }
+  if (!frame_tab_count && !new_tab_count) {
+    exit(0);
   }
 
   if (cfg.confirm_exit) {

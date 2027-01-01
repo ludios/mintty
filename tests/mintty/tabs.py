@@ -941,6 +941,7 @@ class TabTests(object):
             for _ in range(3):
                 before = window.handle
                 window.press("f9")
+                winkeys.press("f9")  # which must not open another window
                 AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != before), True)
                 window.expect("1 /tmp")
                 window = window.with_handle(winkeys.foreground_window())
