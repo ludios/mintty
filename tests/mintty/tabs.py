@@ -971,6 +971,12 @@ class TabTests(object):
             os.kill(window.frame_pid(), 9)
             AssertTrue(wait_for_window("1 /tmp", window.handle) is not None)
 
+    def test_BecomeTabbed_AtScreenCorner(self):
+        """The window stays there, although the window of the desktop is at the same place."""
+        with Window(1, options=("--option", "Tabs=no"), position=(0, 0)) as window:
+            tabbed = window.become_tabbed("1 /tmp")
+            AssertEQ(edges(winkeys.window_rect(tabbed.handle))[:2], (0, 0))
+
     def test_BecomeTabbed_KeepsOptions(self):
         """What the user has changed, but not saved, also counts with a list, and without one."""
         with Window(1) as window:

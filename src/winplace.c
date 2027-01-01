@@ -64,9 +64,11 @@ is_window_at(int x, int y, HWND ignored)
  *   r: where the window would be otherwise
  *   replaced: a window that will vanish, so that its place counts as free, even
  *     if a part of it is beyond the end of the screen; or null
+ *   may_cover: whether another window may be at that place, too. Then this only
+ *     makes sure that the window is on the screen.
  */
 static RECT
-free_place(RECT r, HWND replaced)
+free_place(RECT r, HWND replaced, bool may_cover)
 {
   MONITORINFO monitor = {.cbSize = sizeof monitor};
   GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &monitor);
@@ -88,7 +90,7 @@ free_place(RECT r, HWND replaced)
 
   int step = scaled_cascade();
   move(0);
-  while (is_window_at(r.left, r.top, replaced)) {
+  while (!may_cover && is_window_at(r.left, r.top, replaced)) {
     RECT previous = r;
     move(step);
     if (EqualRect(&r, &previous)) {
@@ -121,7 +123,8 @@ win_place_near(HWND other, int narrower, bool replace)
 
   RECT normal = normal_rect(other);
   normal.left += narrower;
-  normal = free_place(normal, replace ? other : null);
+  // A window that only gets a list stays where it is.
+  normal = free_place(normal, replace ? other : null, narrower < 0);
   if (!IsZoomed(other)) {
     set_rect(normal);
     return;
