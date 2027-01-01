@@ -21,8 +21,8 @@ from mintty.terminal import MINTTY
 from mintty.winkeys import scaled
 
 # By the resolution, because it depends on the font that Windows uses for menus.
-# The VM has 168 dpi.
-ROW_HEIGHT = {96: 17, 168: 34}[winkeys.DPI]
+# The VM has 168 dpi. None if it isn't known.
+ROW_HEIGHT = {96: 17, 168: 34}.get(winkeys.DPI)
 CASCADE = scaled(32)  # how far a tab's new window is from the previous one
 LOWER = (700, 540)  # see Window
 
@@ -114,6 +114,8 @@ class Window(object):
         self.position = position
 
     def __enter__(self):
+        if not ROW_HEIGHT:
+            raise RuntimeError("the height of a tab's row isn't known for %d dpi" % winkeys.DPI)
         self.directory = tempfile.TemporaryDirectory()
         self.config_path = os.path.join(self.directory.name, "config")
         with open(self.config_path, "w") as file:
