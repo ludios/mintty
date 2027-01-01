@@ -61,7 +61,9 @@ $W ssh "cd mintty-$N/src && make -j8"
   (`$W ssh 'cscript //nologo C:/Windows/System32/slmgr.vbs /xpr'` shows
   the date); after that, Windows shuts down every hour until
   `$W install --replace` makes a new VM, which deletes everything in it.
-- Without `.git`, the version stamp is the source version and the build
+- The rsync leaves out `.git`, because the build does not need it, and in a
+  linked worktree, it is a file that points to a path on this machine.
+  Without `.git`, the version stamp is the source version and the build
   time, if `src/mkvertag` is executable. Where a checkout lost that execute
   bit (git records 100755, but with `core.fileMode` false, git shows no
   change), the stamp is empty: `mintty --version` prints
