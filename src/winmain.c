@@ -4916,8 +4916,11 @@ static char * IMN[] = {
         return 0;
       }
 
-      if (wp == IMN_SETOPENSTATUS || wp == IMN_SETCONVERSIONMODE)
+      if (wp == IMN_SETOPENSTATUS || wp == IMN_SETCONVERSIONMODE) {
         term_indicate_ime(win_get_ime());
+        // move the IME window to the cursor, even if the indication stays the same
+        win_update(false);
+      }
     }
 
     when WM_IME_STARTCOMPOSITION:

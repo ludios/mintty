@@ -58,6 +58,7 @@ Sixel images
 
 Keyboard handling
   * New user-definable functions hankaku-zenkaku and 半角/全角 to toggle Japanese IME native mode (~#1391).
+  * Fix Google Japanese Input showing the text being composed in a small window at a wrong place (#1391).
 
 WSL support
   * Keep a WSLENV that is already set when starting wsl.exe, so that the variables that it lists reach WSL.

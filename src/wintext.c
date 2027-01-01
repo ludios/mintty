@@ -2228,7 +2228,7 @@ do_update(void)
     int x = term.curs.x * cell_width + PADDING;
     int y = (term.curs.y - term.disptop) * cell_height + PADDING;
     SetCaretPos(x, y);
-    if (ime_open_native) {
+    if (ImmGetOpenStatus(imc)) {
       COMPOSITIONFORM cf = {.dwStyle = CFS_POINT, .ptCurrentPos = {x, y}};
       ImmSetCompositionWindow(imc, &cf);
     }
