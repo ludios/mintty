@@ -6498,6 +6498,7 @@ void
 configure_taskbar(wchar * app_id)
 {
   if (*cfg.task_commands) {
+    jumplist_len = 0;  // a terminal comes here each time it leaves a frame
     enum_commands(cfg.task_commands, cmd_enum);
     setup_jumplist(app_id, jumplist_len, jumplist_title, jumplist_cmd, jumplist_icon, jumplist_ii);
   }
@@ -7795,7 +7796,7 @@ static int dynfonts = 0;
     app_id = get_shortcut_appid(shortcut);
   }
   if (!app_id)
-    app_id = group_id(cfg.app_id);
+    app_id = wcsdup(group_id(cfg.app_id));  // it is used later, too
 
   // Set the AppID if specified and the required function is available.
   if (*app_id && wcscmp(app_id, W("@")) != 0) {
