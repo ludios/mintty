@@ -153,6 +153,7 @@ extern bool tab_is_shown(void);
 extern bool tab_may_resize_frame(void);
 extern void tab_set_environment(int at);
 extern void tab_load_options(void);
+extern void tab_choose_background(void);
 extern void tab_remember_options(string changes, size_t size);
 extern void tab_share_options(string changes, size_t size, bool saved);
 extern void tab_share_transparency(void);

@@ -239,6 +239,24 @@ tab_load_options(void)
 }
 
 /*
+ * Give this window the background colour that BackgroundColours has for it, if
+ * any, and pass it on to tabs that will be opened from here.
+ */
+void
+tab_choose_background(void)
+{
+  char * line = win_choose_background();
+  if (!line) {
+    return;
+  }
+  tab_remember_options(line, strlen(line) + 1);
+  free(line);
+  char * text = write_options(null, 0);
+  use_window_options(text);
+  free(text);
+}
+
+/*
  * Tell the frame how to open a tab like this again.
  *
  *   dir: the directory to open it in, or null if unknown; then this does nothing

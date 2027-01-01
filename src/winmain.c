@@ -2207,12 +2207,15 @@ win_publish_background(void)
  * Choose a background colour for a new window from BackgroundColours: the
  * first of those that the fewest other windows have. But if the command line
  * sets BackgroundColour, that is it.
+ *
+ *   returns the option BackgroundColour as name=value, to be freed; or null if
+ *     it is to stay as it is
  */
-static void
-choose_background(void)
+char *
+win_choose_background(void)
 {
   if (!*cfg.bg_colours || is_arg_option("BackgroundColour")) {
-    return;
+    return null;
   }
 
   char * list = strdup(cfg.bg_colours);
@@ -2232,7 +2235,7 @@ choose_background(void)
   }
   free(list);
   if (!count) {
-    return;
+    return null;
   }
 
   BOOL CALLBACK count_window(HWND w, LPARAM unused(lp))
@@ -2254,12 +2257,7 @@ choose_background(void)
     }
   }
   colour c = choices[best];
-  char * value = asform("%u,%u,%u", red(c), green(c), blue(c));
-  set_arg_option("BackgroundColour", value);
-  char * line = asform("BackgroundColour=%s", value);
-  tab_remember_options(line, strlen(line) + 1);
-  free(line);
-  free(value);
+  return asform("BackgroundColour=%u,%u,%u", red(c), green(c), blue(c));
 }
 
 
@@ -7297,8 +7295,7 @@ static int dynfonts = 0;
   if (!in_frame) {
     // After loading the options, because a window that is opened for a tab of
     // another window gets the options of that one, but a colour of its own.
-    choose_background();
-    copy_config("background", &file_cfg, &cfg);
+    tab_choose_background();
   }
   load_configured_theme();
 
