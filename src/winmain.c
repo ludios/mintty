@@ -4229,7 +4229,7 @@ static struct {
 #endif
 
   LRESULT tab_result;
-  if (in_frame && tab_proc(message, wp, lp, &tab_result)) {
+  if (tab_proc(message, wp, lp, &tab_result)) {
     return tab_result;
   }
 
@@ -4428,6 +4428,7 @@ static struct {
           int moni = lp;
           child_fork(main_argc, main_argv, moni, get_mods() & MDK_SHIFT, false, false);
         }
+        when IDM_BECOME_TABBED: tab_become_tabbed();
         when IDM_COPYTITLE: win_copy_title();
         when IDM_KEY_DOWN_UP: {
           bool on = lp & 0x10000;
@@ -6658,6 +6659,10 @@ group_id(wstring id)
 
 #define usage __("Usage:")
 #define synopsis __("[OPTION]... [ PROGRAM [ARG]... | - ]")
+
+// The style of the terminal's window in a frame, besides its scrollbar.
+#define TAB_STYLE  (WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN)
+
 /*
  * Prepare a new window for the terminal.
  */
@@ -6751,6 +6756,36 @@ win_leave_frame(void)
   if (on_top) {
     win_toggle_on_top();
   }
+}
+
+/*
+ * Move the terminal's window, which is a tab or a top-level window, into
+ * another frame.
+ *
+ *   returns whether it worked
+ */
+bool
+win_enter_frame(HWND frame)
+{
+  bool had_frame = in_frame;
+  in_frame = true;
+  LONG style = GetWindowLong(wnd, GWL_STYLE);
+  if (!had_frame) {
+    // Windows wants this before SetParent.
+    SetWindowLong(wnd, GWL_STYLE, TAB_STYLE | (style & (WS_VSCROLL | WS_VISIBLE)));
+  }
+  if (!SetParent(wnd, frame)) {
+    SetWindowLong(wnd, GWL_STYLE, style);
+    in_frame = had_frame;
+    return false;
+  }
+  if (!had_frame) {
+    // The frame is transparent instead.
+    SetWindowLong(wnd, GWL_EXSTYLE, GetWindowLong(wnd, GWL_EXSTYLE) & ~WS_EX_LAYERED);
+    horbar = false;  // not supported there
+  }
+  top_wnd = frame;
+  return true;
 }
 
 /*
@@ -7922,8 +7957,7 @@ static int dynfonts = 0;
     }
     wnd = CreateWindowExW(cfg.scrollbar < 0 ? WS_EX_LEFTSCROLLBAR : 0,
                           wclass, wtitle,
-                          WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
-                          | (cfg.scrollbar ? WS_VSCROLL : 0),
+                          TAB_STYLE | (cfg.scrollbar ? WS_VSCROLL : 0),
                           0, 0, 0, 0,
                           top_wnd, null, inst, null);
     if (wnd) {

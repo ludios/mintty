@@ -118,6 +118,7 @@ extern void win_set_window_theme(HWND w, bool dark);
 extern void win_leave_fullscreen(void);
 extern void win_show_drawn(HWND previous, void (* draw_rest)(void));
 extern void win_leave_frame(void);
+extern bool win_enter_frame(HWND frame);
 extern void win_replace_window(wstring title);
 extern void win_show_without_frame(bool activate);
 extern uint win_get_dpi(HWND w);

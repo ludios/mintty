@@ -858,10 +858,10 @@ frame_give_tab(struct frame_tab * tab, HWND frame, int position)
 }
 
 /*
- * Let this window, which is new, have a tab of another one. It gets the size
- * of that window, and stays invisible until the tab is here.
+ * Let this window, which is new, have a tab of another one, or replace a window
+ * without a list. It stays invisible until the tab is here.
  *
- *   tab_wnd: the tab's window
+ *   tab_wnd: the window of the tab, or the one to replace
  */
 static void
 fetch_tab(HWND tab_wnd)
@@ -871,9 +871,18 @@ fetch_tab(HWND tab_wnd)
     exit(0);  // the tab has ended just now
   }
   win_set_border_style();
-  win_place_near(frame, 0, false);
   SetTimer(top_wnd, TIMER_FETCH, FETCH_TIMEOUT, null);
-  PostMessageW(frame, WMF_FETCH, (WPARAM)tab_wnd, (LPARAM)top_wnd);
+  if (frame == tab_wnd) {
+    // Show this window behind the other one already, so that the user doesn't
+    // see what is behind both while the terminal moves.
+    win_place_near(tab_wnd, -(list_width(0) + line_width()), true);
+    win_show_drawn(tab_wnd, null);
+    PostMessageW(tab_wnd, WMT_MOVE, (WPARAM)top_wnd, 0);
+  }
+  else {
+    win_place_near(frame, 0, false);
+    PostMessageW(frame, WMF_FETCH, (WPARAM)tab_wnd, (LPARAM)top_wnd);
+  }
 }
 
 /*
@@ -1169,6 +1178,9 @@ paint(void)
   r.left = list_width(r.right);
   r.right = r.left + line_width();
   SetDCBrushColor(dc, list_border_colour());
+  FillRect(dc, &r, GetStockObject(DC_BRUSH));
+  r = terminal_rect();  // visible only while there isn't a tab
+  SetDCBrushColor(dc, cfg.bg_colour);
   FillRect(dc, &r, GetStockObject(DC_BRUSH));
   EndPaint(top_wnd, &ps);
 }

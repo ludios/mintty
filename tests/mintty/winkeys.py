@@ -84,6 +84,8 @@ user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wcha
 user32.FindWindowExW.restype = ctypes.c_void_p
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
 user32.GetScrollInfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(SCROLLINFO)]
+user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.IsWindow.argtypes = [ctypes.c_void_p]
 user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
 user32.SwitchToThisWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -144,6 +146,13 @@ def window_with_title(title, ignored=None):
 def activate(window):
     """Make a window the foreground window, as Alt+Tab does."""
     user32.SwitchToThisWindow(window, True)
+
+
+def process_id(window):
+    """Return Windows' ID of the process that owns a window."""
+    process = ctypes.c_uint(0)
+    user32.GetWindowThreadProcessId(window, ctypes.byref(process))
+    return process.value
 
 
 def button(parent, label):

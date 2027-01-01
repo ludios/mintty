@@ -42,6 +42,7 @@
 #define IDM_NEW_CWD         0x01C0
 #define IDM_TAB             0x02C0
 #define IDM_TAB_CWD         0x03C0
+#define IDM_BECOME_TABBED   0x04C0
 #define IDM_NEW_MONI        0x00D0
 #define IDM_COPYTITLE       0x00E0
 #define IDM_SEARCH          0x00F0

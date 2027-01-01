@@ -179,7 +179,14 @@ class Window(object):
 
     def frame_pid(self):
         """Return the process ID of the mintty that owns the window."""
-        return parent_process(self.mintty_pid(1))
+        for name in os.listdir("/proc"):
+            try:
+                with open("/proc/%s/winpid" % name) as file:
+                    if int(file.read()) == winkeys.process_id(self.handle):
+                        return int(name)
+            except OSError:
+                pass  # it isn't a process, or has ended meanwhile
+        raise ProcessLookupError
 
     def expect(self, title):
         """Wait until the foreground window has a title. Fails if it takes too long."""
@@ -294,6 +301,33 @@ class Window(object):
         AssertEQ(wait_for(0, lambda: winkeys.user32.IsWindow(self.handle)), 0)
         self.expect(titles[-1])
         return [self.with_handle(wait_for_window(title)) for title in titles]
+
+    def become_tabbed(self, title):
+        """Give this window, which has no list, one with its menu. Returns another Window for it."""
+        self.press("alt+space")
+        time.sleep(0.3)
+        winkeys.press("b")
+        AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != self.handle), True)
+        self.expect(title)
+        return self.with_handle(winkeys.foreground_window())
+
+    def watch_size(self):
+        """Let the current tab note each new size of the terminal from now on.
+
+        Returns a function that returns what was noted.
+        """
+        sizes = self.path("sizes")
+        self.add_command("watch", "trap 'stty size >> %s' WINCH\n: > %s\n"
+                         "while kill -0 $PPID; do sleep 0.05; done" % (sizes, sizes))
+        winkeys.type_line("watch")
+        AssertEQ(wait_for(True, lambda: os.path.exists(sizes)), True)
+
+        def noted():
+            time.sleep(0.5)
+            with open(sizes) as file:
+                return file.read()
+
+        return noted
 
     def background_colours(self, seconds=1.5):
         """Watch the terminal's background, and return the colours that it has, one after the other."""
@@ -790,18 +824,12 @@ class TabTests(object):
             winkeys.user32.ShowWindow(window.handle, winkeys.SW_MAXIMIZE)
             time.sleep(0.5)
             maximized = winkeys.window_rect(window.handle)
-            sizes = window.path("sizes")
-            window.add_command("watch", "trap 'stty size >> %s' WINCH\n: > %s\n"
-                               "while :; do sleep 0.05; done" % (sizes, sizes))
-            winkeys.type_line("watch")
-            AssertEQ(wait_for(True, lambda: os.path.exists(sizes)), True)
+            sizes = window.watch_size()
             new = window.move_to_new_window(1, "2 /tmp")
-            time.sleep(0.5)
+            AssertEQ(sizes(), "")
             AssertEQ(bool(winkeys.user32.IsZoomed(new.handle)), True)
             rect = winkeys.window_rect(new.handle)
             AssertEQ((rect.right, rect.bottom), (maximized.right, maximized.bottom))
-            with open(sizes) as file:
-                AssertEQ(file.read(), "")
             winkeys.user32.ShowWindow(new.handle, winkeys.SW_RESTORE)
             time.sleep(0.5)
             rect = winkeys.window_rect(new.handle)
@@ -882,6 +910,71 @@ class TabTests(object):
             winkeys.type_line("cd /usr")
             window.expect("2 /usr")
             AssertEQ(window.order(), [2])
+
+    def test_BecomeTabbed(self):
+        """A window can get a list again. Meanwhile, the terminal keeps its size, place and colour."""
+        with Window(1, "BackgroundColours=10,60,10;60,10,10") as window:
+            start = winkeys.window_rect(window.handle)
+            sizes = window.watch_size()
+            tabless, = window.become_tabless(["1 /tmp"])
+            tabbed = tabless.become_tabbed("1 /tmp")
+            AssertEQ(edges(winkeys.window_rect(tabbed.handle)), edges(start))
+            AssertEQ(sizes(), "")
+            AssertEQ(tabbed.background_colours(0.1), [(10, 60, 10)])
+            tabbed.press("ctrl+c")
+            tabbed.press("ctrl+t")
+            tabbed.expect("2 /tmp")
+            AssertEQ(tabbed.background_colours(0.1), [(10, 60, 10)])
+            AssertEQ(tabbed.order(), [2, 1])
+            tabbed.press("ctrl+pagedown")
+            tabbed.expect("1 /tmp")
+            tabbed.press("ctrl+w")
+            tabbed.expect("2 /tmp")
+            tabbed.press("ctrl+shift+t")
+            tabbed.expect("3 /tmp")
+
+    def test_BecomeTabbed_Repeatedly(self):
+        """A window that began without a list can change both ways, also with keys."""
+        config = "KeyFunctions=F8:become-tabless;F9:become-tabbed"
+        with Window(1, config, options=("--option", "Tabs=no")) as window:
+            start = winkeys.window_rect(window.handle)
+            for _ in range(3):
+                before = window.handle
+                window.press("f9")
+                AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != before), True)
+                window.expect("1 /tmp")
+                window = window.with_handle(winkeys.foreground_window())
+                AssertEQ(window.order(), [1])
+                window.press("f8")
+                AssertEQ(wait_for(before, winkeys.foreground_window), before)
+                window = window.with_handle(before)
+                AssertEQ(edges(winkeys.window_rect(window.handle)), edges(start))
+            window.press("f9")
+            AssertEQ(wait_for(True, lambda: winkeys.foreground_window() != before), True)
+            window.expect("1 /tmp")
+            window.handle = winkeys.foreground_window()
+            os.kill(window.frame_pid(), 9)
+            AssertTrue(wait_for_window("1 /tmp", window.handle) is not None)
+
+    def test_BecomeTabbed_KeepsOptions(self):
+        """What the user has changed, but not saved, also counts with a list, and without one."""
+        with Window(1) as window:
+            changed = 255 - 48
+
+            def expect_change(window):
+                AssertEQ(wait_for(changed, lambda: winkeys.opacity(window.handle)), changed)
+
+            window, = window.become_tabless(["1 /tmp"])
+            window.apply_high_transparency()
+            expect_change(window)
+            window = window.become_tabbed("1 /tmp")
+            expect_change(window)
+            window.press("ctrl+t")
+            window.expect("2 /tmp")
+            expect_change(window)
+            for new in window.become_tabless(["1 /tmp", "2 /tmp"]):
+                expect_change(new)
+            AssertTrue("Transparency" not in window.read_config())
 
     def test_MoveToOtherWindow_LastTab(self):
         """A window closes when its last tab moves to another one."""

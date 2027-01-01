@@ -22,7 +22,9 @@
   frame then fetches the tab (see fetch_tab).
 
   The user can also do without the list: then each tab makes its window a
-  top-level one (see become_tabless), and the frame's process ends.
+  top-level one (see become_tabless), and the frame's process ends. The other
+  way round, a window without a list starts a process that opens a frame around
+  it (see fetch_tab).
 
   In all of these processes, top_wnd is the frame. In a tab, wnd is the
   tab's own window; in the frame process, wnd is the frame, too.
@@ -77,8 +79,8 @@ enum {
   WMT_OPTIONS,     // posted by a tab to itself: apply the options it got
   WMT_REOPEN,      // likewise: open another tab; LPARAM: a copy of the data of
                    // COPY_REOPEN, to be freed; WPARAM: its length
-  WMT_MOVE,        // posted: move to another frame; WPARAM: that frame;
-                   // LPARAM: position in the list there
+  WMT_MOVE,        // posted, also to a window without a list: move to another
+                   // frame; WPARAM: that frame; LPARAM: position in the list
   WMT_MOVE_OUT,    // posted: open a new frame, which then fetches this tab
   WMT_LEAVE,       // sent: go on in a window of its own, without a list;
                    // WPARAM: the width of everything beside the terminal here;
@@ -143,8 +145,8 @@ extern bool tab_is_new;  // whether this tab joins a frame that has tabs already
 
 extern pid_t first_tab_pid;  // in the frame's process: that of its first tab
 
-extern HWND tab_to_fetch;  // in the process of a new frame: the tab of another
-                           // frame that it is opened for, or null
+extern HWND tab_to_fetch;  // in the process of a new frame: the terminal of
+                           // another window that it is opened for, or null
 
 // Where a new tab can go in the list, other than at a position (from 0).
 enum {
@@ -163,6 +165,7 @@ extern void tab_set_environment(int at);
 extern void tab_load_options(void);
 extern void tab_choose_background(void);
 extern void tab_remember_options(string changes, size_t size);
+extern void tab_become_tabbed(void);
 extern void tab_share_options(string changes, size_t size, bool saved);
 extern void tab_share_transparency(void);
 extern void tab_add(void);

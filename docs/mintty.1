@@ -844,6 +844,10 @@ with control sequences.
 The window menu (\fBAlt+Space\fP) also has an entry \fBNew tab\fP. Sessions 
 that are opened with the session launcher (see below) get a new tab, too.
 
+The window menu of a window without a list, also with \fBTabs=no\fP, has an 
+entry \fBBecome tabbed\fP, which gives the window a list with the terminal as 
+its only tab. Tabs of other windows can then be dragged there.
+
 Changes in the Options dialog apply to all tabs of the window.
 Each window can get a background colour of its own, which all of its tabs 
 have; see the setting \fBBackgroundColours\fP.
@@ -3828,6 +3832,8 @@ Supported actions are described as follows:
 \fBtab\-mute\fP: switches whether new output turns the title of the tab red
 .en
 \fBbecome\-tabless\fP: gives each tab of the window a window of its own, without a list of tabs
+.en
+\fBbecome\-tabbed\fP: gives a window without a list of tabs such a list
 .en
 \fBoptions\fP: opens the Options dialog
 .en

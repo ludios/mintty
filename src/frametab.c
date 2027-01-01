@@ -30,7 +30,7 @@
 #define FRAME_VARIABLE  "MINTTY_FRAME"
 
 // The environment variable that tells a new process to open a frame for an
-// existing tab: the tab's window, as a number.
+// existing terminal: the terminal's window, as a number.
 #define FETCH_VARIABLE  "MINTTY_FRAME_FETCH"
 
 // The environment variable with the options that differ in this window from
@@ -240,11 +240,15 @@ tab_load_options(void)
 
 /*
  * Give this window the background colour that BackgroundColours has for it, if
- * any, and pass it on to tabs that will be opened from here.
+ * any, and pass it on to tabs that will be opened from here. But a frame that
+ * replaces a window without a list keeps the colour of that one.
  */
 void
 tab_choose_background(void)
 {
+  if (tab_to_fetch && GetAncestor(tab_to_fetch, GA_ROOT) == tab_to_fetch) {
+    return;
+  }
   char * line = win_choose_background();
   if (!line) {
     return;
@@ -402,8 +406,8 @@ tab_remember_options(string changes, size_t size)
 void
 tab_share_options(string changes, size_t size, bool saved)
 {
+  tab_remember_options(changes, size);
   if (in_frame) {
-    tab_remember_options(changes, size);
     SendMessageW(top_wnd, WM_COPYDATA, (WPARAM)wnd,
                  (LPARAM)&(COPYDATASTRUCT){saved ? COPY_SAVED_OPTIONS : COPY_OPTIONS,
                                            size, (void *)changes});
@@ -492,8 +496,8 @@ frame_options(void)
 }
 
 /*
- * Leave the frame for another one, and become the current tab there. The
- * previous frame has hidden this tab already. If the other one doesn't take
+ * Leave the frame, if any, for another one, and become the current tab there.
+ * The previous frame has hidden this tab already. If the other one doesn't take
  * it, because it was closed just now, for example, the tab stays here.
  *
  *   frame: the other frame
@@ -508,13 +512,13 @@ move_to_frame(HWND frame, int at)
     SendMessageTimeoutW(frame, WMF_TELL_OPTIONS, (WPARAM)wnd, 0,
                         SMTO_ABORTIFHUNG, FRAME_TIMEOUT, null);
   }
-  if (!told_options || !SetParent(wnd, frame)) {
+  HWND old_frame = in_frame ? top_wnd : null;
+  bool maximized = IsZoomed(top_wnd);
+  HWND tab_wnd = wnd;  // which changes if the other frame's process ends now
+  if (!told_options || !win_enter_frame(frame)) {
     tab_command(TAB_SELECT);
     return;
   }
-  HWND old_frame = top_wnd;
-  HWND tab_wnd = wnd;  // which changes if the other frame's process ends now
-  top_wnd = frame;
 
   if (config_wnd) {
     DestroyWindow(config_wnd);  // it shows, and would apply, the old options
@@ -523,13 +527,36 @@ move_to_frame(HWND frame, int at)
   use_window_options(told_options);
   win_fade_background(old_background, IsWindowVisible(frame) ? 0 : OPENING_TIME);
   win_change_dpi(win_get_dpi(frame));
-  win_adapt_term_size(false, false);  // to another font
 
   position = at;
-  tab_add();
+  tab_add();  // the window gets its size there
+  win_adapt_term_size(false, false);  // to another font
   SendMessageW(frame, WMF_SHOW, (WPARAM)tab_wnd,
-               IsZoomed(old_frame) ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
-  PostMessageW(old_frame, WMF_LEFT, (WPARAM)tab_wnd, (LPARAM)frame);
+               maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+  UpdateWindow(wnd);
+  was_shown = true;
+  if (old_frame) {
+    PostMessageW(old_frame, WMF_LEFT, (WPARAM)tab_wnd, (LPARAM)frame);
+  }
+  else {
+    // tab_proc must know the title, in case that the frame's process dies.
+    wchar title[GetWindowTextLengthW(wnd) + 1];
+    GetWindowTextW(wnd, title, lengthof(title));
+    SetWindowTextW(wnd, title);
+    tab_tell_origin();
+  }
+}
+
+/*
+ * Give this window a list of tabs, unless it has one: another process opens a
+ * frame, to which the terminal then moves.
+ */
+void
+tab_become_tabbed(void)
+{
+  if (!in_frame && can_leave()) {
+    child_fork_tab(main_argc, main_argv, null, TAB_FETCHED);
+  }
 }
 
 /*
@@ -564,7 +591,8 @@ leave_frame(int side, bool activate)
 /* Messages from the frame */
 
 /*
- * Handle a message to the tab's window that has to do with the frame.
+ * Handle a message to the terminal's window that has to do with the frame, or
+ * with moving to one.
  *
  *   result: where to store what the window procedure shall return
  *   returns whether the message is handled completely
@@ -573,11 +601,18 @@ bool
 tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
 {
   static wchar * title = null;  // Windows forgets it before WM_NCDESTROY
+  if (!in_frame && message != WMT_MOVE
+      && !(message == WM_COPYDATA && ((COPYDATASTRUCT *)lp)->dwData == COPY_WINDOW_OPTIONS))
+  {
+    return false;
+  }
   *result = 0;
   switch (message) {
     when WM_SIZE:
       // The size at creation doesn't matter, and the terminal can't draw yet.
-      return !wnd;
+      // Nor does the one that a top-level window has while it enters a frame:
+      // with the title bar and the borders gone, the terminal would grow.
+      return !wnd || wnd == top_wnd;
     when WM_NCDESTROY:
       // exit_mintty clears in_frame first, so the frame's process has ended,
       // and Windows destroys this window with the frame.

@@ -15,7 +15,7 @@ Tabs, if `~/.minttyrc` has `Tabs=yes`:
     - Ctrl+PgUp and Ctrl+PgDn go through the list, and Ctrl+Tab goes to the tab that you used last.
     - `TabKeys` changes the keys. For example, `TabKeys=C+W:` gives Ctrl+W back to the shell.
 - Tabs can be dragged to another place in the list, or to another window, to whose background colour they fade. The menu of a tab can move it to a new window. A middle-click closes a tab.
-- "Become tabless" in the menu of the list gives each tab a window without a list.
+- "Become tabless" in the menu of the list gives each tab a window without a list. "Become tabbed" in the menu of such a window (Alt+Space) gives it a list again.
 - Each tab is a process of its own, so if one hangs or crashes, you can still use the others.
 - Upstream's tabs, which are windows on top of each other, are removed, along with their settings (`TabBar`, `SessionGeomSync` etc.) and the options `--tabbar` and `--newtabs`. Remove these two from your shortcuts, or mintty won't start.
 

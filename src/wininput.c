@@ -499,6 +499,8 @@ win_update_menus(bool callback)
     modify_menu(sysmenu, IDM_TAB_CWD, 0, _W("New &tab"), *tab_key ? tab_key : null);
     free(tab_key);
   }
+  //__ System menu: give the window a list of tabs
+  modify_menu(sysmenu, IDM_BECOME_TABBED, 0, _W("&Become tabbed"), null);
 
   uint sel_enabled = term.selected ? MF_ENABLED : MF_GRAYED;
   EnableMenuItem(ctxmenu, IDM_OPEN, sel_enabled);
@@ -778,6 +780,7 @@ win_init_menus(bool with_tabs)
   printf("win_init_menus\n");
 #endif
 
+  GetSystemMenu(wnd, true);  // undo this, if the window was a tab meanwhile
   sysmenu = GetSystemMenu(wnd, false);
 
   if (*cfg.sys_user_commands)
@@ -789,6 +792,9 @@ win_init_menus(bool with_tabs)
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_OPTIONS, _W("&Options..."));
     if (with_tabs) {
       InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_TAB_CWD, 0);
+    }
+    else {
+      InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_BECOME_TABBED, 0);
     }
     InsertMenuW(sysmenu, SC_CLOSE, MF_ENABLED, IDM_NEW, 0);
   }
@@ -1937,6 +1943,7 @@ static struct function_def cmd_defs[] = {
   {"tab-move-window", {.fct = tab_move_window}, 0},
   {"tab-mute", {.fct = tab_mute}, 0},
   {"become-tabless", {.fct = become_tabless}, 0},
+  {"become-tabbed", {IDM_BECOME_TABBED}, 0},
 
   {"hor-left-1", {.fct = hor_left_1}, 0},
   {"hor-right-1", {.fct = hor_right_1}, 0},
