@@ -59,6 +59,9 @@ Sixel images
 Keyboard handling
   * New user-definable functions hankaku-zenkaku and 半角/全角 to toggle Japanese IME native mode (~#1391).
 
+WSL support
+  * Keep a WSLENV that is already set when starting wsl.exe, so that the variables that it lists reach WSL.
+
 ### 3.8.4 (14 December 2026) ###
 
 Unicode and Emoji data
