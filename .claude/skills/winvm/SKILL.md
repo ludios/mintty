@@ -61,12 +61,13 @@ $W ssh "cd mintty-$N/src && make -j8"
   (`$W ssh 'cscript //nologo C:/Windows/System32/slmgr.vbs /xpr'` shows
   the date); after that, Windows shuts down every hour until
   `$W install --replace` makes a new VM, which deletes everything in it.
-- The rsync leaves out `.git`, because the build does not need it, and in a
-  linked worktree, it is a file that points to a path on this machine.
-  Without `.git`, the version stamp is the source version and the build
-  time, if `src/mkvertag` is executable. Where a checkout lost that execute
-  bit (git records 100755, but with `core.fileMode` false, git shows no
-  change), the stamp is empty: `mintty --version` prints
+- The rsync leaves out `.git` for two reasons: the build does not need it,
+  and in a linked worktree, `.git` is a file that names a directory on this
+  machine, which git in the guest could not find. Without `.git`, the
+  version stamp is the source version and the build time, if `src/mkvertag`
+  is executable. Where a checkout lost that execute bit (git records 100755,
+  but with `core.fileMode` false, git shows no change), the stamp is empty:
+  `mintty --version` prints
   `mintty  (Cygwin-x86_64)`.
 
 ## Run and look
@@ -91,9 +92,10 @@ $W screenshot "/tmp/$N-screen.png"    # then Read that file
   dialog writes ~/.minttyrc, which every later mintty in the guest reads;
   to test saving, start mintty with `-c /tmp/$N-minttyrc`, so that it
   saves to that file instead.
-- The screen is 3840x2160, and Read may show you a scaled-down copy. To
-  look closer, or to get exact pixel coordinates for `click`, crop it (here
-  600x200 pixels from the top left corner, enlarged twice):
+- The screen is 3840x2160, with 175% scaling (168 dpi). Read shows you a
+  scaled-down copy of it, whose coordinates are wrong for `click`. To look
+  closer, or to get exact pixel coordinates for `click`, crop it (here
+  600x200 pixels from the top left corner, enlarged to 1200x400):
   `nix run nixpkgs#imagemagick -- /tmp/$N-screen.png -crop 600x200+0+0 +repage -scale 200% /tmp/$N-crop.png`.
   A screen coordinate is the crop's offset plus the coordinate within the
   crop (before the enlargement).
