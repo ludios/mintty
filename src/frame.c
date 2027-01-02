@@ -107,9 +107,10 @@ tab_goes_on(HWND tab_wnd, UINT unused(message), ULONG_PTR unused(data), LRESULT 
   if (tab == frame_current) {
     // It may have missed something, and was perhaps still hidden when it
     // learnt that it is the current tab.
+    SendNotifyMessageW(tab->wnd, WMT_DPI, dpi, 0);
     place_tab(tab);
     tell_activation();
-    cover_terminal(false);
+    cover_terminal(tab->hung);
   }
   frame_focus_terminal();
   list_update();
@@ -1390,8 +1391,10 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
       }
 
     when WM_ENTERSIZEMOVE or WM_EXITSIZEMOVE:
+      // A tab that is only slow must get these, too, or it would go on as if
+      // the window was still being resized.
       if (frame_current) {
-        tell(frame_current, message, 0, 0);
+        SendNotifyMessageW(frame_current->wnd, message, 0, 0);
       }
     when WM_SIZING:
       // The size of the frame follows from that of the terminal.

@@ -192,7 +192,7 @@ struct frame_tab {
                          // only used until it is there
   bool unread;           // whether there is output that hasn't been shown
   bool muted;            // whether to ignore new output
-  bool hung;             // whether it didn't respond when it was last asked
+  bool hung;             // whether it didn't respond, and hasn't done so since (see tell)
 };
 
 extern struct frame_tab * * frame_tabs;    // in the order of the list

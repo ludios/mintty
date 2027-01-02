@@ -999,7 +999,7 @@ class TabTests(object):
             others[0].expect("1 /usr")
             os.kill(window.mintty_pid(2), signal.SIGCONT)
             window.activate("2 /tmp")
-            time.sleep(1.5)  # the window asks each second whether the tab responds
+            time.sleep(0.5)  # until the window has noticed that the tab responds again
             winkeys.type_line("cd /usr")
             window.expect("2 /usr")
             AssertEQ(window.order(), [2])
