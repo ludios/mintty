@@ -20,6 +20,8 @@ MAPVK_VK_TO_VSC = 0
 SB_VERT = 1
 SIF_POS = 4
 GW_OWNER = 4
+WM_NULL = 0
+WM_CLOSE = 0x10
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 # Virtual-key codes, by the key names that press() takes.
@@ -94,6 +96,8 @@ user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.IsWindow.argtypes = [ctypes.c_void_p]
 user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
 user32.IsIconic.argtypes = [ctypes.c_void_p]
+user32.IsHungAppWindow.argtypes = [ctypes.c_void_p]
+user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
 user32.SwitchToThisWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 user32.mouse_event.argtypes = [ctypes.c_uint] * 4 + [ctypes.c_void_p]
@@ -158,6 +162,16 @@ def window_with_title(title, ignored=None):
 def activate(window):
     """Make a window the foreground window, as Alt+Tab does."""
     user32.SwitchToThisWindow(window, True)
+
+
+def post(window, message):
+    """Post a message without parameters to a window, such as WM_CLOSE, which its close button sends, too."""
+    user32.PostMessageW(window, message, None, None)
+
+
+def is_hung(window):
+    """Return whether Windows considers a window hung: for about 5 s, it hasn't looked for messages."""
+    return bool(user32.IsHungAppWindow(window))
 
 
 def process_id(window):

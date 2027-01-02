@@ -711,6 +711,32 @@ class TabTests(object):
             window.expect("2 /tmp")
             self.check_clicks_while_hung(window)
 
+    def test_SearchBar_KeepsFocus(self):
+        """The search bar has the keyboard, also when another tab hangs or goes on meanwhile."""
+        with Window(2) as window:
+            other = winkeys.child_window(window.handle, "mintty")
+            window.press("ctrl+pageup")
+            window.expect("1 /tmp")
+            window.press("alt+f3")
+            time.sleep(0.5)
+
+            def check():
+                # If only the first key went to the search bar, the first line would fail.
+                for _ in range(2):
+                    winkeys.type_line("cd /usr")
+                time.sleep(0.5)
+                window.expect("1 /tmp")
+
+            check()
+            stop_process(window.mintty_pid(2))
+            winkeys.post(other, winkeys.WM_NULL)  # Windows only notices that it hangs if it has a message
+            AssertTrue(wait_for(True, lambda: winkeys.is_hung(other)))
+            time.sleep(1.5)  # longer than the interval of the frame's TIMER_WATCH
+            check()
+            os.kill(window.mintty_pid(2), signal.SIGCONT)
+            time.sleep(0.5)
+            check()
+
     def test_HungTab_GoesOn(self):
         """A tab that didn't respond for a while can be used again."""
         with Window(2) as window:

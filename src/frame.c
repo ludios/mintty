@@ -111,8 +111,8 @@ tab_goes_on(HWND tab_wnd, UINT unused(message), ULONG_PTR unused(data), LRESULT 
     place_tab(tab);
     tell_activation();
     cover_terminal(tab->hung);
+    frame_focus_terminal();
   }
-  frame_focus_terminal();
   list_update();
 }
 
@@ -153,7 +153,9 @@ tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
     // of a key that doesn't exist.
     keybd_event(VK_NONAME, 0, KEYEVENTF_KEYUP, 0);
   }
-  frame_focus_terminal();
+  if (tab == frame_current) {
+    frame_focus_terminal();
+  }
   list_update();
   return false;
 }
