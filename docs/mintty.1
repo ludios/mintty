@@ -817,7 +817,7 @@ These are the default keys, which can be changed with the setting \fBTabKeys\fP:
 \fBCtrl+T\fP: Open a new tab below the current one. It runs the same command 
 as the current tab, in the working directory of its foreground process.
 .en
-\fBCtrl+W\fP or \fBCtrl+Shift+W\fP: Close the tab
+\fBCtrl+Shift+W\fP: Close the tab
 .en
 \fBCtrl+Shift+T\fP: Reopen the tab that was closed last, with the same 
 command, in the same directory, at the same place in the list
@@ -3267,7 +3267,7 @@ If a key is in \fBKeyFunctions\fP too, that takes precedence.
 These keys are preset:
 .br
 .ex
-C+T:new\-tab\-cwd;CS+T:reopen\-tab;C+W:close\-tab;CS+W:close\-tab;
+C+T:new\-tab\-cwd;CS+T:reopen\-tab;CS+W:close\-tab;
 .br
 .ex
 C+N:new\-window;C+Next:tab\-next;C+Prior:tab\-prev;
@@ -3283,11 +3283,11 @@ C+Tab:tab\-recent\-next;CS+Tab:tab\-recent\-prev
 .ee
 
 A key that is given without a function goes to the program in the tab again. 
-For example, this lets the shell delete a word with Ctrl+W, 
-and mutes a tab with Ctrl+Shift+M:
+For example, this gives Ctrl+N back to the shell, 
+and lets Ctrl+W close a tab, like Ctrl+Shift+W:
 .br
 .ex
-TabKeys=C+W:;CS+M:tab\-mute
+TabKeys=C+N:;C+W:close\-tab
 .ee
 
 .TQ

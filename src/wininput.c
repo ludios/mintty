@@ -2678,7 +2678,7 @@ send_test_vks(bool down, int key)
   differ (as opposed to KeyFunctions).
  */
 static const wstring default_tab_keys =
-  W("C+T:new-tab-cwd;CS+T:reopen-tab;C+W:close-tab;CS+W:close-tab;")
+  W("C+T:new-tab-cwd;CS+T:reopen-tab;CS+W:close-tab;")
   W("C+N:new-window;")
   W("C+Next:tab-next;C+Prior:tab-prev;")
   W("CS+Next:tab-move-down;CS+Prior:tab-move-up;")

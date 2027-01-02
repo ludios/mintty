@@ -445,7 +445,7 @@ class TabTests(object):
             window.expect("3 /tmp")
             window.press("ctrl+pageup")
             window.expect("2 /tmp")
-            window.press("ctrl+w")
+            window.press("ctrl+shift+w")
             window.expect("3 /tmp")
             window.press("ctrl+pagedown")
             window.expect("4 /tmp")
@@ -455,7 +455,7 @@ class TabTests(object):
 
     def test_Close_LastTabEndsProcess(self):
         with Window() as window:
-            window.press("ctrl+w")
+            window.press("ctrl+shift+w")
             AssertEQ(window.process.wait(timeout=5), 0)
 
     def test_Reopen(self):
@@ -465,9 +465,9 @@ class TabTests(object):
             window.expect("2 /tmp")
             winkeys.type_line("cd /usr")
             window.expect("2 /usr")
-            window.press("ctrl+w")
+            window.press("ctrl+shift+w")
             window.expect("3 /tmp")
-            window.press("ctrl+w")
+            window.press("ctrl+shift+w")
             window.expect("1 /tmp")
             window.press("ctrl+shift+t")
             window.expect("4 /tmp")
@@ -509,15 +509,24 @@ class TabTests(object):
             window.press("ctrl+n")
             window.expect("3 /tmp")
             AssertTrue(winkeys.foreground_window() != window.handle)
-            winkeys.press("ctrl+w")
+            winkeys.press("ctrl+shift+w")
             window.expect("2 /tmp")
+            AssertEQ(window.order(), [2, 1])
+
+    def test_CtrlW_GoesToShell(self):
+        """Ctrl+W deletes a word in the shell, instead of closing the tab."""
+        with Window(2) as window:
+            window.press("a")
+            window.press("ctrl+w")
+            winkeys.type_line("cd /usr")
+            window.expect("2 /usr")
             AssertEQ(window.order(), [2, 1])
 
     def test_TabKeys(self):
         """TabKeys gives a key another function, or lets the program have it."""
-        with Window(2, "TabKeys=C+W:;C+B:tab-next;CS+B:close-tab") as window:
+        with Window(2, "TabKeys=C+N:;C+B:tab-next;CS+B:close-tab") as window:
             winkeys.type_line("cat")
-            window.press("ctrl+w")
+            window.press("ctrl+n")
             window.press("ctrl+c")
             window.press("ctrl+b")
             window.expect("1 /tmp")
@@ -630,7 +639,7 @@ class TabTests(object):
 
             window.click_row(1)
             window.expect("2 /tmp")
-            window.press("ctrl+w")
+            window.press("ctrl+shift+w")
             window.expect("mintty")  # asks whether to end the process
             time.sleep(0.3)
             winkeys.press("left")
@@ -742,7 +751,7 @@ class TabTests(object):
             other.press("ctrl+t")  # which has the same colour
             other.expect("4 /usr")
             AssertEQ(wait_for(True, lambda: second in other.terminal_colours()), True)
-            other.press("ctrl+w")
+            other.press("ctrl+shift+w")
             other.expect("1 /tmp")
             AssertEQ(other.order(), [1, 2])
 
@@ -797,9 +806,9 @@ class TabTests(object):
             AssertEQ(window.background_colours(0.1), [first])
             AssertEQ(window.order(), [3, 1])
             new.activate("4 /usr")
-            new.press("ctrl+w")
+            new.press("ctrl+shift+w")
             new.expect("2 /usr")
-            new.press("ctrl+w")
+            new.press("ctrl+shift+w")
             AssertEQ(wait_for(None, lambda: winkeys.window_with_title("2 /usr")), None)
             window.activate("3 /tmp")
 
@@ -977,7 +986,7 @@ class TabTests(object):
             AssertEQ(tabbed.order(), [2, 1])
             tabbed.press("ctrl+pagedown")
             tabbed.expect("1 /tmp")
-            tabbed.press("ctrl+w")
+            tabbed.press("ctrl+shift+w")
             tabbed.expect("2 /tmp")
             tabbed.press("ctrl+shift+t")
             tabbed.expect("3 /tmp")
@@ -1045,7 +1054,7 @@ class TabTests(object):
             other.expect("1 /usr")
             winkeys.type_line("cd /bin")
             other.expect("1 /bin")
-            other.press("ctrl+w")
+            other.press("ctrl+shift+w")
             other.expect("2 /tmp")
             other.press("ctrl+shift+t")  # which only this window can know how to do
             other.expect("3 /bin")
