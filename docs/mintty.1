@@ -945,7 +945,8 @@ running in mintty, which normally causes it to exit.
 That signal can be ignored, though, in which case the program might have to be
 forced to terminate by sending a \fISIGKILL\fP signal instead.
 This can be done by holding down \fBShift\fP when using the close button,
-shortcut or menu item.
+shortcut or menu item. If \fBCtrl\fP is held down too, as in the shortcut
+\fBCtrl+Shift+W\fP, the signal is still \fISIGHUP\fP.
 
 .SS Terminal Break
 

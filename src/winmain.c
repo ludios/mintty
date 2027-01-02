@@ -3895,8 +3895,9 @@ win_close(void)
 {
   tab_tell_origin();  // the user may want to open it again
 
-  // save Shift state right on button click, before confirm dialog
-  bool with_shift = (GetKeyState(VK_SHIFT) & 0x80) != 0;
+  // save Shift state right on button click, before confirm dialog;
+  // together with Ctrl, it only belongs to a shortcut such as Ctrl+Shift+W
+  bool with_shift = (GetKeyState(VK_SHIFT) & 0x80) && !(GetKeyState(VK_CONTROL) & 0x80);
 
   if (!support_wsl && *cfg.exit_commands) {
     // try to determine foreground program

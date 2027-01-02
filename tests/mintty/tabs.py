@@ -458,6 +458,22 @@ class TabTests(object):
             window.press("ctrl+shift+w")
             AssertEQ(window.process.wait(timeout=5), 0)
 
+    def test_Close_LetsProgramFinish(self):
+        """The Shift key in Ctrl+Shift+W doesn't kill the program, as it does with the close button."""
+        with Window(2, "ConfirmExit=no") as window:
+            started, finished = map(window.path, ("started", "finished"))
+            window.add_command("run", "trap 'touch %s; exit' HUP\ntouch %s\n"
+                               "while true; do sleep 0.1; done\n" % (finished, started))
+            winkeys.type_line("exec run")
+            AssertEQ(wait_for(True, lambda: os.path.exists(started)), True)
+            keys = ("ctrl", "shift", "w")
+            try:
+                winkeys.send([winkeys.key_event(key, False) for key in keys])
+                window.expect("1 /tmp")
+            finally:
+                winkeys.send([winkeys.key_event(key, True) for key in keys])
+            AssertEQ(os.path.exists(finished), True)
+
     def test_Reopen(self):
         """Ctrl+Shift+T opens the closed tabs again, where they were."""
         with Window(3) as window:
