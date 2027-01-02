@@ -685,6 +685,20 @@ class TabTests(object):
             window.expect("1 /usr")
             AssertEQ(window.order(), [1])
 
+    def check_clicks_while_hung(self, window):
+        """Let the second of two tabs hang, and click on both tabs before Windows considers it hung."""
+        stop_process(window.mintty_pid(2))
+        for row, title in ((0, "1 /tmp"), (1, "2 /tmp"), (0, "1 /tmp")):
+            window.click_row(row)
+            window.expect(title)
+            time.sleep(1.5)  # until the window has checked whether its tabs respond
+        winkeys.type_line("cd /usr")
+        window.expect("1 /usr")
+
+    def test_HungTab_Mouse(self):
+        with Window(2) as window:
+            self.check_clicks_while_hung(window)
+
     def test_HungTab_GoesOn(self):
         """A tab that didn't respond for a while can be used again."""
         with Window(2) as window:

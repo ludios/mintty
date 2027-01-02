@@ -575,7 +575,9 @@ tip_text(void)
   }
 
   delete(text);
-  SendMessageTimeoutW(hovered->wnd, WMT_TELL_ORIGIN, 0, 0, SMTO_ABORTIFHUNG, 200, null);
+  if (!hovered->hung) {
+    SendMessageTimeoutW(hovered->wnd, WMT_TELL_ORIGIN, 0, 0, SMTO_ABORTIFHUNG, 200, null);
+  }
   wchar * dir = cs__mbstowcs(hovered->origin ?: "");
   if (!wcscmp(dir, hovered->title)) {
     *dir = 0;
