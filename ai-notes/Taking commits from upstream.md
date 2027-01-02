@@ -26,6 +26,13 @@ Few cited IDs are on neither branch, e.g. def45a470ff2, an earlier version of 9f
 - Before moving prime: build it in the winvm VM (see `.claude/skills/winvm/SKILL.md`), and run `tests/run-in-winvm`.
 - Read each upstream commit as critically as our own code, and get the batch reviewed (`review-commits`). Prime has fixes on top of these upstream commits: 7f6959e66d9b (a program's output could make the image painter write out of bounds), 11dd283dd77f, fef40b19e2ee (it replaced the emoji data of Unicode 18.0 with older data), d794720b4b34 (it let any program's output start a print job on the default printer), 114e746136ad (with a closed pty, it took unrelated processes for the terminal's own).
 
+## Not in upstream's master yet (checked 2027-01-01, at e04e534b910d)
+
+- Pull request 1390, `WSLENV`: prime has it (1c035b07a763), and also avoids adding the names twice (d5ac02ab3499).
+- Pull request 1390, freeze on Ctrl+C during long output of `wsl.exe`: not taken; whether prime freezes wasn't tested. The patch merges, but its early `return` in `child_write` skips prime's `sent_partial_line`.
+- Issue 1391 (IME window at a wrong place): fixed in prime (ef75540c4624, 1e742b9ff74e). The cause is that `win_set_ime(false)`, called on Enter (`KeyAlphaMode`), clears `IME_CMODE_NATIVE`, and Google Japanese Input doesn't set it again when it is opened. Microsoft's IME does, so the bug doesn't show there. With `KeyAlphaMode=no` it doesn't appear.
+- Issue 1392 (mintty inside SuperPuTTY doesn't follow the size of its tab): upstream is still looking for a way to recognize that case.
+
 ## Where conflicts come from
 
 - `src/wintext.c`, self-drawn symbols: prime draws with cached pens and brushes (`selfdraw_get_pen`, `selfdraw_get_brush`), has `mosaic`/`rect12` instead of upstream's per-range tables, puts tables in `{ }` blocks instead of under `#if CYGWIN_VERSION_API_MINOR >= 74`, and doesn't allocate a dummy `text` buffer for self-drawn runs. Write new upstream helpers in prime's style.

@@ -10,6 +10,8 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 - `win_paint` fills the padding of the back buffer in the whole bounding box `rcPaint`, although the update region can be smaller. The next blit of such a row then shows the filled padding.
 - If Windows switches between light and dark while `ThemeDark` is set, open terminals keep their colours, and only new windows and tabs get those of the other theme (upstream: it loads the theme into `cfg`, but doesn't reset the colours, to keep those that programs have set).
 
+- A minimized window wakes up about 60 times per second until it is restored, because `do_update` starts its timer again and again while `win_is_iconic()`. In the winvm VM on a Ryzen 9 9950X3D (2027-01-02), that took 41 to 46 million cycles per second, with and without output; an idle window that isn't minimized took none. A hidden tab shows how to avoid it: set `UPDATE_IDLE` and return, because `WM_PAINT` follows when the window is shown again.
+
 ## Images
 
 - `term_paint` draws the cells of an image as spaces whenever they change, but `winimgs_paint` skips an image that hasn't moved. So the visual bell (`BellFlash=yes`) and (found by reading the code) DECCARA on cells of an image leave it blank until something sets `force_imgs`. If `term_paint` told `winimgs_paint` which images it has drawn over, most of the places that set `force_imgs` wouldn't be needed; measure the cost with many images on the screen.
@@ -29,6 +31,7 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 ## Configuration
 
+- `FontSize=0` (or `FontHeight=0`) makes mintty divide by zero at startup (`line_scale` in `win_init_fontfamily`). With `FontMenu=0`, clearing the size in the Options probably ends a running mintty in the same way (found by reading the code).
 - `load_scheme(cfg.colour_scheme)` reads its argument after `copy_config` has reallocated that string (upstream; found by reading the code). If the string moves, this reads freed memory.
 - If a theme is set, whatever was changed only at runtime, such as the transparency with keys, is lost when a program broadcasts `WM_SETTINGCHANGE` (e.g. after changing an environment variable), because `load_theme` starts from the saved options (upstream; found by reading the code).
 - Found by reading the code: if a shortcut (.lnk) has neither an icon nor a "Start in" directory, mintty can start in C:\Windows\System32 instead of the home directory, because `get_shortcut_icon_location` returns before it looks for the directory (upstream).
@@ -37,6 +40,12 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 - `child_write` ignores how much `write()` wrote. If a program leaves more than 128 KB of input unread (e.g. of a paste), the rest is lost. Up to 32 bytes stay in Cygwin's buffer, and since 09a35247c0ca, the program gets them only when something else wakes mintty.
 - If all programs close the pty while the shell or other direct child keeps running, mintty only notices when something wakes it (since 09a35247c0ca). Then it hides the cursor.
+
+## Input methods (IME)
+
+- In a window with tabs, input methods don't work at all: the key that opens the IME does nothing (Google Japanese Input and Microsoft's Japanese IME, Windows 11 build 26100, 2027-01-01). Clicking into the terminal first doesn't help, and after the function `toggle-ime`, mintty shows the IME as open, but what one types still arrives as Latin letters (both only tested with Google's). The reason isn't known; perhaps it is that the terminal is a child of another process's window. To work on this, use the VM in `~/vm/winvm-ime` on xclank, which has both IMEs: run `~/vm/winvm-ime-tool/winvm start`, and for the tests set `WINVM` and `WINVM_SSH_CONFIG` to that tool and to `~/vm/winvm-ime/ssh_config`. Its screen only has 1024x768 pixels, so about 11 tests of tabs fail there.
+- After Enter at a prompt, mintty takes Google Japanese Input for closed even when it is open, because `win_get_ime` needs `IME_CMODE_NATIVE` (see issue 1391 in `Taking commits from upstream.md`). So `IMECursorColour` doesn't show. Found by reading the code: `toggle-ime` also has to be pressed twice, and `CSI < s` saves the wrong state. If `win_set_ime(false)` left the flag alone, that would help there, but it needs tests with Chinese and Korean IMEs, which can't always be closed.
+- Found by reading the code: the IME window and the system caret are beside the cursor on double-width lines and while the view is scrolled horizontally (`cursor_pos` in `src/wintext.c` ignores both).
 
 ## Lines of text
 
