@@ -603,15 +603,19 @@ leave_frame(int side, bool activate)
 }
 
 /*
- * Let this process own the window that Windows has made for its input methods.
- * Each time a window in the terminal gets the focus, Windows gives that one to
- * the frame. The frame would then wait for this tab, e.g. to open or close a
- * dialog, even while the tab is hidden and hangs.
+ * Make the helper window the owner of this tab's IME window, which Windows has
+ * made for input methods. Windows makes the frame its owner whenever the
+ * terminal or its search bar gets the focus. If this tab hung then, the frame
+ * would hang as well when it opens or closes a dialog, even if another tab is
+ * shown.
  */
 static void
 keep_ime_window(void)
 {
-  SetWindowLongPtrW(ImmGetDefaultIMEWnd(wnd), GWLP_HWNDPARENT, (LONG_PTR)win_helper_window());
+  HWND ime = ImmGetDefaultIMEWnd(wnd);
+  SetWindowLongPtrW(ime, GWLP_HWNDPARENT, (LONG_PTR)win_helper_window());
+  // Otherwise, a frame that is always on top would cover the composed text.
+  SetWindowPos(ime, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 
@@ -668,7 +672,7 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WMT_HIDE:
       ShowWindow(wnd, SW_HIDE);
-      keep_ime_window();  // because the search bar may have had the focus
+      keep_ime_window();  // again, because the search bar may have had the focus
       return true;
     when WMT_FOCUS:
       SetFocus(wnd);

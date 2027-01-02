@@ -896,9 +896,9 @@ helper_proc(HWND helper, UINT message, WPARAM wp, LPARAM lp)
    after a tab has lost its window with that of the frame (win_replace_window):
    timers, and the message that there is output.
 
-   It is also what makes input methods work in a tab: Windows only sets them
-   up for a thread that has a window which is neither a child of another one
-   nor for messages only (HWND_MESSAGE).
+   It is also what makes input methods work in a tab: Windows doesn't set them
+   up for a thread that only has a child of another process's window, and
+   windows for messages only (HWND_MESSAGE).
  */
 HWND
 win_helper_window(void)
