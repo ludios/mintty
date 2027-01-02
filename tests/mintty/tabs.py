@@ -686,28 +686,29 @@ class TabTests(object):
             AssertEQ(window.order(), [1])
 
     def check_clicks_while_hung(self, window):
-        """Let the second of two tabs hang, and click on both tabs before Windows considers it hung."""
-        stop_process(window.mintty_pid(2))
+        """Click on both of two tabs while the second one hangs."""
         for row, title in ((0, "1 /tmp"), (1, "2 /tmp"), (0, "1 /tmp")):
             window.click_row(row)
             window.expect(title)
-            time.sleep(1.5)  # until the window has checked whether its tabs respond
+            time.sleep(1.5)  # longer than the interval of the frame's TIMER_WATCH
         winkeys.type_line("cd /usr")
         window.expect("1 /usr")
 
     def test_HungTab_Mouse(self):
         with Window(2) as window:
+            stop_process(window.mintty_pid(2))
             self.check_clicks_while_hung(window)
 
     def test_HungTab_SearchBar(self):
-        """The search bar keeps the keyboard, and the window responds if the tab hangs then."""
+        """The window can still open a dialog if a tab hangs while its search bar has the keyboard."""
         with Window(2) as window:
             window.press("alt+f3")
             time.sleep(0.5)
-            winkeys.press("a")
+            stop_process(window.mintty_pid(2))
+            winkeys.post(window.handle, winkeys.WM_CLOSE)
+            window.expect("mintty")  # asks whether to close both tabs
             time.sleep(0.3)
-            winkeys.type_line("cd /usr")
-            time.sleep(0.5)
+            winkeys.press("escape")
             window.expect("2 /tmp")
             self.check_clicks_while_hung(window)
 

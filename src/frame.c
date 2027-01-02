@@ -581,6 +581,42 @@ remember_closed(struct frame_tab * tab, int position)
 }
 
 /*
+ * Notice whether the current tab hangs, before the frame opens a dialog or a
+ * tooltip: if the search bar of that tab has the focus, this would wait for the
+ * tab otherwise (see keep_ime_window).
+ */
+static void
+check_current_tab(void)
+{
+  if (frame_current) {
+    responds(frame_current);
+  }
+}
+
+/*
+ * Ask the user a question, with Cancel as the default.
+ *
+ *   returns IDOK, IDCANCEL, or 0 if the dialog couldn't be opened
+ */
+static int
+ask(wstring question)
+{
+  check_current_tab();
+  return message_box_w(top_wnd, (wchar *)question, W(APPNAME),
+                       MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2, null);
+}
+
+/*
+ * Before the tooltip of a tab is shown, let the tab update its origin.
+ */
+void
+frame_prepare_tip(struct frame_tab * tab)
+{
+  check_current_tab();
+  tell(tab, WMT_TELL_ORIGIN, 0, 0);
+}
+
+/*
  * Ask a tab to close itself. It may ask the user first. If it hangs, ask the
  * user whether to end its process.
  */
@@ -593,10 +629,8 @@ frame_close_tab(struct frame_tab * tab)
   }
 
   HWND tab_wnd = tab->wnd;
-  int answer = message_box_w(top_wnd,
-                             //__ Question when closing a tab whose mintty hangs
-                             _W("This tab does not respond. End its process?"),
-                             W(APPNAME), MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2, null);
+  //__ Question when closing a tab whose mintty hangs
+  int answer = ask(_W("This tab does not respond. End its process?"));
   tab = tab_of(tab_wnd);  // it may have ended meanwhile
   if (tab && answer == IDOK) {
     TerminateProcess(tab->process, 1);
@@ -813,8 +847,7 @@ close_all(void)
     wstring format = _W("Close all %d tabs?");
     wchar question[wcslen(format) + 12];
     swprintf(question, lengthof(question), format, frame_tab_count);
-    int answer = message_box_w(top_wnd, question, W(APPNAME),
-                               MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2, null);
+    int answer = ask(question);
     if (answer && answer != IDOK) {
       return;
     }
