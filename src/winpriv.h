@@ -180,6 +180,7 @@ extern int search_monitors(int * minx, int * miny, HMONITOR lookup_mon, int get_
 extern void win_set_ime(bool native);
 extern bool win_get_ime(void);
 extern void term_indicate_ime(bool);
+extern void win_place_ime_window(void);
 
 extern bool is_win_dark_mode(void);
 extern void win_dark_mode(HWND w);

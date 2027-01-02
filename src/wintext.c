@@ -2075,6 +2075,28 @@ win_release_paint_dc(HDC pdc)
 
 #define update_timer 16
 
+/*
+   Return where the cursor is in the window, in pixels.
+ */
+static POINT
+cursor_pos(void)
+{
+  return (POINT){
+    .x = term.curs.x * cell_width + PADDING,
+    .y = (term.curs.y - term.disptop) * cell_height + PADDING,
+  };
+}
+
+/*
+   Move the window in which the IME shows the text being composed to the cursor.
+ */
+void
+win_place_ime_window(void)
+{
+  COMPOSITIONFORM cf = {.dwStyle = CFS_POINT, .ptCurrentPos = cursor_pos()};
+  ImmSetCompositionWindow(imc, &cf);
+}
+
 void
 do_update(void)
 {
@@ -2225,12 +2247,10 @@ do_update(void)
   // so we should arrange to have one.)
   perf_t0 = mintty_perf_ticks();
   if (term.has_focus) {
-    int x = term.curs.x * cell_width + PADDING;
-    int y = (term.curs.y - term.disptop) * cell_height + PADDING;
-    SetCaretPos(x, y);
-    if (ImmGetOpenStatus(imc)) {
-      COMPOSITIONFORM cf = {.dwStyle = CFS_POINT, .ptCurrentPos = {x, y}};
-      ImmSetCompositionWindow(imc, &cf);
+    POINT pos = cursor_pos();
+    SetCaretPos(pos.x, pos.y);
+    if (ime_open_native) {
+      win_place_ime_window();
     }
   }
   PERF_ADD_TICKS(caret_ticks, mintty_perf_ticks() - perf_t0);
