@@ -530,19 +530,20 @@ class TabTests(object):
             AssertEQ(window.order(), [2, 1])
 
     def test_CtrlW_GoesToShell(self):
-        """Ctrl+W deletes a word in the shell, instead of closing the tab."""
-        with Window(2) as window:
-            window.press("a")
-            window.press("ctrl+w")
-            winkeys.type_line("cd /usr")
-            window.expect("2 /usr")
-            AssertEQ(window.order(), [2, 1])
+        """Ctrl+W deletes a word in the shell, instead of closing the tab or the window."""
+        for config in ("", "CtrlShiftShortcuts=yes\nCtrlExchangeShift=yes"):
+            with Window(2, config) as window:
+                window.press("a")
+                window.press("ctrl+w")
+                winkeys.type_line("cd /usr")
+                window.expect("2 /usr")
+                AssertEQ(window.order(), [2, 1])
 
     def test_TabKeys(self):
         """TabKeys gives a key another function, or lets the program have it."""
-        with Window(2, "TabKeys=C+N:;C+B:tab-next;CS+B:close-tab") as window:
+        with Window(2, "TabKeys=CS+W:;C+B:tab-next;CS+B:close-tab") as window:
             winkeys.type_line("cat")
-            window.press("ctrl+n")
+            window.press("ctrl+shift+w")
             window.press("ctrl+c")
             window.press("ctrl+b")
             window.expect("1 /tmp")

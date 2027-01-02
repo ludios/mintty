@@ -2676,9 +2676,12 @@ send_test_vks(bool down, int key)
   Keys for tabs. Setting TabKeys has the same format, and is looked up first.
   In both, a letter stands for its key, so that Ctrl+T and Ctrl+Shift+T
   differ (as opposed to KeyFunctions).
+
+  Ctrl+W has no function, so that programs get it. Without the entry, it would
+  close the window if CtrlShiftShortcuts and CtrlExchangeShift are set.
  */
 static const wstring default_tab_keys =
-  W("C+T:new-tab-cwd;CS+T:reopen-tab;CS+W:close-tab;")
+  W("C+T:new-tab-cwd;CS+T:reopen-tab;CS+W:close-tab;C+W:;")
   W("C+N:new-window;")
   W("C+Next:tab-next;C+Prior:tab-prev;")
   W("CS+Next:tab-move-down;CS+Prior:tab-move-up;")
@@ -2688,7 +2691,8 @@ static const wstring default_tab_keys =
 /*
   Handle a key if it has a function for tabs.
     returns like pick_key_function: true if handled, false if there is no
-      function, -1 if the key was taken out of the default assignments
+      function, -1 if the key is listed without a function, so that the
+      program gets it
  */
 static int
 pick_tab_key(uint key, mod_keys mods, uint scancode)
