@@ -606,8 +606,12 @@ leave_frame(int side, bool activate)
  * Make the helper window the owner of this tab's IME window, which Windows has
  * made for input methods. Windows makes the frame its owner whenever the
  * terminal or its search bar gets the focus. If this tab hung then, the frame
- * would hang as well when it opens or closes a dialog, even if another tab is
- * shown.
+ * would hang as well when it opens or closes a dialog or a tooltip, even if
+ * another tab is shown.
+ *
+ * This separates the tab from the keyboard input of the frame, which then gives
+ * the focus to the terminal. So it can't be done while the search bar has the
+ * focus; see tell() in frame.c for that case.
  */
 static void
 keep_ime_window(void)

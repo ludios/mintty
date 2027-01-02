@@ -139,6 +139,12 @@ tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
   // Otherwise, the keyboard would wait for this tab, too.
   AttachThreadInput(GetWindowThreadProcessId(tab->wnd, null),
                     GetCurrentThreadId(), false);
+  // So would dialogs and tooltips, if the search bar of the tab has the focus;
+  // see keep_ime_window.
+  HWND ime = ImmGetDefaultIMEWnd(tab->wnd);
+  if (ime) {
+    SetWindowLongPtrW(ime, GWLP_HWNDPARENT, 0);
+  }
   SendMessageCallbackW(tab->wnd, WM_NULL, 0, 0, tab_goes_on, 0);
   if (active) {
     // The frame has got the keys now that were waiting for this tab. But

@@ -699,6 +699,18 @@ class TabTests(object):
         with Window(2) as window:
             self.check_clicks_while_hung(window)
 
+    def test_HungTab_SearchBar(self):
+        """The search bar keeps the keyboard, and the window responds if the tab hangs then."""
+        with Window(2) as window:
+            window.press("alt+f3")
+            time.sleep(0.5)
+            winkeys.press("a")
+            time.sleep(0.3)
+            winkeys.type_line("cd /usr")
+            time.sleep(0.5)
+            window.expect("2 /tmp")
+            self.check_clicks_while_hung(window)
+
     def test_HungTab_GoesOn(self):
         """A tab that didn't respond for a while can be used again."""
         with Window(2) as window:
