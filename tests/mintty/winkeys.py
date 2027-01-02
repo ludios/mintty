@@ -15,10 +15,11 @@ MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
 MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x0008, 0x0010
 MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP = 0x0020, 0x0040
 SRCCOPY = 0x00CC0020
-SW_MAXIMIZE, SW_RESTORE = 3, 9
+SW_MAXIMIZE, SW_SHOWNOACTIVATE, SW_MINIMIZE, SW_RESTORE = 3, 4, 6, 9
 MAPVK_VK_TO_VSC = 0
 SB_VERT = 1
 SIF_POS = 4
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 # Virtual-key codes, by the key names that press() takes.
 VIRTUAL_KEYS = {
@@ -67,6 +68,7 @@ class SCROLLINFO(ctypes.Structure):
 
 user32 = ctypes.CDLL("user32.dll")
 gdi32 = ctypes.CDLL("gdi32.dll")
+kernel32 = ctypes.CDLL("kernel32.dll")
 # Without this, Windows would scale the positions of windows for this process,
 # but not the positions of pixels on the screen.
 user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
@@ -104,6 +106,9 @@ gdi32.BitBlt.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_void_
 gdi32.GetBitmapBits.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
 gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
 gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
+kernel32.OpenProcess.restype = ctypes.c_void_p
+kernel32.QueryProcessCycleTime.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64)]
+kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
 
 def scaled(pixels):
@@ -153,6 +158,17 @@ def process_id(window):
     process = ctypes.c_uint(0)
     user32.GetWindowThreadProcessId(window, ctypes.byref(process))
     return process.value
+
+
+def cycles_used(window):
+    """Return how many CPU cycles the process that owns a window has used so far."""
+    cycles = ctypes.c_uint64(0)
+    process = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, process_id(window))
+    taken = process and kernel32.QueryProcessCycleTime(process, ctypes.byref(cycles))
+    kernel32.CloseHandle(process)
+    if not taken:
+        raise OSError("can't tell how many cycles the process of window %r has used" % window)
+    return cycles.value
 
 
 def button(parent, label):

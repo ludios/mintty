@@ -224,8 +224,7 @@ long long mintty_perf_ticks(void);
 void mintty_perf_update_begin(const char *source);
 void mintty_perf_update_end(void);
 void mintty_perf_note_update_skip(int skipped, int speedup, int output_speed,
-                                  int lines_scrolled, bool iconic,
-                                  int suspend_update);
+                                  int lines_scrolled, int suspend_update);
 
 #define PERF_COUNT(field, value) \
   do { \

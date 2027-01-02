@@ -39,6 +39,7 @@ Performance
   * Read output from the pty in large chunks, which speeds up images and other large output.
   * Give the pty a buffer of 512 KB instead of 128 KB, so that programs rarely have to wait while they write images and other large output.
   * Sleep until there is output or input, instead of looking for output 64 times per second. An idle window doesn't use any CPU time (unless its cursor blinks), and shows output sooner.
+  * Don't wake up 60 times per second while the window is minimized.
   * Don't use a whole CPU core while output is held (key functions no-scroll and toggle-no-scroll).
   * Decode sixel images about three times faster, and while they arrive.
   * Compress lines for the scrollback faster, so that large text output takes about half the CPU time.

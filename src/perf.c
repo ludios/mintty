@@ -358,8 +358,7 @@ mintty_perf_update_end(void)
 
 void
 mintty_perf_note_update_skip(int skipped, int speedup, int output_speed,
-                             int lines_scrolled, bool iconic,
-                             int suspend_update)
+                             int lines_scrolled, int suspend_update)
 {
   mintty_perf_init();
   if (!mintty_perf.enabled) {
@@ -367,9 +366,9 @@ mintty_perf_note_update_skip(int skipped, int speedup, int output_speed,
   }
   fprintf(mintty_perf.log,
           "skip=%llu skipped=%d display_speedup=%d output_speed=%d "
-          "lines_scrolled=%d iconic=%d suspend_update=%d\n",
+          "lines_scrolled=%d suspend_update=%d\n",
           (unsigned long long)mintty_perf.next_update_no++, skipped, speedup,
-          output_speed, lines_scrolled, iconic ? 1 : 0, suspend_update);
+          output_speed, lines_scrolled, suspend_update);
   if (mintty_perf.flush_countdown) {
     mintty_perf.flush_countdown--;
   }

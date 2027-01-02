@@ -10,8 +10,6 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 - `win_paint` fills the padding of the back buffer in the whole bounding box `rcPaint`, although the update region can be smaller. The next blit of such a row then shows the filled padding.
 - If Windows switches between light and dark while `ThemeDark` is set, open terminals keep their colours, and only new windows and tabs get those of the other theme (upstream: it loads the theme into `cfg`, but doesn't reset the colours, to keep those that programs have set).
 
-- A minimized window wakes up about 60 times per second until it is restored, because `do_update` starts its timer again and again while `win_is_iconic()`. In the winvm VM on a Ryzen 9 9950X3D (2027-01-02), that took 41 to 46 million cycles per second, with and without output; an idle window that isn't minimized took none. A hidden tab shows how to avoid it: set `UPDATE_IDLE` and return, because `WM_PAINT` follows when the window is shown again.
-
 ## Images
 
 - `term_paint` draws the cells of an image as spaces whenever they change, but `winimgs_paint` skips an image that hasn't moved. So the visual bell (`BellFlash=yes`) and (found by reading the code) DECCARA on cells of an image leave it blank until something sets `force_imgs`. If `term_paint` told `winimgs_paint` which images it has drawn over, most of the places that set `force_imgs` wouldn't be needed; measure the cost with many images on the screen.

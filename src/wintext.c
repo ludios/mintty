@@ -1313,6 +1313,7 @@ win_zoom_font(int zoom, bool sync_size_with_font)
 
 static HDC dc;
 static enum { UPDATE_IDLE, UPDATE_BLOCKED, UPDATE_PENDING } update_state;
+static bool update_missed = false;  // do_update left the last update out, as nobody could see it
 static bool ime_open_native = false;
 
 /*
@@ -2115,19 +2116,18 @@ do_update(void)
   int output_lines_scrolled = lines_scrolled;
   int output_speed = output_lines_scrolled / (term.rows ?: cfg.rows);
   lines_scrolled = 0;
-  if (!term.detect_progress && !tab_is_shown()) {
-    // WM_PAINT follows when the tab is shown
+  if (!term.detect_progress && (!tab_is_shown() || win_is_iconic())) {
+    // WM_PAINT follows when the terminal can be seen again
+    update_missed = true;
     update_state = UPDATE_IDLE;
     update_skipped = 0;
     paint_buffer_drop();
     return;
   }
-  bool iconic = !term.detect_progress && win_is_iconic();
   if ((update_skipped < cfg.display_speedup && cfg.display_speedup < 10
        && output_speed > update_skipped
        //&& !term.smooth_scroll ?
-      ) || iconic
-        //|| win_is_hidden() ?
+      )
         // suspend display update:
         //|| (update_skipped < term.suspend_update * cfg.display_speedup)
         || (update_skipped * update_timer < term.suspend_update)
@@ -2136,11 +2136,12 @@ do_update(void)
     //printf("skip %d susp %d\n", update_skipped, term.suspend_update);
     mintty_perf_note_update_skip(update_skipped, cfg.display_speedup,
                                  output_speed, output_lines_scrolled,
-                                 iconic, term.suspend_update);
+                                 term.suspend_update);
     win_set_timer(do_update, update_timer);
     return;
   }
   int logged_update_skipped = update_skipped;
+  update_missed = false;
   update_skipped = 0;
   term.suspend_update = 0;
 
@@ -7488,5 +7489,9 @@ win_paint(void)
   EndPaint(wnd, &p);
   PERF_ADD_TICKS(endpaint_ticks, mintty_perf_ticks() - perf_t0);
   mintty_perf_update_end();
+
+  if (update_missed) {
+    win_schedule_update();  // for the scrollbar and the caret
+  }
 }
 

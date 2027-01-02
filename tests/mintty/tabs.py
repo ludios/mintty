@@ -551,6 +551,24 @@ class TabTests(object):
             AssertEQ([after.left, after.top, after.right, after.bottom],
                      [before.left, before.top, before.right, before.bottom])
 
+    def test_MinimizedWindow(self):
+        """A minimized window doesn't use the CPU, and is up to date when it is shown again."""
+        with Window() as window:
+            terminal = winkeys.child_window(window.handle, "mintty")
+            window.add_command("fill", "sleep 1; seq 200; touch %s" % window.path("filled"))
+            winkeys.type_line("fill")
+            winkeys.user32.ShowWindow(window.handle, winkeys.SW_MINIMIZE)
+            AssertEQ(wait_for(True, lambda: os.path.exists(window.path("filled"))), True)
+            time.sleep(1)
+            before = winkeys.cycles_used(terminal)
+            time.sleep(2)
+            # With a timer that wakes it up 60 times per second, it would be over 60 million.
+            AssertTrue(winkeys.cycles_used(terminal) - before < 10e6)
+            # Without the focus, which would also update the scrollbar.
+            winkeys.user32.ShowWindow(window.handle, winkeys.SW_SHOWNOACTIVATE)
+            AssertEQ(wait_for(True, lambda: winkeys.scroll_position(terminal) > 100, 3), True)
+            winkeys.activate(window.handle)
+
     def test_Dialog_GivesFocusBack(self):
         """The terminal has the keyboard again after a tab has closed a dialog."""
         with Window(2) as window:
