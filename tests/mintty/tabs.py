@@ -578,13 +578,18 @@ class TabTests(object):
                      [before.left, before.top, before.right, before.bottom])
 
     def test_MinimizedWindow(self):
-        """A minimized window doesn't use the CPU, and is up to date when it is shown again."""
+        """A minimized window doesn't use the CPU, and its scrollbar is right when it is shown again."""
         with Window() as window:
             terminal = winkeys.child_window(window.handle, "mintty")
-            window.add_command("fill", "sleep 1; seq 200; touch %s" % window.path("filled"))
+            started, minimized, filled = map(window.path, ("started", "minimized", "filled"))
+            window.add_command("fill", "touch %s\nuntil test -e %s; do sleep 0.1; done\n"
+                               "seq 200; touch %s" % (started, minimized, filled))
             winkeys.type_line("fill")
+            AssertEQ(wait_for(True, lambda: os.path.exists(started)), True)
             winkeys.user32.ShowWindow(window.handle, winkeys.SW_MINIMIZE)
-            AssertEQ(wait_for(True, lambda: os.path.exists(window.path("filled"))), True)
+            AssertEQ(winkeys.user32.IsIconic(window.handle), 1)
+            open(minimized, "w").close()
+            AssertEQ(wait_for(True, lambda: os.path.exists(filled)), True)
             time.sleep(1)
             before = winkeys.cycles_used(terminal)
             time.sleep(2)

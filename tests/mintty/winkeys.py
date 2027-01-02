@@ -89,6 +89,7 @@ user32.GetScrollInfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(S
 user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.IsWindow.argtypes = [ctypes.c_void_p]
 user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+user32.IsIconic.argtypes = [ctypes.c_void_p]
 user32.SwitchToThisWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 user32.mouse_event.argtypes = [ctypes.c_uint] * 4 + [ctypes.c_void_p]
@@ -162,9 +163,11 @@ def process_id(window):
 
 def cycles_used(window):
     """Return how many CPU cycles the process that owns a window has used so far."""
-    cycles = ctypes.c_uint64(0)
     process = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, process_id(window))
-    taken = process and kernel32.QueryProcessCycleTime(process, ctypes.byref(cycles))
+    if not process:
+        raise OSError("can't open the process of window %r" % window)
+    cycles = ctypes.c_uint64(0)
+    taken = kernel32.QueryProcessCycleTime(process, ctypes.byref(cycles))
     kernel32.CloseHandle(process)
     if not taken:
         raise OSError("can't tell how many cycles the process of window %r has used" % window)

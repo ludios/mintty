@@ -1313,7 +1313,7 @@ win_zoom_font(int zoom, bool sync_size_with_font)
 
 static HDC dc;
 static enum { UPDATE_IDLE, UPDATE_BLOCKED, UPDATE_PENDING } update_state;
-static bool update_missed = false;  // do_update left the last update out, as nobody could see it
+static bool update_missed = false;  // the window isn't up to date, because nobody could see it
 static bool ime_open_native = false;
 
 /*
@@ -2116,14 +2116,6 @@ do_update(void)
   int output_lines_scrolled = lines_scrolled;
   int output_speed = output_lines_scrolled / (term.rows ?: cfg.rows);
   lines_scrolled = 0;
-  if (!term.detect_progress && (!tab_is_shown() || win_is_iconic())) {
-    // WM_PAINT follows when the terminal can be seen again
-    update_missed = true;
-    update_state = UPDATE_IDLE;
-    update_skipped = 0;
-    paint_buffer_drop();
-    return;
-  }
   if ((update_skipped < cfg.display_speedup && cfg.display_speedup < 10
        && output_speed > update_skipped
        //&& !term.smooth_scroll ?
@@ -2141,9 +2133,16 @@ do_update(void)
     return;
   }
   int logged_update_skipped = update_skipped;
-  update_missed = false;
   update_skipped = 0;
   term.suspend_update = 0;
+
+  update_missed = !term.detect_progress && (!tab_is_shown() || win_is_iconic());
+  if (update_missed) {
+    // WM_PAINT follows when the terminal can be seen again
+    update_state = UPDATE_IDLE;
+    paint_buffer_drop();
+    return;
+  }
 
   update_state = UPDATE_BLOCKED;
 
@@ -7412,7 +7411,7 @@ win_paint(void)
   );
 
   //if (kb_trace) printf("[%ld] win_paint state %d (idl/blk/pnd)\n", mtime(), update_state);
-  if (update_state != UPDATE_PENDING) {
+  if (update_state != UPDATE_PENDING && !update_missed) {
     if (tek_mode)
       tek_paint();
     else {
@@ -7491,7 +7490,7 @@ win_paint(void)
   mintty_perf_update_end();
 
   if (update_missed) {
-    win_schedule_update();  // for the scrollbar and the caret
+    win_update_now();  // also draws what Windows didn't ask for
   }
 }
 

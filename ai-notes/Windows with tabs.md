@@ -18,6 +18,7 @@ How it is built: the comments at the top of `src/frame.h`, then `src/frame.c` (t
 - Fonts added with `AddFontResourceEx(FR_PRIVATE)` and libraries loaded with `LoadLibrary` are missing after a Cygwin `fork`.
 - The strings of `GetStartupInfo` (`lpTitle` is the path of the shortcut that mintty was started from) are missing after a Cygwin `fork`, too: it only copies the memory that Cygwin manages. Reading them there crashed the first tab in about half of all starts from a shortcut, whenever nothing else happened to be at that address, and then no window appeared at all.
 - `CreateWindow` sends `WM_SIZE` to a child window while `wnd` is still null.
+- A tab doesn't get `WM_SIZE` when its frame is restored from the taskbar, only `WM_PAINT`.
 - `WM_SETTINGCHANGE` (e.g. light or dark theme), `WM_SYSCOLORCHANGE` and `WM_FONTCHANGE` only go to top-level windows. The frame passes them on (`WMT_SYSTEM`).
 - `SetParent` to a window of another process also separates the input queues from the previous parent, even if `AttachThreadInput` had joined them, too. Otherwise a tab that has moved to another window could still block the keyboard of the previous one.
 - `SetForegroundWindow` only works in the process whose window has the keyboard focus. That is usually the current tab, not the frame. If the frame calls it nevertheless, the other window even gets `WM_ACTIVATE` as if it were active.

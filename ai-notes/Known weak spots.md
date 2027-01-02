@@ -7,6 +7,7 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 - If a theme that sets `FontRender` is loaded or replaced at runtime (e.g. when Windows switches to dark mode), the renderer changes, but the caches of character widths aren't cleared.
 - While such a theme is active, applying anything in the Options counts as a font change (`win_reconfig` compares `FontRender` with the value without the theme), so it also resets the zoom and may resize the terminal. Clearing the two width caches and calling `win_invalidate_all` would do, for both this and the previous item.
 - When `WM_PAINT` fills the padding, glyph overhang and the colour of edge cells disappear from it until those cells are painted again.
+- Found by reading the code: with `--horbar` and a view that is scrolled sideways, `WM_PAINT` draws the text at its unscrolled place, unless an update is pending, because only `do_update` sets the transform for `horclip()`. It stays there until those cells change.
 - `win_paint` fills the padding of the back buffer in the whole bounding box `rcPaint`, although the update region can be smaller. The next blit of such a row then shows the filled padding.
 - If Windows switches between light and dark while `ThemeDark` is set, open terminals keep their colours, and only new windows and tabs get those of the other theme (upstream: it loads the theme into `cfg`, but doesn't reset the colours, to keep those that programs have set).
 
