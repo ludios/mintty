@@ -5474,7 +5474,7 @@ typedef struct {
 
     when WM_SETHOTKEY:
 #ifdef debug_hook
-      show_info(asform("WM_SETHOTKEY %X %02X", wp >> 8, wp & 0xFF));
+      show_info(asform("WM_SETHOTKEY %X %02X", (uint)(wp >> 8), (uint)(wp & 0xFF)));
 #endif
       if (wp & 0xFF) {
         // Set up implicit startup hotkey as defined via Windows shortcut
