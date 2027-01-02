@@ -10,10 +10,10 @@ Tabs, if `~/.minttyrc` has `Tabs=yes`:
 
 - Each window has a vertical list of tabs, which shows how long ago a program last wrote something in each tab.
 - The title of a tab turns red when a program writes something in it while another tab is shown. Tabs can be muted.
-- The keys are like those of a browser:
+- The keys are like those of a browser, except that Ctrl+W goes to the program in the tab:
     - Ctrl+T opens a tab with the same command in the same directory, Ctrl+Shift+W closes a tab, and Ctrl+Shift+T reopens it.
     - Ctrl+PgUp and Ctrl+PgDn go through the list, and Ctrl+Tab goes to the tab that you used last.
-    - `TabKeys` changes the keys. For example, `TabKeys=C+W:close-tab;C+N:` lets Ctrl+W close a tab, too, and gives Ctrl+N back to the shell.
+    - `TabKeys` changes the keys. For example, `TabKeys=C+W:close-tab` lets Ctrl+W close a tab, too, and `TabKeys=C+N:` leaves Ctrl+N to the program in the tab.
 - Tabs can be dragged to another place in the list, or to another window, to whose background colour they fade. The menu of a tab can move it to a new window. A middle-click closes a tab.
 - "Become tabless" in the menu of the list gives each tab a window without a list. "Become tabbed" in the menu of such a window (Alt+Space) gives it a list again.
 - Each tab is a process of its own, so if one hangs or crashes, you can still use the others.
