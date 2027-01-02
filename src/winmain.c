@@ -7530,12 +7530,16 @@ static int dynfonts = 0;
   if (support_wsl && !wslbridge) {
     setenv("HOSTTERM", cfg.term, true);
     setenv("HOSTLANG", getlocenvcat("LC_CTYPE"), true);
-    char * envs_to_wsl_exe = getenv("WSLENV");
-    if (envs_to_wsl_exe)
-      envs_to_wsl_exe = asform("%s::HOSTTERM::HOSTLANG", envs_to_wsl_exe);
-    else
-      envs_to_wsl_exe = "HOSTTERM::HOSTLANG";
-    setenv("WSLENV", envs_to_wsl_exe, true);
+    static const char host_vars[] = "HOSTTERM::HOSTLANG";
+    char * wslenv = getenv("WSLENV");
+    if (!wslenv) {
+      setenv("WSLENV", host_vars, true);
+    }
+    else if (!strstr(wslenv, host_vars)) {  // not inherited from another mintty
+      char * extended = asform("%s::%s", wslenv, host_vars);
+      setenv("WSLENV", extended, true);
+      free(extended);
+    }
   }
 
   // Work out what to execute.
