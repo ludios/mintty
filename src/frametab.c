@@ -602,6 +602,18 @@ leave_frame(int side, bool activate)
   PostMessageW(frame, WMF_LEFT, (WPARAM)wnd, 0);
 }
 
+/*
+ * Let this process own the window that Windows has made for its input methods.
+ * Each time a window in the terminal gets the focus, Windows gives that one to
+ * the frame. The frame would then wait for this tab, e.g. to open or close a
+ * dialog, even while the tab is hidden and hangs.
+ */
+static void
+keep_ime_window(void)
+{
+  SetWindowLongPtrW(ImmGetDefaultIMEWnd(wnd), GWLP_HWNDPARENT, (LONG_PTR)win_helper_window());
+}
+
 
 /* Messages from the frame */
 
@@ -647,6 +659,8 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       else if (term.report_focus) {
         tab_expect_redraw();
       }
+    when WM_SETFOCUS:
+      keep_ime_window();
     when WMT_PLACE:
       SetWindowPos(wnd, wp & TAB_VISIBLE ? HWND_TOP : null,
                    LOWORD(wp), 0, LOWORD(lp), HIWORD(lp),
@@ -654,6 +668,7 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
       return true;
     when WMT_HIDE:
       ShowWindow(wnd, SW_HIDE);
+      keep_ime_window();  // because the search bar may have had the focus
       return true;
     when WMT_FOCUS:
       SetFocus(wnd);

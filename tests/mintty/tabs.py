@@ -600,6 +600,20 @@ class TabTests(object):
             AssertEQ(wait_for(True, lambda: winkeys.scroll_position(terminal) > 100, 3), True)
             winkeys.activate(window.handle)
 
+    def test_InputMethods(self):
+        """Each tab has Windows' window for input methods. Without that, they don't work.
+
+        The frame mustn't own it, or it would wait for a tab that hangs.
+        """
+        with Window(2) as window:
+            for _ in range(2):
+                terminal = winkeys.child_window(window.handle, "mintty")
+                ime_window = winkeys.imm32.ImmGetDefaultIMEWnd(terminal)
+                AssertTrue(ime_window is not None)
+                AssertTrue(winkeys.user32.GetWindow(ime_window, winkeys.GW_OWNER) != window.handle)
+                window.press("ctrl+pageup")
+                window.expect("1 /tmp")
+
     def test_Dialog_GivesFocusBack(self):
         """The terminal has the keyboard again after a tab has closed a dialog."""
         with Window(2) as window:

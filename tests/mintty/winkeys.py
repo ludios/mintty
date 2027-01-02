@@ -19,6 +19,7 @@ SW_MAXIMIZE, SW_SHOWNOACTIVATE, SW_MINIMIZE, SW_RESTORE = 3, 4, 6, 9
 MAPVK_VK_TO_VSC = 0
 SB_VERT = 1
 SIF_POS = 4
+GW_OWNER = 4
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 # Virtual-key codes, by the key names that press() takes.
@@ -69,6 +70,7 @@ class SCROLLINFO(ctypes.Structure):
 user32 = ctypes.CDLL("user32.dll")
 gdi32 = ctypes.CDLL("gdi32.dll")
 kernel32 = ctypes.CDLL("kernel32.dll")
+imm32 = ctypes.CDLL("imm32.dll")
 # Without this, Windows would scale the positions of windows for this process,
 # but not the positions of pixels on the screen.
 user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
@@ -84,6 +86,8 @@ user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_in
 user32.GetWindowTextW.restype = ctypes.c_int
 user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
 user32.FindWindowExW.restype = ctypes.c_void_p
+user32.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+user32.GetWindow.restype = ctypes.c_void_p
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
 user32.GetScrollInfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(SCROLLINFO)]
 user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
@@ -110,6 +114,8 @@ gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
 kernel32.OpenProcess.restype = ctypes.c_void_p
 kernel32.QueryProcessCycleTime.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64)]
 kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+imm32.ImmGetDefaultIMEWnd.argtypes = [ctypes.c_void_p]
+imm32.ImmGetDefaultIMEWnd.restype = ctypes.c_void_p
 
 
 def scaled(pixels):

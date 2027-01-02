@@ -885,6 +885,9 @@ helper_proc(HWND helper, UINT message, WPARAM wp, LPARAM lp)
     cb();
     return 0;
   }
+  if (message == WM_CLOSE) {
+    return 0;  // from taskkill, which sends it to all top-level windows of a process
+  }
   return DefWindowProcW(helper, message, wp, lp);
 }
 
@@ -892,6 +895,10 @@ helper_proc(HWND helper, UINT message, WPARAM wp, LPARAM lp)
    Return a window that is never shown. It receives what must also arrive
    after a tab has lost its window with that of the frame (win_replace_window):
    timers, and the message that there is output.
+
+   It is also what makes input methods work in a tab: Windows only sets them
+   up for a thread that has a window which is neither a child of another one
+   nor for messages only (HWND_MESSAGE).
  */
 HWND
 win_helper_window(void)
@@ -904,8 +911,8 @@ win_helper_window(void)
       .hInstance = inst,
       .lpszClassName = class_name,
     });
-    helper = CreateWindowExW(0, class_name, null, 0, 0, 0, 0, 0,
-                             HWND_MESSAGE, null, inst, null);
+    helper = CreateWindowExW(0, class_name, null, WS_POPUP, 0, 0, 0, 0,
+                             null, null, inst, null);
   }
   return helper;
 }

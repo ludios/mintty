@@ -42,7 +42,8 @@ These are known, but not fixed. Weak spots in upstream's newer commits are in `T
 
 ## Input methods (IME)
 
-- In a window with tabs, input methods don't work at all: the key that opens the IME does nothing (Google Japanese Input and Microsoft's Japanese IME, Windows 11 build 26100, 2027-01-01). Clicking into the terminal first doesn't help, and after the function `toggle-ime`, mintty shows the IME as open, but what one types still arrives as Latin letters (both only tested with Google's). The reason isn't known; perhaps it is that the terminal is a child of another process's window. To work on this, use the VM in `~/vm/winvm-ime` on xclank, which has both IMEs: run `~/vm/winvm-ime-tool/winvm start`, and for the tests set `WINVM` and `WINVM_SSH_CONFIG` to that tool and to `~/vm/winvm-ime/ssh_config`. Its screen only has 1024x768 pixels, so about 11 tests of tabs fail there.
+To test these, use the VM in `~/vm/winvm-ime` on xclank, which has Google Japanese Input and Microsoft's Japanese IME: run `~/vm/winvm-ime-tool/winvm start`, and for the tests set `WINVM` and `WINVM_SSH_CONFIG` to that tool and to `~/vm/winvm-ime/ssh_config`. Its screen only has 1024x768 pixels, so about 11 tests of tabs fail there.
+
 - After Enter at a prompt, mintty takes Google Japanese Input for closed even when it is open, because `win_get_ime` needs `IME_CMODE_NATIVE` (see issue 1391 in `Taking commits from upstream.md`). So `IMECursorColour` doesn't show. Found by reading the code: `toggle-ime` also has to be pressed twice, and `CSI < s` saves the wrong state. If `win_set_ime(false)` left the flag alone, that would help there, but it needs tests with Chinese and Korean IMEs, which can't always be closed.
 - Found by reading the code: the IME window and the system caret are beside the cursor on double-width lines and while the view is scrolled horizontally (`cursor_pos` in `src/wintext.c` ignores both).
 
