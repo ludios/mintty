@@ -12,6 +12,7 @@ import copy
 import os
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -93,6 +94,29 @@ def stop_process(pid):
             return file.read().split()[2] == "T"
 
     wait_for(True, is_stopped)
+
+
+# A program that offers text in the clipboard, which others only get while this
+# program handles messages.
+CLIPBOARD_OWNER = """
+import ctypes, time
+user32 = ctypes.CDLL("user32.dll")
+handle = ctypes.c_void_p
+user32.CreateWindowExW.restype = handle
+user32.CreateWindowExW.argtypes = [ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_wchar_p] + [ctypes.c_int] * 5 + [handle] * 4
+user32.OpenClipboard.argtypes = [handle]
+user32.SetClipboardData.argtypes = [ctypes.c_uint, handle]
+user32.PeekMessageW.argtypes = [handle, handle] + [ctypes.c_uint] * 3
+window = user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, None, None, None, None)
+user32.OpenClipboard(window)
+user32.EmptyClipboard()
+user32.SetClipboardData(13, None)  # CF_UNICODETEXT, on request
+user32.CloseClipboard()
+print("ready", flush=True)
+for _ in range(3000):
+    user32.PeekMessageW(ctypes.create_string_buffer(64), None, 0, 0, 1)
+    time.sleep(0.02)
+"""
 
 
 class Window(object):
@@ -737,6 +761,29 @@ class TabTests(object):
             os.kill(window.mintty_pid(2), signal.SIGCONT)
             time.sleep(0.5)
             check()
+
+    def test_HungTab_WaitsForClipboard(self):
+        """Other tabs can be used while a tab waits for the program that it pastes from."""
+        owner = subprocess.Popen([sys.executable, "-c", CLIPBOARD_OWNER], stdout=subprocess.PIPE)
+        try:
+            AssertEQ(owner.stdout.readline(), b"ready\n")
+            stop_process(owner.pid)
+            with Window(2) as window:
+                window.press("shift+insert")
+                time.sleep(7)  # until Windows considers the tab hung, and the window has noticed that
+                window.click_row(0)
+                window.expect("1 /tmp")
+                owner.kill()
+                owner.send_signal(signal.SIGCONT)  # a stopped process doesn't end otherwise
+                window.click_row(1)
+                window.expect("2 /tmp")
+                time.sleep(0.5)  # until the tab goes on
+                winkeys.type_line("cd /usr")
+                window.expect("2 /usr")
+        finally:
+            owner.kill()
+            owner.send_signal(signal.SIGCONT)
+            owner.wait()
 
     def test_HungTab_GoesOn(self):
         """A tab that didn't respond for a while can be used again."""

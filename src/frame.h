@@ -55,6 +55,7 @@ enum {
                    // LPARAM: that frame, or null for a window of its own
   WMF_FETCH,       // posted by a new frame to the one that has the tab: give it
                    // that tab; LPARAM: the new frame
+  WMF_PONG,        // posted: the answer to WMT_PING
   WMF_EXITED,      // posted by the frame to itself: the tab's window or process
                    // has ended
   WMF_CLOSE,       // likewise: end all tabs without asking
@@ -71,6 +72,8 @@ enum {
   WMT_FOCUS,       // sent: take the keyboard
   WMT_FULLSCREEN,  // posted: WPARAM: whether the frame is in full screen
   WMT_DPI,         // posted to hidden tabs: WPARAM: the new resolution
+  WMT_PING,        // posted to a tab that hangs: answer with WMF_PONG as soon as
+                   // this tab takes posted messages, and thus input, again
   WMT_CLOSE,       // posted: end without asking
   WMT_TELL_ORIGIN, // sent: tell how to open such a tab again, with COPY_ORIGIN
   WMT_TRANSPARENCY,// posted: WPARAM: new transparency
@@ -192,7 +195,7 @@ struct frame_tab {
                          // only used until it is there
   bool unread;           // whether there is output that hasn't been shown
   bool muted;            // whether to ignore new output
-  bool hung;             // whether it didn't respond, and hasn't done so since (see tell)
+  bool hung;             // whether it didn't respond, and hasn't answered WMT_PING yet
 };
 
 extern struct frame_tab * * frame_tabs;    // in the order of the list

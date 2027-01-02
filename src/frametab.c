@@ -690,6 +690,9 @@ tab_proc(UINT message, WPARAM wp, LPARAM lp, LRESULT * result)
     when WMT_CLOSE:
       child_kill(false);
       return true;
+    when WMT_PING:
+      PostMessageW(top_wnd, WMF_PONG, (WPARAM)wnd, 0);
+      return true;
     when WMT_TELL_ORIGIN:
       tab_tell_origin();
       return true;

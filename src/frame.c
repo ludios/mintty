@@ -75,7 +75,6 @@ static int old_width;         // the setting TabsWidth before that
 static int grip_offset;       // from the line beside the list to the mouse pointer
 
 
-static struct frame_tab * tab_of(HWND wnd);
 static void place_tab(struct frame_tab * tab);
 static void cover_terminal(bool cover);
 
@@ -92,17 +91,40 @@ tell_activation(void)
 }
 
 /*
- * Go on with a tab that hung, but has handled the message from tell() now.
- *
- *   tab_wnd: the tab's window, which may have ended instead
+ * Go on without a tab that hangs, until it answers WMT_PING.
  */
-static void CALLBACK
-tab_goes_on(HWND tab_wnd, UINT unused(message), ULONG_PTR unused(data), LRESULT unused(result))
+static void
+tab_hangs(struct frame_tab * tab)
 {
-  struct frame_tab * tab = tab_of(tab_wnd);
-  if (!tab || !IsWindow(tab_wnd)) {
-    return;
+  tab->hung = true;
+  // Otherwise, the keyboard would wait for this tab, too.
+  AttachThreadInput(GetWindowThreadProcessId(tab->wnd, null),
+                    GetCurrentThreadId(), false);
+  // So would dialogs and tooltips, if the search bar of the tab has the focus;
+  // see keep_ime_window.
+  HWND ime = ImmGetDefaultIMEWnd(tab->wnd);
+  if (ime) {
+    SetWindowLongPtrW(ime, GWLP_HWNDPARENT, 0);
   }
+  PostMessageW(tab->wnd, WMT_PING, 0, 0);
+  if (active) {
+    // The frame has got the keys now that were waiting for this tab. But
+    // Windows only delivers them after another event, such as the release
+    // of a key that doesn't exist.
+    keybd_event(VK_NONAME, 0, KEYEVENTF_KEYUP, 0);
+  }
+  if (tab == frame_current) {
+    frame_focus_terminal();
+  }
+  list_update();
+}
+
+/*
+ * Go on with a tab that hung, but has answered WMT_PING now.
+ */
+static void
+tab_goes_on(struct frame_tab * tab)
+{
   tab->hung = false;
   if (tab == frame_current) {
     // It may have missed something, and was perhaps still hidden when it
@@ -121,10 +143,10 @@ tab_goes_on(HWND tab_wnd, UINT unused(message), ULONG_PTR unused(data), LRESULT 
  * the tab hangs. The frame must not use any functions that wait for a tab
  * without a limit, such as SendMessage, and SetWindowPos for a tab's window.
  *
- * A tab that is known to hang isn't sent anything, because the limit isn't
+ * A tab that is known to hang isn't sent the message, because the limit isn't
  * reliable then: SendMessageTimeout may never return.
  *
- *   returns whether the tab responded, which is also noted in tab->hung
+ *   returns whether the tab has handled the message; if not, tab->hung is set
  */
 static bool
 tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
@@ -135,28 +157,7 @@ tell(struct frame_tab * tab, UINT message, WPARAM wp, LPARAM lp)
   if (SendMessageTimeoutW(tab->wnd, message, wp, lp, SMTO_ABORTIFHUNG, TAB_TIMEOUT, null)) {
     return true;
   }
-
-  tab->hung = true;
-  // Otherwise, the keyboard would wait for this tab, too.
-  AttachThreadInput(GetWindowThreadProcessId(tab->wnd, null),
-                    GetCurrentThreadId(), false);
-  // So would dialogs and tooltips, if the search bar of the tab has the focus;
-  // see keep_ime_window.
-  HWND ime = ImmGetDefaultIMEWnd(tab->wnd);
-  if (ime) {
-    SetWindowLongPtrW(ime, GWLP_HWNDPARENT, 0);
-  }
-  SendMessageCallbackW(tab->wnd, WM_NULL, 0, 0, tab_goes_on, 0);
-  if (active) {
-    // The frame has got the keys now that were waiting for this tab. But
-    // Windows only delivers them after another event, such as the release
-    // of a key that doesn't exist.
-    keybd_event(VK_NONAME, 0, KEYEVENTF_KEYUP, 0);
-  }
-  if (tab == frame_current) {
-    frame_focus_terminal();
-  }
-  list_update();
+  tab_hangs(tab);
   return false;
 }
 
@@ -167,14 +168,16 @@ responds(struct frame_tab * tab)
 }
 
 /*
- * Notice when a tab begins to hang.
+ * Notice when a tab begins to hang. This also finds one that waits for another
+ * program, e.g. for the clipboard: it still handles messages that are sent, but
+ * doesn't take its input, and so the frame doesn't get any either.
  */
 static void
 watch_tabs(void)
 {
   for (int i = 0; i < frame_tab_count; i++) {
-    if (IsHungAppWindow(frame_tabs[i]->wnd)) {
-      responds(frame_tabs[i]);
+    if (!frame_tabs[i]->hung && IsHungAppWindow(frame_tabs[i]->wnd)) {
+      tab_hangs(frame_tabs[i]);
     }
   }
 }
@@ -1413,6 +1416,13 @@ frame_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     when WMF_FOCUS:
       frame_focus_terminal();
       return 0;
+    when WMF_PONG: {
+      struct frame_tab * tab = tab_of((HWND)wp);
+      if (tab && tab->hung) {
+        tab_goes_on(tab);
+      }
+      return 0;
+    }
     when WM_KEYDOWN or WM_KEYUP or WM_SYSKEYDOWN or WM_SYSKEYUP:
       // The frame only gets a key if the terminal doesn't have the focus yet,
       // or hangs.
